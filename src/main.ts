@@ -62,7 +62,7 @@ function missions(c: Campaign): string {
       ${orphans.map(o => btn('promote', `${i}:${o.id}`, `Take over ${esc(o.pilot.name)}'s suit`)).join('')}
       ${btn('promote', `${i}:elite`, 'Make squad commander', '', !!sq?.elite, sq?.elite ? 'This squad already has a commander' : 'Commander squads steady nearby units')}${btn('promote', `${i}:stay`, 'Not now')}</div></div>`;
   }
-  if (short.length) h += `<div class="pan note"><b>${short.length} squad${short.length > 1 ? 's are' : ' is'} under strength.</b> ${c.inv.spare ? `${c.inv.spare} spare suit parts in store. ` : ''}${btn('refillall', '', `Refill all — up to ${money(cost)}`)}</div>`;
+  if (short.length) h += `<div class="pan note"><b>${short.length} squad${short.length > 1 ? 's are' : ' is'} under strength.</b> ${c.inv.spare ? `${c.inv.spare} spare suit parts in store. ` : ''}${btn('refillall', '', `Refill all — up to ${money(cost)}`)}${c.funds < cost ? ` <span class="small dim">Replacement suits can be bought on credit, down to ${money(ECON.debtFloor)}.</span>` : ''}</div>`;
   if (c.won) h += `<div class="pan note"><b>The war is won.</b> You can keep taking contracts for as long as you like.</div>`;
   h += `<p class="dim small">One mission per week. Wages and upkeep this week: ${money(w.wages + w.upkeep)}.</p><div class="grid">`;
   for (const m of c.board) {
@@ -89,7 +89,7 @@ function army(c: Campaign): string {
   for (const s of c.squads) {
     const nx = SQUAD_RANK_XP[s.rank];
     h += `<tr><td><b>${esc(s.name)}</b>${s.elite ? `<br><span class="small acc">★ Cdr ${esc(s.elite.name)}</span>` : ''}</td><td>${VARIANTS[s.variant].name}</td><td class="${s.suits < 5 ? 'bad' : ''}">${s.suits}/5</td>
-      <td>${SQUAD_RANK_NAMES[s.rank]} ${'›'.repeat(s.rank)}<br><span class="small dim">${s.xp}${nx ? ' / ' + nx : ''} XP · ${s.kills} kills</span></td><td class="n">${money(ECON.squadWage[s.rank] + (s.elite ? ECON.eliteWage : 0))}</td>
+      <td>${SQUAD_RANK_NAMES[s.rank]} ${'›'.repeat(s.rank)}<br><span class="small dim">${s.xp}${nx ? ' / ' + nx : ''} XP · ${s.kills} kills</span></td><td class="n">${money(Math.round((ECON.squadWage[s.rank] * s.suits) / 5) + (s.elite ? ECON.eliteWage : 0))}</td>
       <td>${btn('sqai', s.id, s.ai ? 'AI' : 'You', s.ai ? '' : 'on')}</td><td>${s.suits < 5 ? btn('refill', s.id, `Refill ${money(refillCost(s))}`) : ''} ${btn('disband', s.id, 'Disband', 'warn')}</td></tr>`;
   }
   return h + '</table></div>';

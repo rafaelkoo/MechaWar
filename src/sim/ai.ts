@@ -1,5 +1,5 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
-import { COUNTER, H, SHIP, W, clamp } from '../core/config';
+import { COUNTER, H, RULES, SHIP, W, clamp } from '../core/config';
 import { losBlocked } from './terrain';
 import type { Side } from '../core/types';
 import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
@@ -69,16 +69,20 @@ function heroThink(G: Battle, u: Unit): boolean {
 }
 function collect(G: Battle, u: Unit, en: Unit[]): boolean {
   if (!G.piles.length || u.side !== 0) return false;
-  if (nearest(u, en, 90)) return false;
-  const home = ship(G, 0), left = G.piles.filter(p => !p.taken);
-  if (u.load.length >= u.cap || (!left.length && u.load.length)) { if (home) goTo(u, home.x + 40, home.y + clamp(u.y - home.y, -30, 30)); return true; }
+  const home = ship(G, 0), left = G.piles.filter(p => !p.taken), threat = nearest(u, en, 100);
+  // A full load goes home even with enemies about (unless one is right on top of it); otherwise deal with the threat first.
+  if (home && (u.load.length >= u.cap || (!left.length && u.load.length)) && !(threat && effD(u, threat) < 30)) { u.target = null; goTo(u, home.x + 40, home.y + clamp(u.y - home.y, -30, 30)); return true; }
+  if (threat) return false;
   if (!u.pile || u.pile.taken) {
     u.pile = null; let bd = 1e9;
-    for (const p of left) { if (p.by && p.by !== u.id && G.byId.get(p.by)?.pile === p) continue; const d = d2(u, p) - (p.glint ? 150 : 0); if (d < bd) { bd = d; u.pile = p; } }
+    for (const p of left) { const o = p.by && p.by !== u.id ? G.byId.get(p.by) : null; if (o && o.pile === p && active(o)) continue; const d = d2(u, p) - (p.glint ? 150 : 0); if (d < bd) { bd = d; u.pile = p; } }
     if (u.pile) u.pile.by = u.id;
   }
+  // Nothing left for this unit to pick up, or the clock is running out: bring home what it has.
+  if (home && u.load.length && (!u.pile || G.limit - G.t < 45)) { goTo(u, home.x + 40, home.y + clamp(u.y - home.y, -30, 30)); return true; }
   if (!u.pile) return false;
-  goTo(u, u.pile.x, u.pile.y); return true;
+  if (d2(u, u.pile) < RULES.collectR + u.rad - 3) { u.tx = u.x; u.ty = u.y; } else goTo(u, u.pile.x, u.pile.y);
+  return true;
 }
 
 export function think(G: Battle, u: Unit) {
@@ -89,10 +93,12 @@ export function think(G: Battle, u: Unit) {
   const guns = u.wp.filter(x => !x.w.melee), dry = guns.length > 0 && guns.every(x => x.ammo <= 0);
   if (home && (dry || (u.resup && guns.some(x => x.ammo < x.max * 0.8)))) { u.resup = true; goTo(u, home.x + (u.side ? -40 : 40), u.y + (home.y - u.y) * 0.5); return; }
   u.resup = false;
-  if (st === 'objective' && collect(G, u, en)) return;
+  const scrap = st === 'objective' && G.piles.length > 0 && u.side === 0;
+  if (scrap && collect(G, u, en)) return;
   // Where this unit stands when it has nothing to shoot at, and how far it may stray.
   let ax = u.ax, ay = u.ay, leash = 70;
-  if (st === 'advance' || st === 'allout') { leash = 1e9; if (foe) { ax = foe.x + (u.side ? 70 : -70); ay = u.y + (foe.y - u.y) * 0.15; } else if (en.length) { const t = nearest(u, en, 1e9)!; ax = t.x; ay = t.y; } }
+  if (scrap) { ax = u.x; ay = u.y; leash = 1e9; } // fight what is in the way from where it stands, then go back to collecting
+  else if (st === 'advance' || st === 'allout') { leash = 1e9; if (foe) { ax = foe.x + (u.side ? 70 : -70); ay = u.y + (foe.y - u.y) * 0.15; } else if (en.length) { const t = nearest(u, en, 1e9)!; ax = t.x; ay = t.y; } }
   else if (st === 'fallback' && home) { ax = home.x + (u.side ? -90 : 90); leash = 60; }
   else if (st === 'protect' && home) { ax = home.x + (u.side ? -70 : 70); ay = home.y + clamp(u.ay - home.y, -110, 110); leash = 120; }
   else if (st === 'objective' && G.cps.length) {
@@ -104,7 +110,7 @@ export function think(G: Battle, u: Unit) {
     let n = 0, sx = 0, sy = 0; for (const o of G.U) if (o.side === u.side && o.type === 'sq' && active(o) && o.role !== 'support' && o.role !== 'artillery' && o.role !== 'sniper') { n++; sx += o.x; sy += o.y; }
     if (n) { ax = sx / n + (u.side ? -25 : 25); ay = sy / n + (u.id % 2 ? 60 : -60); leash = 130; }
   }
-  const cb = (e: Unit) => ((COUNTER[u.role] || []).includes(e.role) ? -40 : e.type === 'ship' ? 40 : 0) + (u.type === 'hero' && e.type === 'hero' ? (u.grudge.includes(e.ref) ? -400 : u.fear.includes(e.ref) ? 200 : -60) : 0);
+  const cb = (e: Unit) => (e === u.target ? -25 : 0) + ((COUNTER[u.role] || []).includes(e.role) ? -40 : e.type === 'ship' ? 40 : 0) + (u.type === 'hero' && e.type === 'hero' ? (u.grudge.includes(e.ref) ? -400 : u.fear.includes(e.ref) ? 200 : -60) : 0);
   const R = maxRange(u), inLeash = (e: Unit) => leash > 1e8 || hyp(e.x - ax, e.y - ay) < leash + R;
   const pool = en.filter(inLeash);
   if (u.role === 'support') {

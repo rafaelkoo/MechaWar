@@ -171,7 +171,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
 }
 
 export const weeklyCost = (c: Campaign) => ({
-  wages: sum(c.squads.map(s => ECON.squadWage[s.rank] + (s.elite ? ECON.eliteWage : 0))) + sum(c.heroes.map(h => ECON.heroWage[h.pilot.rank])), upkeep: ECON.upkeep,
+  wages: sum(c.squads.map(s => Math.round((ECON.squadWage[s.rank] * s.suits) / 5) + (s.elite ? ECON.eliteWage : 0))) + sum(c.heroes.map(h => ECON.heroWage[h.pilot.rank])), upkeep: ECON.upkeep,
 });
 /** Wages, upkeep, timers, a fresh board and shop. Also the safety net when the money runs out. */
 export function endWeek(c: Campaign, rep?: Report) {
@@ -185,6 +185,7 @@ export function endWeek(c: Campaign, rep?: Report) {
     const p = h.suit.pending;
     if (p && --p.weeks <= 0) { h.suit.lineage = p.lineage; h.suit.gen = p.gen; h.suit.pending = null; h.suit.tunedFor = h.pilot.id; lines.push(`${h.pilot.name}'s ${LINEAGES[p.lineage].n} Gen ${p.gen} suit is ready`); }
   }
+  if (c.funds < 0) { give(c, 'spare', ECON.debtSpares); lines.push(`In debt: your backers sent ${ECON.debtSpares} crates of spare suit parts`); }
   if (c.funds < 0 && c.squads.filter(s => s.suits > 0).length < 4 && c.squads.length < ECON.maxSquads) roll(c, r => { const s = newSquad(c, 'A', r); c.squads.push(s); lines.push(`Out of money: your backers lent you ${s.name}, an Assault squad`); });
   c.log.push({ week: c.week, lines, net: rep ? rep.net : -(w.wages + w.upkeep) }); if (c.log.length > 60) c.log.shift();
   c.week++;

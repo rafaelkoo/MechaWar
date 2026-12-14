@@ -13,6 +13,12 @@ function approach(G: Battle, u: Unit, t: Unit, want: number) {
   u.tfx = -dx / d; u.tfy = -dy / d;
 }
 function backOff(u: Unit, t: Unit, dist: number) { const dx = u.x - t.x, dy = u.y - t.y, d = hyp(dx, dy) || 1; goTo(u, u.x + (dx / d) * dist, u.y + (dy / d) * dist); u.tfx = -dx / d; u.tfy = -dy / d; }
+/** Go somewhere with nothing to shoot at: look where you are going, and do not shuffle after a goal that only moved a few metres. */
+function walk(u: Unit, x: number, y: number) {
+  const dx = x - u.x, dy = y - u.y, d = hyp(dx, dy);
+  if (!u.moving && d < (u.type === 'hero' ? 18 : 8)) { u.tx = u.x; u.ty = u.y; return; }
+  goTo(u, x, y); if (d > 3) { u.tfx = dx / d; u.tfy = dy / d; }
+}
 function nearest(u: Unit, list: Unit[], maxD: number, bias?: (e: Unit) => number): Unit | null {
   let b: Unit | null = null, bs = 1e9;
   for (const e of list) { const d = effD(u, e); if (d > maxD) continue; const s = d + (bias ? bias(e) : 0); if (s < bs) { bs = s; b = e; } }
@@ -104,7 +110,7 @@ function heroThink(G: Battle, u: Unit): boolean {
     if (t && t.type === 'hero' && targetable(t) && effD(u, t) < 70 && u.hp < u.max * 0.7 && u.hp / u.max + 0.25 < t.hp / t.max) { beginReturn(G, u); return true; }
     let foes = 0, friends = 0;
     for (const o of G.U) { if (o.type !== 'sq' || !active(o)) continue; const d = d2(u, o); if (o.side !== u.side && o.vis[u.side] && d < 60) foes++; else if (o.side === u.side && d < 90) friends++; }
-    if (foes >= 3 && !friends && !allout && !u.chase) { const p = picture(G); if (p.n[u.side]) { u.target = null; goTo(u, p.cx[u.side], p.cy[u.side]); return true; } }
+    if (foes >= 3 && !friends && !allout && !u.chase) { const p = picture(G); if (p.n[u.side]) { u.target = null; walk(u, p.cx[u.side], p.cy[u.side]); return true; } }
   }
   // Abilities
   if (u.ability && u.abCd <= 0) {
@@ -178,13 +184,13 @@ export function think(G: Battle, u: Unit) {
       let dm = 0; for (const q of o.suits) if (!q.dead) dm += q.max - q.hp;
       const s = -dm + d2(u, o) * 0.5; if (s < fs) { fs = s; f = o; }
     }
-    if (!f) { const t = nearest(u, pool, 300); if (t) { u.target = t; approach(G, u, t, wantRange(u)); } else goTo(u, ax, ay); return; }
+    if (!f) { const t = nearest(u, pool, 300); if (t) { u.target = t; approach(G, u, t, wantRange(u)); } else walk(u, ax, ay); return; }
     { const bx = home ? home.x : u.side ? W : 0, dx = bx - f.x, dy = (home ? home.y : H / 2) - f.y, d = hyp(dx, dy) || 1; goTo(u, f.x + (dx / d) * 25, f.y + (dy / d) * 25); }
     u.target = nearest(u, en, 40); return;
   }
   if (u.role === 'sniper' || u.role === 'artillery') {
     const t = nearest(u, pool, R + 60, cb);
-    if (!t) { u.target = null; goTo(u, ax, ay); return; }
+    if (!t) { u.target = null; walk(u, ax, ay); return; }
     u.target = t; const ed = effD(u, t);
     if (ed < 42) backOff(u, t, 40); else if (smart && u.role === 'sniper' && ed <= R * 0.95 && !losBlocked(G.terr, u.x, u.y, t.x, t.y) && friendBlocks(G, u, u.x, u.y, t)) engage(G, u, t, R * 0.85);
     else if (ed > R * 0.95 || (u.role === 'sniper' && losBlocked(G.terr, u.x, u.y, t.x, t.y))) approach(G, u, t, R * 0.85);
@@ -193,7 +199,7 @@ export function think(G: Battle, u: Unit) {
   }
   const aggro = (u.role === 'melee' || u.type === 'hero' ? 230 : 170) + (st === 'allout' ? 120 : 0);
   const t = nearest(u, pool, aggro, u.role === 'melee' ? e => (e.role === 'sniper' || e.role === 'artillery' ? -80 : cb(e)) : cb);
-  if (!t) { u.target = null; goTo(u, ax, ay); return; }
+  if (!t) { u.target = null; walk(u, ax, ay); return; }
   u.target = t;
   const busy = t.fireT && t.fireT !== u && t.fireT.side === u.side;
   if (smart && u.role === 'melee' && busy && effD(u, t) > 25 && (t.type === 'sq' || t.type === 'hero')) goTo(u, t.x - t.fx * (t.rad + u.rad + 2), t.y - t.fy * (t.rad + u.rad + 2)); // come in from behind while it is shooting at someone else

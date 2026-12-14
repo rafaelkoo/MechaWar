@@ -3,7 +3,7 @@
 A top-down 2D strategy game: a mercenary army of mobile suits, fought the Total War way.
 Runs in a browser on PC and phone. Original names and designs.
 
-**Play:** open `docs/index.html` through a web server, or turn on GitHub Pages for this repo (Settings → Pages → branch `main`, folder `/docs`).
+**Play:** https://rafaelkoo.github.io/MechaWar/ (GitHub Pages, branch `main`). The page at the repo root forwards to the built game in `docs/`, so Pages works with either the root or the `/docs` folder setting.
 
 ## The loop
 
@@ -27,6 +27,7 @@ npm run build    # type-check, then build the site into docs/
 - `src/campaign/` — missions, economy, pilots, rivals, saving.
 - `src/ui/` — canvas battle view and the base screens. Art lives only here, so it can be replaced without touching the rules.
 - `src/assets/sprites/` — **drop art here.** File names and sizes are listed in its README. Missing sprites fall back to placeholder shapes.
-- `docs/` — the built site. Never edit by hand; run `npm run build`.
+- `docs/` — the built site. Never edit by hand; run `npm run build`, then commit `docs/` with the change (GitHub Pages serves what is committed, there is no build on GitHub).
+- `index.html` at the repo root — only a redirect to `docs/`. The real page is `src/index.html`.
 
 Design notes and the specs behind the numbers are kept in the Claude project "Website Game" (`claude/mecha-war-*.md`).

@@ -129,8 +129,13 @@ export const KILL_XP = [0, 10, 20, 30, 60, 60]; // by enemy rank class
 export const ASSIST = 0.3;
 
 /* ---------- economy ---------- */
+/**
+ * Contract pay follows the enemy force. foePay: pay for each enemy squad in the contract, by that squad's rank (Recruit … Legend).
+ * foeGen: extra share per suit generation above Gen 1. holdPay / storyPay: multipliers for those contract types.
+ * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k and 2★ ≈ 18–20k (as before), 3★ ≈ 45k at week 8 rising to ≈ 90k at week 24 as the enemy grows.
+ */
 export const ECON = {
-  start: 30000, pay: [0, 10000, 18000, 28000, 42000, 60000], bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,

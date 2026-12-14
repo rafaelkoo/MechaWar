@@ -45,14 +45,18 @@ function scrapLoot(c: Campaign, r: RNG): Loot[] {
   }
   return out;
 }
+/** What a contract pays: an amount for every enemy squad in it, growing with that squad's rank and suit generation. So a harder contract pays more, and pay keeps up as the enemy escalates over the weeks. */
+export const contractPay = (type: MType, foes: EnemySquadPlan[]) =>
+  Math.round((foes.reduce((n, f) => n + ECON.foePay[f.rank] * (1 + ECON.foeGen * ((f.gen ?? 1) - 1)), 0) * (type === 'hold' ? ECON.holdPay : type === 'story' ? ECON.storyPay : 1)) / 100) * 100;
 function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
-  const m: Mission = { id: nid(c, 'm'), seed: r.int(2 ** 31), type, diff, pay: Math.round(ECON.pay[diff] * (type === 'hold' ? 1.15 : type === 'story' ? 1.5 : 1)), name: `Operation ${r.pick(ADJ)} ${r.pick(NOUN)}`, desc: TYPE_DESC[type], intel: r.int(3), squads: [], rivals: [] };
+  const m: Mission = { id: nid(c, 'm'), seed: r.int(2 ** 31), type, diff, pay: 0, name: `Operation ${r.pick(ADJ)} ${r.pick(NOUN)}`, desc: TYPE_DESC[type], intel: r.int(3), squads: [], rivals: [] };
   if (type === 'scrap') {
     m.name = `Salvage run: ${AREAS[c.scrapArea % AREAS.length]}`; m.pay = 0; m.diff = 0; m.intel = 0; m.piles = scrapLoot(c, r); m.area = c.scrapArea;
     const e = r.next(); m.event = e < 0.6 ? 'none' : e < 0.85 ? 'scavengers' : e < 0.95 ? 'ambush' : 'turrets';
     return m;
   }
   m.squads = enemySquads(r, diff, c.week, type === 'hold' ? 1.3 : type === 'story' ? 1.2 : 1);
+  m.pay = contractPay(type, m.squads);
   const ready = c.rivals.filter(h => heroReady(h)), max = type === 'story' ? 3 : diff >= 4 ? 2 : 1, p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
   for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(p))) m.rivals.push(h.id);
   return m;
@@ -67,7 +71,7 @@ export function genBoard(c: Campaign) {
     const base = armyLevel(c), types: MType[] = ['assault', 'assault', 'capture', 'hold'];
     const keep = c.board.filter(m => m.type === 'story');
     c.board = [mission(c, r, 'scrap', 0)];
-    for (const d of [...new Set([1, Math.max(1, base - 1), base, Math.min(5, base + 1)])]) c.board.push(mission(c, r, r.pick(types), d));
+    for (let d = 1; d <= Math.min(5, base + 1); d++) c.board.push(mission(c, r, r.pick(types), d)); // every step up to one above the army's level, so there is always a next rung
     const known = c.rivals.filter(h => heroReady(h) && h.scouted);
     if (known.length && r.chance(0.45)) { const t = r.pick(known), m = mission(c, r, 'hunt', Math.max(2, base)); m.hunt = t.id; m.rivals = [t.id]; m.intel = 2; m.name = `Hunt: ${t.pilot.name}`; c.board.push(m); }
     const next = c.storyDone + 1;

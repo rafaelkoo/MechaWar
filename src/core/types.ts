@@ -1,0 +1,84 @@
+// Shared types for the simulation and the campaign.
+export type Side = 0 | 1;
+export type Role = 'assault' | 'melee' | 'heavy' | 'sniper' | 'artillery' | 'support' | 'ace';
+export type Method = 'melee' | 'rifle' | 'sniper' | 'artillery';
+export type Lineage = 'general' | 'blade' | 'marksman' | 'raider' | 'fortress' | 'multilock';
+export type VarKey = 'A' | 'M' | 'H' | 'S' | 'B' | 'T';
+export type Stance = 'advance' | 'hold' | 'fallback' | 'protect' | 'objective' | 'allout';
+export type Pursuit = 'ask' | 'judge' | 'always' | 'never';
+export type MType = 'assault' | 'capture' | 'hold' | 'hunt' | 'scrap' | 'story' | 'skirmish';
+
+export interface Stats { re: number; pi: number; sh: number; me: number; en: number; co: number }
+
+export interface Weapon {
+  id: string; n: string; dmg: number; rof: number; att: number; prec: number; rng: number; min?: number;
+  ammo: number; heat: number; method: Method; melee?: boolean; blast?: number; still?: boolean; ap?: number;
+  salvo?: number; indirect?: boolean; col: string; wt: number; en: number; price: number; fixed?: number;
+}
+
+/* ---------- campaign ---------- */
+export interface Scar { k: 'adapted' | 'augmented' | 'grudge' | 'fear'; method?: Method; vs?: string; vsName?: string }
+export interface Profile {
+  dmg: Record<Method, number>; flank: number; total: number; dodged: number; shotAt: number; taken: number;
+  weak: number; hits: number; battles: number; lowHp: number; heroKills: number;
+}
+export interface Pilot {
+  id: string; name: string; rank: number; path: 'ace' | 'elite' | null; xp: number; killXP: number; survXP: number;
+  stats: Stats; points: number; traits: string[]; profile: Profile; scars: Scar[];
+  triumphs: Partial<Record<Method, number>>; triumphCount: number; injured: number; kills: number; earned: number;
+}
+export interface SuitParts { head: number; gen: number; legs: number; bp: string; w1: string; w1t: number; w2: string; w2t: number }
+export interface Suit {
+  lineage: Lineage; gen: number; parts: SuitParts; hpPct: number; repair: number; tunedFor: string; col: string;
+  pending: { lineage: Lineage; gen: number; weeks: number } | null;
+}
+export interface HeroSettings { ai: boolean; aggr: number; pursuit: Pursuit; held: boolean }
+export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings; rival: boolean; status: 'active' | 'dead'; scouted: boolean; last: string; history: string[] }
+export interface Squad {
+  id: string; name: string; variant: VarKey; suits: number; xp: number; rank: number; starXP: number; starKill: number;
+  elite: { name: string; co: number } | null; kills: number; ai: boolean; aggr: number;
+}
+export type Loot = { k: 'junk'; v: number } | { k: 'part'; id: string } | { k: 'cash'; v: number } | { k: 'proto'; lineage: Lineage } | { k: 'spare' };
+export interface EnemySquadPlan { variant: VarKey; rank: number; elite?: boolean }
+export interface Mission {
+  id: string; seed: number; type: MType; diff: number; pay: number; name: string; desc: string; intel: number;
+  squads: EnemySquadPlan[]; rivals: string[]; hunt?: string; story?: number;
+  piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
+}
+export interface ShopItem { id: string; price: number }
+export interface Promotion { squadId: string; name: string; path: 'ace' | 'elite'; lineage: Lineage }
+export interface WeekLog { week: number; lines: string[]; net: number }
+export interface Campaign {
+  v: number; seed: number; rng: number; name: string; faction: Side; week: number; funds: number; hq: number;
+  squads: Squad[]; heroes: Hero[]; rivals: Hero[]; inv: Record<string, number>; shop: ShopItem[]; board: Mission[];
+  blueprints: Lineage[]; bpOffer: Lineage | null; pending: Promotion[]; log: WeekLog[]; memorial: string[];
+  scrapStreak: number; scrapArea: number; pity: number; protos: number; storyDone: number; nid: number; won: boolean; rep: number;
+}
+
+/* ---------- battle setup / result ---------- */
+export interface WSpec { id: string; tier: number }
+export interface HeroSpec {
+  hp: number; arm: number; tier: number; mob: number; walk: number; boost: number; sight: number; weapons: WSpec[];
+  attMod: number; defMod: number; shield: boolean; selfRepair: number; ability: string | null; abLvl: number;
+  value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
+}
+export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: { name: string; co: number } | null; ai: boolean; aggr: number; x?: number; y?: number }
+export interface HeroDef {
+  ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
+  tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean;
+  hpPct: number; x?: number; y?: number;
+}
+export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }
+export interface Rec {
+  kills: number[]; killXP: number; assistXP: number; taken: number; dmg: Record<Method, number>; flank: number; total: number;
+  hits: number; weak: number; dodged: number; shotAt: number; minHp: number; lost: number; heroKills: string[]; part: boolean;
+}
+export interface UnitResult {
+  ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
+  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string;
+}
+export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
+export interface BattleResult {
+  outcome: 'win' | 'lose' | 'retreat' | 'draw'; why: string; t: number; units: UnitResult[]; duels: Duel[]; banked: Loot[];
+  score: [number, number]; shipLost: [boolean, boolean];
+}

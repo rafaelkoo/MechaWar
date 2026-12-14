@@ -1,0 +1,134 @@
+// Every tunable number lives here so the game can be balanced without touching logic.
+// All values are first guesses for playtesting (see claude/mecha-war-battle-numbers.md).
+import type { Lineage, Method, Role, Stats, VarKey, Weapon } from './types';
+
+export const W = 960, H = 600, DT = 0.05; // metres, 20 ticks per second
+
+/** Seeded random numbers, so a battle or a mission can be replayed exactly. */
+export class RNG {
+  s: number;
+  constructor(seed: number) { this.s = (seed | 0) || 1; }
+  next(): number { this.s = (this.s + 0x6d2b79f5) | 0; let t = this.s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  int(n: number): number { return Math.floor(this.next() * n); }
+  range(a: number, b: number): number { return a + this.next() * (b - a); }
+  chance(p: number): boolean { return this.next() < p; }
+  pick<T>(a: readonly T[]): T { return a[this.int(a.length)]; }
+}
+
+/** Stat-vs-stat contest: the gap between attack and defence scores gives the chance (1%..99%). */
+export const curve = (gap: number): number => Math.min(0.99, Math.max(0.01, 1 / (1 + Math.exp(-gap / 2))));
+export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+
+export const FRAMES = {
+  L: { hp: 80, arm: 2, tier: 1, walk: 20, mob: 3 },
+  M: { hp: 120, arm: 5, tier: 2, walk: 16, mob: 1 },
+  H: { hp: 180, arm: 9, tier: 3, walk: 11, mob: -1 },
+} as const;
+
+const w = (id: string, n: string, dmg: number, rof: number, att: number, prec: number, rng: number, ammo: number, heat: number, method: Method, col: string, wt: number, en: number, price: number, x: Partial<Weapon> = {}): Weapon =>
+  ({ id, n, dmg, rof, att, prec, rng, ammo, heat, method, col, wt, en, price, ...x });
+export const WEAPONS: Record<string, Weapon> = {
+  mg: w('mg', 'Machine gun', 4, 5, -2, -4, 30, 600, 0.5, 'rifle', '#fde68a', 8, 2, 2000),
+  gat: w('gat', 'Gatling', 6, 8, -2, -4, 30, 1000, 0.5, 'rifle', '#fde68a', 20, 4, 4000),
+  rifle: w('rifle', 'Beam rifle', 30, 0.8, 2, 0, 40, 60, 3, 'rifle', '#f472b6', 10, 12, 4000),
+  bazooka: w('bazooka', 'Bazooka', 60, 0.3, 0, -2, 35, 20, 2, 'artillery', '#fb923c', 16, 3, 4000, { blast: 5 }),
+  snp: w('snp', 'Sniper rifle', 70, 0.25, 1, 3, 150, 30, 4, 'sniper', '#67e8f9', 14, 10, 5000, { still: true }),
+  missile: w('missile', 'Missile pod', 20, 0.125, 3, -2, 80, 8, 6, 'artillery', '#fdba74', 14, 8, 5000, { salvo: 6 }),
+  art: w('art', 'Artillery cannon', 50, 0.2, 0, -4, 120, 30, 5, 'artillery', '#fb923c', 26, 4, 5000, { min: 40, blast: 10, indirect: true }),
+  saber: w('saber', 'Beam saber', 45, 1, 0, 2, 5, Infinity, 2, 'melee', '#f9a8d4', 4, 8, 3000, { melee: true }),
+  axe: w('axe', 'Heat axe', 55, 0.8, 0, 2, 5, Infinity, 3, 'melee', '#fca5a5', 8, 5, 3000, { melee: true, ap: 3 }),
+  knife: w('knife', 'Knife', 27, 1, 0, 2, 5, Infinity, 1, 'melee', '#e5e7eb', 2, 0, 500, { melee: true }),
+};
+export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'saber', 'axe'];
+export const SHIP = {
+  hp: 3000, arm: 12, slots: 4, heavyFireUnits: 3, heavyFireWindow: 5, rest: 20, hardRest: 40, slotBlock: 30, restHeal: 0.3, resupply: 55,
+  aa: w('aa', 'AA guns', 4, 5, 0, -4, 60, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }),
+  cannon: w('can', 'Main cannon', 80, 1 / 6, 0, -4, 200, Infinity, 0, 'artillery', '#fb923c', 0, 0, 0, { fixed: 4, min: 60, blast: 15, indirect: true }),
+};
+export const TURRET = { hp: 200, arm: 6, gun: w('tur', 'Turret gun', 6, 6, 0, -4, 50, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }) };
+
+export interface Variant { name: string; role: Role; fr: 'L' | 'M' | 'H'; w: string[]; shield?: boolean; armB?: number; repair?: number; price: number }
+export const VARIANTS: Record<VarKey, Variant> = {
+  A: { name: 'Assault', role: 'assault', fr: 'M', w: ['mg', 'knife'], price: 4000 },
+  M: { name: 'Melee', role: 'melee', fr: 'M', w: ['axe'], shield: true, price: 4500 },
+  H: { name: 'Heavy', role: 'heavy', fr: 'H', w: ['gat'], armB: 3, price: 6000 },
+  S: { name: 'Sniper', role: 'sniper', fr: 'L', w: ['snp'], price: 6000 },
+  B: { name: 'Artillery', role: 'artillery', fr: 'H', w: ['art'], price: 7000 },
+  T: { name: 'Support', role: 'support', fr: 'M', w: ['mg'], repair: 3, price: 5500 },
+};
+export const VAR_KEYS: VarKey[] = ['A', 'M', 'H', 'S', 'B', 'T'];
+export const COUNTER: Record<string, string[]> = {
+  melee: ['sniper', 'artillery'], assault: ['melee'], heavy: ['assault'], sniper: ['heavy', 'artillery'], artillery: ['heavy', 'assault'], support: [], ace: [],
+};
+
+/* ---------- custom suits ---------- */
+export interface Frame { n: string; hp: number; arm: number; tier: number; mob: number; walk: number; boost: number; wl: number; req: number; sight: number; ability: string | null; abName: string; light: boolean }
+export const LINEAGES: Record<Lineage, Frame> = {
+  general: { n: 'General', hp: 240, arm: 4, tier: 2, mob: 3, walk: 20, boost: 36, wl: 75, req: 4, sight: 90, ability: null, abName: '', light: false },
+  blade: { n: 'Blade', hp: 215, arm: 3, tier: 1, mob: 4, walk: 24, boost: 44, wl: 60, req: 6, sight: 90, ability: 'dash', abName: 'Dash strike', light: true },
+  marksman: { n: 'Marksman', hp: 190, arm: 3, tier: 1, mob: 3, walk: 20, boost: 36, wl: 65, req: 5, sight: 130, ability: 'overwatch', abName: 'Overwatch', light: false },
+  raider: { n: 'Raider', hp: 205, arm: 3, tier: 1, mob: 4, walk: 26, boost: 48, wl: 60, req: 6, sight: 100, ability: 'transform', abName: 'Transform', light: true },
+  fortress: { n: 'Fortress', hp: 400, arm: 9, tier: 3, mob: -1, walk: 12, boost: 22, wl: 130, req: 3, sight: 90, ability: 'siege', abName: 'Siege mode', light: false },
+  multilock: { n: 'Multi-lock', hp: 205, arm: 3, tier: 1, mob: 4, walk: 22, boost: 42, wl: 65, req: 6, sight: 100, ability: 'burst', abName: 'Full burst', light: true },
+};
+export const LINEAGE_KEYS = Object.keys(LINEAGES) as Lineage[];
+export const GEN = [null, { hp: 1, mob: 0, arm: 0, wl: 0, req: 0, value: 12000 }, { hp: 1.2, mob: 1, arm: 2, wl: 10, req: 2, value: 25000 }, { hp: 1.45, mob: 2, arm: 4, wl: 20, req: 3, value: 60000 }] as const;
+export const PARTS = {
+  head: [null, { acc: 0, sight: 0, wt: 4, en: 4, price: 0 }, { acc: 1, sight: 15, wt: 5, en: 8, price: 6000 }, { acc: 2, sight: 30, wt: 6, en: 12, price: 14000 }],
+  gen: [null, { budget: 40, arm: 0, wt: 10, price: 0 }, { budget: 55, arm: 1, wt: 12, price: 7000 }, { budget: 70, arm: 2, wt: 14, price: 16000 }],
+  legs: [null, { mob: 0, spd: 1, req: 0, wt: 10, en: 4, price: 0 }, { mob: 1, spd: 1.1, req: 1, wt: 9, en: 8, price: 6000 }, { mob: 2, spd: 1.2, req: 2, wt: 8, en: 12, price: 14000 }],
+} as const;
+export const BACKPACKS: Record<string, { n: string; wt: number; en: number; price: number; d: string }> = {
+  thr: { n: 'Extra thrusters', wt: 8, en: 10, price: 8000, d: 'boost ×1.2, mobility +1, piloting requirement +1' },
+  mis: { n: 'Missile pod', wt: 14, en: 8, price: 9000, d: 'adds a homing missile salvo' },
+  shd: { n: 'Heavy shield', wt: 16, en: 2, price: 7000, d: '+2 defence and +3 armour against hits from the front' },
+  rep: { n: 'Repair module', wt: 10, en: 12, price: 9000, d: 'repairs 2 HP per second' },
+};
+export const WEAPON_TIER = [null, { dmg: 1, att: 0, price: 1 }, { dmg: 1.15, att: 0, price: 2.2 }, { dmg: 1.3, att: 1, price: 4 }] as const;
+export const ABILITY_CD: Record<string, number> = { dash: 12, burst: 20, overwatch: 18, transform: 3, siege: 3 };
+
+/* ---------- pilots ---------- */
+export const RANK_NAMES = ['', 'Recruit', 'Regular', 'Veteran', 'Ace', 'Legend'];
+export const RANK_XP = [0, 0, 100, 300, 700, 1500];
+export const RANK_POINTS = [0, 0, 3, 3, 4, 5];
+export const SQUAD_RANK_XP = [100, 300, 700, 1200, 2000];
+export const SQUAD_RANK_NAMES = ['Recruits', 'Regulars', 'Veterans', 'Hardened', 'Crack', 'Elite guard'];
+export const PROMOTE_XP = 700;
+export const STAT_NAMES: Record<keyof Stats, string> = { re: 'Reaction', pi: 'Piloting', sh: 'Shooting', me: 'Melee', en: 'Endurance', co: 'Command' };
+export const STAT_KEYS = ['re', 'pi', 'sh', 'me', 'en', 'co'] as (keyof Stats)[];
+export const TRAITS: Record<string, string> = {
+  Marksman: '+1 weak-point aim with ranged weapons',
+  Duelist: '+1 melee attack score',
+  Gunner: '+1 ranged attack score',
+  Unkillable: '+2 on ejection and emergency landings',
+  'Iron nerves': '+15 Focus',
+  Hunter: '+1 attack score against enemy aces',
+  Survivor: '+1 defence score below half HP',
+};
+export const METHOD_NAMES: Record<Method, string> = { melee: 'melee', rifle: 'rifle fire', sniper: 'sniping', artillery: 'heavy ordnance' };
+export const TRIUMPH_STEP = ['', 'Enhanced', 'Tailor-made', 'Mastered'];
+
+/* ---------- battle rules ---------- */
+export const RULES = {
+  flank: [1, 1.25, 1.5], minDmg: 0.1, cool: 4, coolWater: 8, boostHeat: 8, hotAt: 100, coolTo: 50,
+  moraleSuit: 10, moraleAce: 0.5, moraleElite: 20, moraleShip: 10, moraleRegen: 1, rallyT: 15, rallyDist: 60, rallyTo: 40,
+  dodgeCost: 0.5, focusFire: 1, focusIdle: 3, focusAura: 1, focusPenStep: 0.2, auraBase: 40, auraPer: 6, fearRange: 60,
+  capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14,
+  chaseGiveUp: 20, chaseFocus: 0.2, retreatDef: 2, retreatAtt: 3, promptT: 3,
+  ejectBase: 4, crashDef: 3, deploy: [90, 270] as [number, number],
+};
+export const KILL_XP = [0, 10, 20, 30, 60, 60]; // by enemy rank class
+export const ASSIST = 0.3;
+
+/* ---------- economy ---------- */
+export const ECON = {
+  start: 30000, pay: [0, 10000, 18000, 28000, 42000, 60000], bounty: [0, 200, 400, 800, 3000, 8000],
+  squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
+  killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
+  gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,
+  storyWeeks: [5, 10, 15], debtFloor: -15000, rivalHuntMul: 1.5, surviveXP: 20,
+};
+export const FACTIONS = [
+  { n: 'Northern Accord', col: '#60a5fa', dark: '#1e3a8a', lead: 'Kai Morrow', leadCol: '#ffffff' },
+  { n: 'Crimson League', col: '#f87171', dark: '#7f1d1d', lead: 'Vex Arden', leadCol: '#fde68a' },
+];

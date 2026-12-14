@@ -1,0 +1,82 @@
+// Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
+import { DT, RNG } from '../src/core/config';
+import type { ArmyDef, SquadDef, VarKey } from '../src/core/types';
+import { createBattle, result, step } from '../src/sim/battle';
+import { genTerrain } from '../src/sim/terrain';
+import { heroDef, newCampaign } from '../src/campaign/state';
+
+function skirmish(seed: number, verbose = false) {
+  const c = newCampaign('Test', 0, seed), r = new RNG(seed);
+  const army = (side: number): ArmyDef => ({ ship: true, squads: (['M', 'A', 'H', 'A', 'M', 'S', 'T', 'B'] as VarKey[]).map((v, i): SquadDef => ({ ref: `${side}-${i}`, name: v, variant: v, suits: 5, rank: r.int(2), ai: true, aggr: 1 })),
+    heroes: [heroDef(side ? c.rivals[seed % 3] : { ...c.heroes[0], set: { ...c.heroes[0].set, ai: true } })] });
+  const G = createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [army(0), army(1)], cmdAI: [true, true], skipDeploy: true });
+  let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const res = result(G);
+  if (verbose) console.log(seed, res.outcome, res.why, Math.round(G.t) + 's', G.U.filter(u => u.type === 'hero').map(u => `${u.name} hp${Math.round(u.hp)} f${Math.round(u.focus)} ${u.dead ? (u.kia ? 'KIA' : 'down') : u.state}`).join(' | '), 'kills', res.units.filter(u => u.type === 'hero').map(u => u.rec.kills.reduce((a, b) => a + b, 0) + '/' + Math.round(u.rec.total)).join(' '), 'duels', res.duels.length);
+  return res;
+}
+const t0 = Date.now(), tally: Record<string, number> = {}; let time = 0, down = 0, kia = 0, hk = 0;
+for (let s = 1; s <= 30; s++) { const r = skirmish(s * 7919, s <= 4); tally[r.outcome] = (tally[r.outcome] || 0) + 1; time += r.t; for (const u of r.units) if (u.type === 'hero') { down += +u.destroyed; kia += +u.kia; hk += u.rec.kills.reduce((a, b) => a + b, 0); } }
+console.log('heroes shot down', down, '/60, KIA', kia, ', avg kills', (hk / 60).toFixed(1));
+console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's', 'cpu', Date.now() - t0, 'ms', 'DT', DT);
+
+/* ---------- auto-played campaigns ---------- */
+import { applyResult, lineageOf } from '../src/campaign/postbattle';
+import { buildSetup, genBoard } from '../src/campaign/missions';
+import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3 } from '../src/campaign/actions';
+import { heroReady, parse, suitSpec } from '../src/campaign/state';
+import { STAT_KEYS } from '../src/core/config';
+
+function campaign(seed: number, weeks: number, verbose: boolean) {
+  let c = newCampaign('Auto', (seed % 2) as 0 | 1, seed); genBoard(c);
+  const out: Record<string, number> = {};
+  for (let w = 0; w < weeks; w++) {
+    for (const s of c.squads) if (s.suits < 5 && c.funds > 4000) refill(c, s);
+    for (const p of [...c.pending]) if (promote(c, p, p.path === 'ace' ? 'new' : 'elite')) { if (upgradeHQ(c) || promote(c, p, 'new')) promote(c, p, 'stay'); }
+    for (const h of c.heroes) { while (h.pilot.points > 0) if (spendPoint(h, STAT_KEYS[(h.pilot.points + w) % 5])) break; if (gen2Ready(h) && c.funds > 40000) upgradeGen2(c, h, lineageOf(h.pilot.profile), false); }
+    if (c.bpOffer && c.funds > 200000) { const l = c.bpOffer; buyBlueprint(c); buildGen3(c, c.heroes[0], l); }
+    while (c.funds > 25000 && c.squads.length < 14) buySquad(c, (['A', 'M', 'H', 'S', 'B', 'T'] as const)[c.squads.length % 6]);
+    const strength = c.squads.reduce((n, s) => n + s.suits, 0);
+    const pick = c.board.filter(m => m.type !== 'scrap' && m.squads.length * 5 <= strength * 1.15).sort((a, b) => b.pay - a.pay)[0] ?? c.board.find(m => m.type === 'scrap')!;
+    const setup = buildSetup(c, pick, { squads: c.squads.map(s => s.id), heroes: c.heroes.filter(heroReady).map(h => h.id) });
+    setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true; for (const h of setup.armies[0].heroes) { h.ai = true; h.pursuit = 'judge'; }
+    const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+    const res = result(G), rep = applyResult(c, pick, res);
+    out[`${pick.type}:${res.outcome}`] = (out[`${pick.type}:${res.outcome}`] || 0) + 1;
+    if (verbose) console.log(`wk${c.week - 1} ${pick.type} d${pick.diff} ${res.outcome} (${Math.round(res.t)}s) net ${rep.net} funds ${Math.round(c.funds)} squads ${c.squads.length} heroes ${c.heroes.map(h => `${h.pilot.name.split(' ')[0]}:r${h.pilot.rank}:${h.suit.lineage}${h.suit.gen}`).join(',')} rivals ${c.rivals.filter(r => r.status === 'active').length}/${c.rivals.length}`);
+    c = parse(JSON.stringify(c))!; // every week survives a save and load
+    for (const h of [...c.heroes, ...c.rivals]) { const s = suitSpec(h.pilot, h.suit); if (!s.ok || !isFinite(s.hp)) throw new Error('bad suit ' + h.pilot.name); }
+    if (!isFinite(c.funds)) throw new Error('funds NaN');
+  }
+  return { c, out };
+}
+const t1 = Date.now();
+for (const seed of [11, 22, 33, 44]) {
+  const { c, out } = campaign(seed, 18, seed === 11);
+  console.log('campaign', seed, 'week', c.week, 'funds', Math.round(c.funds), 'won', c.won, 'story', c.storyDone, JSON.stringify(out), 'memorial', c.memorial.length, 'rival scars', c.rivals.map(r => r.pilot.scars.map(s => s.k[0]).join('') + '/' + Object.values(r.pilot.triumphs).join('')).join(' '), 'inv', JSON.stringify(c.inv));
+}
+console.log('campaign cpu', Date.now() - t1, 'ms');
+
+/* ---------- pursuit prompt, chase and landings ---------- */
+import { beginReturn, resolvePrompt, startFight } from '../src/sim/battle';
+{
+  const c = newCampaign('P', 0, 5), mk = (h: typeof c.heroes[0], ai: boolean) => ({ ...heroDef(h), ai, pursuit: (ai ? 'judge' : 'ask') as 'ask' | 'judge' });
+  const G = createBattle({ seed: 5, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', armies: [{ ship: true, squads: [], heroes: [{ ...mk(c.heroes[0], false), x: 400, y: 300 }] }, { ship: true, squads: [], heroes: [{ ...mk(c.rivals[1], true), x: 430, y: 300 }] }] });
+  startFight(G);
+  const me = G.U.find(u => u.type === 'hero' && u.side === 0)!, foe = G.U.find(u => u.type === 'hero' && u.side === 1)!;
+  me.target = foe; foe.hp = foe.max * 0.3; for (let i = 0; i < 5; i++) step(G);
+  if (foe.state !== 'returning') beginReturn(G, foe);
+  if (G.prompts.length !== 1) throw new Error('expected a pursuit prompt, got ' + G.prompts.length);
+  console.log('pursuit prompt:', G.prompts[0].chase ? 'recommend pursue' : 'recommend let go', '—', G.prompts[0].reason);
+  resolvePrompt(G, G.prompts[0], 'pursue'); if (!me.chase) throw new Error('chase did not start');
+  let n = 0; while (me.chase && n++ < 20 * 60) step(G);
+  console.log('chase ended after', (n / 20).toFixed(1), 's; target', foe.dead ? (foe.kia ? 'killed' : 'shot down') : foe.state, '| duels', JSON.stringify(G.duels));
+  const tally2: Record<string, number> = {};
+  for (let k = 0; k < 300; k++) {
+    const B = createBattle({ seed: 100 + k, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', skipDeploy: true, armies: [{ ship: true, squads: [], heroes: [{ ...mk(c.heroes[0], false), x: 110, y: 300 }] }, { ship: true, squads: [{ ref: 'e', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1 }], heroes: [] }] });
+    const h = B.U.find(u => u.type === 'hero')!; h.hp = h.max * 0.35; h.focus = 10; beginReturn(B, h, true);
+    for (let i = 0; i < 200 && h.state === 'returning' && !h.dead; i++) step(B);
+    const r = h.crashed ? 'crash' : h.dockT > 25 ? 'hard' : h.state === 'docked' ? 'clean' : 'none'; tally2[r] = (tally2[r] || 0) + 1;
+  }
+  console.log('emergency landings at 35% HP, low Focus:', tally2);
+}

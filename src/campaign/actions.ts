@@ -1,0 +1,100 @@
+// Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
+import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS } from '../core/config';
+import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
+import { DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
+
+const pay = (c: Campaign, n: number) => (c.funds >= n ? ((c.funds -= n), '') : `Not enough funds (needs ${n.toLocaleString()})`);
+export const refillCost = (s: Squad) => (5 - s.suits) * (VARIANTS[s.variant].price / 5);
+export function refill(c: Campaign, s: Squad): string {
+  while (s.suits < 5 && has(c, 'spare')) { give(c, 'spare', -1); s.suits++; }
+  if (s.suits >= 5) return '';
+  const e = pay(c, refillCost(s)); if (!e) s.suits = 5; return e;
+}
+export function buySquad(c: Campaign, v: VarKey): string {
+  if (c.squads.length >= ECON.maxSquads) return `An army can field ${ECON.maxSquads} squads at most`;
+  const e = pay(c, VARIANTS[v].price); if (!e) roll(c, r => c.squads.push(newSquad(c, v, r))); return e;
+}
+export function disband(c: Campaign, id: string) { c.squads = c.squads.filter(s => s.id !== id); c.pending = c.pending.filter(p => p.squadId !== id); }
+export function buyItem(c: Campaign, id: string): string { const e = pay(c, itemPrice(id)); if (!e) { give(c, id); c.shop = c.shop.filter(s => s.id !== id); } return e; }
+export function sellItem(c: Campaign, id: string) { if (has(c, id)) { give(c, id, -1); c.funds += Math.round(itemPrice(id) * ECON.sell); } }
+export const hqCost = (c: Campaign) => ECON.hqCost * (c.hq - 1);
+export function upgradeHQ(c: Campaign): string { if (c.hq >= ECON.hqMax) return 'Headquarters is at its top level'; const e = pay(c, hqCost(c)); if (!e) c.hq++; return e; }
+export const flagships = (c: Campaign) => c.heroes.filter(h => h.suit.gen >= 3 || (h.suit.pending?.gen ?? 0) >= 3).length;
+
+/* ---------- hangar ---------- */
+export type Slot = 'head' | 'gen' | 'legs' | 'bp' | 'w1' | 'w2';
+const key = (slot: Slot, v: string) => (!v ? '' : slot === 'bp' ? `bp_${v}` : slot === 'w1' || slot === 'w2' ? (v.endsWith(':1') ? '' : `w_${v.replace(':', '_')}`) : v === '1' ? '' : `${slot}${v}`);
+const cur = (h: Hero, slot: Slot) => { const p = h.suit.parts; return slot === 'w1' ? `${p.w1}:${p.w1t}` : slot === 'w2' ? (p.w2 ? `${p.w2}:${p.w2t}` : '') : slot === 'bp' ? p.bp : String(p[slot]); };
+function put(h: Hero, slot: Slot, v: string) {
+  const p = h.suit.parts;
+  if (slot === 'w1' || slot === 'w2') { const [id, t] = v ? v.split(':') : ['', '1']; if (slot === 'w1') { p.w1 = id; p.w1t = +t; } else { p.w2 = id; p.w2t = +t; } }
+  else if (slot === 'bp') p.bp = v; else p[slot] = +v;
+}
+export function setPart(c: Campaign, h: Hero, slot: Slot, v: string): string {
+  const old = cur(h, slot); if (old === v) return '';
+  if (slot === 'w1' && !v) return 'A suit needs a main weapon';
+  const k = key(slot, v); if (k && !has(c, k)) return `You do not own ${itemName(k)}`;
+  put(h, slot, v);
+  const s = suitSpec(h.pilot, h.suit);
+  if (!s.ok) { put(h, slot, old); return s.weight > s.wl ? `Too heavy for this frame (${s.weight}/${s.wl})` : `Not enough generator output (${s.energy}/${s.budget})`; }
+  if (k) give(c, k, -1); const ok = key(slot, old); if (ok) give(c, ok);
+  return '';
+}
+/** Choices for a slot: what is fitted, the free standard issue, and anything owned. */
+export function partOptions(c: Campaign, h: Hero, slot: Slot): { v: string; label: string }[] {
+  const now = cur(h, slot), out: { v: string; label: string }[] = [], add = (v: string, label: string) => { const k = key(slot, v); if (v === now || !k || has(c, k)) out.push({ v, label: label + (k && v !== now ? ` (${c.inv[k]} owned)` : '') }); };
+  if (slot === 'bp') { add('', 'None'); for (const b of Object.keys(BACKPACKS)) add(b, BACKPACKS[b].n); }
+  else if (slot === 'w1' || slot === 'w2') { if (slot === 'w2') add('', 'None'); for (const w of HERO_WEAPONS) for (const t of [1, 2, 3]) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' Mk ' + 'I'.repeat(t) : ''}`); }
+  else for (const t of [1, 2, 3]) add(String(t), `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[slot]} Mk ${'I'.repeat(t)}`);
+  return out;
+}
+function reframe(c: Campaign, h: Hero, lineage: Lineage, gen: number) {
+  for (const s of ['head', 'gen', 'legs', 'bp', 'w1', 'w2'] as Slot[]) { const k = key(s, cur(h, s)); if (k) give(c, k); }
+  const [w1, w2] = DEFAULT_WEAPONS[lineage];
+  h.suit.lineage = lineage; h.suit.gen = gen; h.suit.parts = { head: 1, gen: 1, legs: 1, bp: '', w1, w1t: 1, w2, w2t: 1 }; h.suit.tunedFor = h.pilot.id;
+}
+export const REFIT_COST = 8000, RETUNE_COST = 3000;
+export function refit(c: Campaign, h: Hero, lineage: Lineage): string { const e = pay(c, REFIT_COST); if (!e) reframe(c, h, lineage, h.suit.gen); return e; }
+export function retune(c: Campaign, h: Hero): string { const e = pay(c, RETUNE_COST); if (!e) h.suit.tunedFor = h.pilot.id; return e; }
+export const gen2Ready = (h: Hero) => h.suit.gen === 1 && !h.suit.pending && (h.pilot.rank >= 5 || h.pilot.triumphCount >= 3);
+export function upgradeGen2(c: Campaign, h: Hero, lineage: Lineage, proto: boolean): string {
+  if (h.suit.gen !== 1) return 'This suit is already past Gen 1';
+  if (proto) { if (!has(c, `proto_${lineage}`)) return 'No such prototype frame'; give(c, `proto_${lineage}`, -1); }
+  else { if (!gen2Ready(h)) return 'The pilot must be a Legend or have 3 triumphs'; const e = pay(c, ECON.gen2); if (e) return e; }
+  reframe(c, h, lineage, 2); return '';
+}
+export function buyBlueprint(c: Campaign): string { if (!c.bpOffer) return 'No blueprint on offer'; const e = pay(c, ECON.blueprint); if (!e) { c.blueprints.push(c.bpOffer); c.bpOffer = null; } return e; }
+export function buildGen3(c: Campaign, h: Hero, lineage: Lineage): string {
+  if (!c.blueprints.includes(lineage)) return 'You do not own that blueprint';
+  if (h.suit.gen >= 3 || h.suit.pending) return 'This pilot already has a flagship suit or one on order';
+  if (flagships(c) >= ECON.maxFlagships) return `An army can keep ${ECON.maxFlagships} flagship suits`;
+  const e = pay(c, ECON.gen3); if (!e) h.suit.pending = { lineage, gen: 3, weeks: ECON.gen3Weeks }; return e;
+}
+export function spendPoint(h: Hero, k: keyof Stats): string {
+  if (h.pilot.points <= 0) return 'No stat points left';
+  if (h.pilot.stats[k] >= (h.pilot.rank >= 5 ? 12 : 10)) return 'That stat is at its limit';
+  h.pilot.stats[k] = Math.floor(h.pilot.stats[k]) + 1; h.pilot.points--; return '';
+}
+export { STAT_KEYS, GEN, LINEAGES };
+
+/* ---------- promotions out of the squads ---------- */
+const ACE_STATS: Record<Lineage, Stats> = {
+  general: { re: 6, pi: 6, sh: 6, me: 5, en: 6, co: 3 }, blade: { re: 6, pi: 7, sh: 4, me: 8, en: 6, co: 3 }, marksman: { re: 5, pi: 6, sh: 8, me: 4, en: 6, co: 3 },
+  raider: { re: 7, pi: 7, sh: 6, me: 5, en: 5, co: 3 }, fortress: { re: 5, pi: 4, sh: 6, me: 5, en: 8, co: 4 }, multilock: { re: 7, pi: 6, sh: 7, me: 4, en: 6, co: 3 },
+};
+export const NEW_SUIT_COST = GEN[1].value;
+export function promote(c: Campaign, p: Promotion, choice: string): string {
+  const s = c.squads.find(q => q.id === p.squadId), done = () => { c.pending = c.pending.filter(x => x !== p); if (s) { s.starXP = 0; s.starKill = 0; } return ''; };
+  if (!s || choice === 'stay') return done();
+  if (choice === 'elite') { if (s.elite) return 'That squad already has a commander'; s.elite = { name: p.name, co: 5 }; return done(); }
+  if (choice === 'new') {
+    if (c.heroes.length >= c.hq) return `Headquarters level ${c.hq} supports ${c.hq} custom suits — upgrade it first`;
+    const e = pay(c, NEW_SUIT_COST); if (e) return e;
+    const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
+    s.xp = Math.round(s.xp * 0.85); return done();
+  }
+  const h = c.heroes.find(q => q.id === choice); if (!h) return 'No such suit';
+  const old = h.pilot.id; h.pilot = newHero(c, p.name, 4, ACE_STATS[h.suit.lineage], h.suit.lineage, h.suit.col, false).pilot; h.pilot.path = p.path;
+  if (h.suit.tunedFor !== old) h.suit.tunedFor = h.pilot.id; else h.suit.tunedFor = h.pilot.id;
+  s.xp = Math.round(s.xp * 0.85); return done();
+}

@@ -1,0 +1,330 @@
+// Battle screen: draws the simulation on a canvas and turns mouse / touch input into orders.
+// It only reads the Battle state and calls the order functions, so the renderer can be replaced later.
+import { DT, H, LINEAGES, RULES, SHIP, W, clamp } from '../core/config';
+import type { BattleResult, Pursuit, Stance } from '../core/types';
+import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, maxRange, nAlive, orderAttack, orderLine, orderMove, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
+import { esc } from './dom';
+
+export interface BattleOpts { title: string; objective: string; colors: [{ col: string; dark: string }, { col: string; dark: string }]; onEnd: (r: BattleResult) => void; canRetreat: boolean }
+const STANCES: [Stance, string][] = [['advance', 'Advance'], ['hold', 'Hold the line'], ['fallback', 'Fall back'], ['protect', 'Protect the ship'], ['objective', 'Take the objective'], ['allout', 'All-out attack']];
+const fmt = (t: number) => `${(t / 60) | 0}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => void {
+  root.innerHTML = `<div class="bt"><canvas></canvas>
+    <div class="top"><button data-b="pause">Pause</button><button data-b="speed">1×</button>
+      <select data-b="stance" title="Order for AI-controlled units">${STANCES.map(s => `<option value="${s[0]}">${s[1]}</option>`).join('')}</select>
+      <button data-b="aiall" title="Hand every unit to the AI, or take them all back">AI: mixed</button><button data-b="box">Box select</button><button data-b="all">Select all</button>
+      <button data-b="rl" title="Rotate left (Q)">⟲</button><button data-b="rr" title="Rotate right (E)">⟳</button><button data-b="tilt">Tilt</button><button data-b="view">Reset view</button>
+      <button data-b="retreat">${G.type === 'scrap' ? 'End collection' : 'Retreat'}</button><button data-b="help">Help</button><div class="stat"></div></div>
+    <div class="deploy"><b>Deployment.</b> Select units and click inside the marked zone to place them. Aces can wait inside the ship. <button data-b="start" class="go">Start battle</button></div>
+    <div class="info"></div><div class="log"></div><div class="prompt hidden"></div><div class="cards"></div>
+    <div class="ov help hidden"><div class="box"><h2>${esc(o.title)}</h2><p>${esc(o.objective)}</p>
+      <h3>PC</h3><ul><li>Left click a unit or its card to select; drag to box-select; Shift adds.</li><li>Right click ground = move; right click enemy = attack; <b>right-drag</b> = formation line.</li><li>Space pause · R return to ship · F ability · Q/E rotate · T tilt · wheel zoom · WASD pan · Ctrl+1–9 save group.</li></ul>
+      <h3>Phone</h3><ul><li>Tap a unit or card to select; tap ground = move; tap enemy = attack.</li><li><b>Long-press then drag</b> = formation line. One finger pans, two fingers zoom and rotate.</li></ul>
+      <h3>How it works</h3><ul><li>Each card is either under your orders or run by the AI. AI cards follow the army order in the top bar.</li><li>Aces dodge using <b>Focus</b>. When it runs low, send them back to the ship to rest (${SHIP.rest} s). An emergency landing is instant but can damage or wreck the suit.</li><li>Squads break and run when morale hits zero. Hits from the side and rear hurt more and scare them faster.</li><li>Units within ${SHIP.resupply} m of your ship rearm.</li></ul>
+      <button data-b="closehelp" class="go">Close</button></div></div>
+    <div class="ov end hidden"><div class="box" style="text-align:center"><h1></h1><p></p><button data-b="finish" class="go">Continue</button></div></div></div>`;
+  const q = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
+  const cv = q<HTMLCanvasElement>('canvas'), cx = cv.getContext('2d')!, ac = new AbortController(), sig = { signal: ac.signal };
+  const sel = new Set<Unit>(), groups: Record<string, Unit[]> = {}, keys = new Set<string>();
+  let DPR = 1, VW = 0, VH = 0, fitZ = 1, SY = 0, M = new DOMMatrix(), MI = new DOMMatrix(), paused = false, speed = 1, boxMode = false, dead = false, done = false;
+  const cam = { cx: W / 2, cy: H / 2, z: 1, rot: 0, tilt: 1 };
+  let LB: { x: number; y: number; w?: number; f?: number; s?: string; col: string; dy: number; a?: number }[] = [];
+  const mineAll = () => G.U.filter(u => u.side === 0 && (u.type === 'sq' || u.type === 'hero'));
+  const selList = () => [...sel].filter(u => active(u));
+  const trees: number[][] = []; for (const f of G.terr.forests) for (let i = 0; i < f[2] * 0.8; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * f[2] * 0.9; trees.push([f[0] + Math.cos(a) * r, f[1] + Math.sin(a) * r, 2 + Math.random() * 2.5]); }
+
+  /* ----- camera ----- */
+  function resize() { DPR = window.devicePixelRatio || 1; VW = root.clientWidth || innerWidth; VH = root.clientHeight || innerHeight; cv.width = VW * DPR; cv.height = VH * DPR; fit(); }
+  function fit() { const top = q('.top').offsetHeight + 4, bot = q('.cards').offsetHeight + 4; SY = top + (VH - top - bot) / 2; fitZ = Math.min(VW / W, (VH - top - bot) / H) * 0.98; cam.z = clamp(cam.z, fitZ * 0.6, fitZ * 6); }
+  function resetView() { fit(); cam.z = fitZ; cam.cx = W / 2; cam.cy = H / 2; cam.rot = 0; cam.tilt = 1; sync(); }
+  function updM() { M = new DOMMatrix().translate(VW / 2, SY).scale(1, cam.tilt).rotate((cam.rot * 180) / Math.PI).scale(cam.z).translate(-cam.cx, -cam.cy); MI = M.inverse(); }
+  const toW = (sx: number, sy: number) => { updM(); const p = MI.transformPoint(new DOMPoint(sx, sy)); return { x: p.x, y: p.y }; };
+  const toS = (x: number, y: number) => { const p = M.transformPoint(new DOMPoint(x, y)); return { x: p.x, y: p.y }; };
+  const shiftTo = (w0: { x: number; y: number }, sx: number, sy: number) => { const w = toW(sx, sy); cam.cx += w0.x - w.x; cam.cy += w0.y - w.y; };
+  function rotBy(d: number) { const c = toW(VW / 2, SY); cam.rot = Math.round((cam.rot + d) / (Math.PI / 4)) * (Math.PI / 4); shiftTo(c, VW / 2, SY); }
+
+  /* ----- drawing ----- */
+  function suit(x: number, y: number, fx: number, fy: number, r: number, fill: string, stroke: string) {
+    const px = -fy, py = fx; cx.beginPath(); cx.moveTo(x + fx * r * 1.3, y + fy * r * 1.3); cx.lineTo(x - fx * r + px * r, y - fy * r + py * r); cx.lineTo(x - fx * r * 0.5, y - fy * r * 0.5); cx.lineTo(x - fx * r - px * r, y - fy * r - py * r); cx.closePath();
+    cx.fillStyle = fill; cx.fill(); cx.lineWidth = 1 / cam.z; cx.strokeStyle = stroke; cx.stroke();
+  }
+  const bar = (x: number, y: number, w: number, f: number, col: string, dy: number) => LB.push({ x, y, w, f, col, dy });
+  const lab = (x: number, y: number, s: string, col: string, dy: number, a = 1) => LB.push({ x, y, s, col, dy, a });
+  const ring = (x: number, y: number, r: number) => { cx.beginPath(); cx.arc(x, y, r, 0, 6.29); };
+  let gest: any = null;
+  function draw() {
+    const T = G.terr, lw = 1 / cam.z;
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.fillStyle = '#0b0f14'; cx.fillRect(0, 0, VW, VH);
+    LB = []; updM(); cx.setTransform(M.a * DPR, M.b * DPR, M.c * DPR, M.d * DPR, M.e * DPR, M.f * DPR);
+    cx.fillStyle = G.type === 'scrap' ? '#3d3a33' : '#36432b'; cx.fillRect(0, 0, W, H);
+    cx.strokeStyle = 'rgba(255,255,255,.04)'; cx.lineWidth = lw; cx.beginPath(); for (let x = 0; x <= W; x += 60) { cx.moveTo(x, 0); cx.lineTo(x, H); } for (let y = 0; y <= H; y += 60) { cx.moveTo(0, y); cx.lineTo(W, y); } cx.stroke();
+    for (const h of T.hills) { cx.fillStyle = '#5a5132'; ring(h[0], h[1], h[2]); cx.fill(); cx.strokeStyle = 'rgba(255,240,200,.18)'; ring(h[0], h[1], h[2] * 0.6); cx.stroke(); ring(h[0], h[1], h[2] * 0.3); cx.stroke(); }
+    for (const w of T.water) { cx.fillStyle = '#23476e'; ring(w[0], w[1], w[2]); cx.fill(); cx.strokeStyle = 'rgba(160,210,255,.25)'; cx.stroke(); }
+    for (const f of T.forests) { cx.fillStyle = '#22412a'; ring(f[0], f[1], f[2]); cx.fill(); }
+    cx.fillStyle = '#2e5a37'; for (const t of trees) { ring(t[0], t[1], t[2]); cx.fill(); }
+    for (const b of T.blds) { cx.fillStyle = '#5d6470'; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = '#9aa3af'; cx.strokeRect(b[0], b[1], b[2], b[3]); }
+    if (G.phase === 'deploy') { cx.fillStyle = 'rgba(250,204,21,.10)'; cx.strokeStyle = 'rgba(250,204,21,.7)'; cx.setLineDash([6 * lw, 6 * lw]); cx.fillRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.strokeRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.setLineDash([]); }
+    for (const c of G.cps) {
+      const col = c.owner === -1 ? '#e5e7eb' : o.colors[c.owner].col;
+      cx.fillStyle = col + '22'; ring(c.x, c.y, RULES.capR); cx.fill(); cx.strokeStyle = col; cx.lineWidth = 2 * lw; cx.stroke();
+      if (Math.abs(c.prog) < 1 && c.prog !== 0) { cx.strokeStyle = o.colors[c.prog > 0 ? 0 : 1].col; cx.lineWidth = 4 * lw; cx.beginPath(); cx.arc(c.x, c.y, RULES.capR - 4, -1.57, -1.57 + Math.abs(c.prog) * 6.28); cx.stroke(); }
+      lab(c.x, c.y, c.owner === -1 ? 'OBJECTIVE' : c.owner === 0 ? 'HELD' : 'ENEMY HELD', col, 4);
+    }
+    const tick = performance.now();
+    for (const p of G.piles) {
+      if (p.taken) continue;
+      cx.fillStyle = '#8b7355'; cx.strokeStyle = '#2a2118'; cx.lineWidth = lw; cx.beginPath(); cx.moveTo(p.x, p.y - 5); cx.lineTo(p.x + 6, p.y + 1); cx.lineTo(p.x + 2, p.y + 5); cx.lineTo(p.x - 6, p.y + 3); cx.lineTo(p.x - 4, p.y - 3); cx.closePath(); cx.fill(); cx.stroke();
+      if (p.glint) { cx.strokeStyle = `rgba(253,224,71,${0.5 + 0.5 * Math.sin(tick / 200)})`; cx.lineWidth = 2 * lw; ring(p.x, p.y, 9 + 2 * Math.sin(tick / 300)); cx.stroke(); }
+      if (p.prog > 0) bar(p.x, p.y, 22, p.prog, '#fde047', -12);
+    }
+    const sl = selList();
+    if (sl.length === 1 && G.phase === 'fight') { const u = sl[0]; cx.strokeStyle = 'rgba(250,204,21,.35)'; cx.lineWidth = lw; cx.setLineDash([4 * lw, 4 * lw]); ring(u.x, u.y, maxRange(u) + u.rad); cx.stroke(); cx.setLineDash([]); }
+    const blink = ((tick / 300) | 0) % 2;
+    for (const u of G.U) {
+      if (!alive(u) || u.state === 'docked') continue;
+      if (u.side === 1 && !u.vis[0] && G.phase === 'fight') continue;
+      if (u.side === 1 && G.phase === 'deploy' && u.type !== 'ship') continue;
+      const C = o.colors[u.side];
+      if (u.type === 'ship') {
+        const fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 30, Wd = 13;
+        cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
+        cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12);
+        bar(u.x, u.y, 50, u.hp / u.max, '#4ade80', -32); lab(u.x, u.y, u.side ? 'ENEMY SHIP' : 'YOUR SHIP', '#e6edf3', -36);
+      } else if (u.type === 'turret') {
+        cx.fillStyle = u.awake ? '#ef4444' : '#6b7280'; cx.fillRect(u.x - 4, u.y - 4, 8, 8); cx.strokeStyle = '#111'; cx.lineWidth = lw; cx.strokeRect(u.x - 4, u.y - 4, 8, 8);
+        if (u.awake) bar(u.x, u.y, 18, u.hp / u.max, '#4ade80', -12);
+      } else if (u.type === 'sq') {
+        const fill = u.routing ? (blink ? '#9ca3af' : C.col) : C.col;
+        if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 20); cx.stroke(); }
+        if (u.elite) { cx.strokeStyle = C.col + '55'; cx.lineWidth = lw; ring(u.x, u.y, u.aura); cx.stroke(); }
+        for (const s of u.suits) if (!s.dead) suit(s.x, s.y, u.fx, u.fy, 3.2, fill, '#0b0f14');
+        bar(u.x, u.y, 24, nAlive(u) / 5, '#4ade80', -24); bar(u.x, u.y, 24, u.morale / 100, '#facc15', -20);
+        const tag = u.routing ? 'ROUT' : u.hot ? 'HOT' : u.load.length >= u.cap && u.cap && G.piles.length ? 'FULL' : (u.elite ? '★' : '') + u.kind + '›'.repeat(u.sqRank);
+        if (cam.z > fitZ * 0.9 || u.routing) lab(u.x, u.y, tag, u.routing ? '#fca5a5' : '#e6edf3', -27);
+      } else {
+        if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 11); cx.stroke(); }
+        if (u.abOn || u.abT > 0) { cx.strokeStyle = '#93c5fd'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 8); cx.stroke(); }
+        suit(u.x, u.y, u.fx, u.fy, 5.5, u.col || '#fff', C.col);
+        bar(u.x, u.y, 26, u.hp / u.max, '#4ade80', -20); bar(u.x, u.y, 26, u.maxF ? u.focus / u.maxF : 0, '#22d3ee', -16);
+        lab(u.x, u.y, u.name.split(' ')[0] + (u.state === 'returning' ? ' ↩' : u.chase ? ' ⚔' : u.hot ? ' HOT' : ''), '#fde68a', -23);
+      }
+    }
+    for (const f of G.FX) {
+      const a = clamp(f.ttl / f.max, 0, 1); cx.globalAlpha = a;
+      if (f.k === 'shot' || f.k === 'trail') { cx.strokeStyle = f.col; cx.lineWidth = (f.k === 'trail' ? 3 : 1.2) * lw; cx.beginPath(); cx.moveTo(f.x, f.y); cx.lineTo(f.x2, f.y2); cx.stroke(); }
+      else if (f.k === 'slash') { cx.strokeStyle = f.col; cx.lineWidth = 2 * lw; cx.beginPath(); cx.arc(f.x2, f.y2, 6, 0, 3); cx.stroke(); }
+      else if (f.k === 'boom') { cx.fillStyle = 'rgba(251,146,60,.6)'; ring(f.x, f.y, f.r * (1.3 - a * 0.6)); cx.fill(); }
+      else if (f.k === 'mark') { cx.strokeStyle = f.col; cx.lineWidth = 2 * lw; ring(f.x, f.y, 4 + 12 * (1 - a)); cx.stroke(); }
+      else if (f.k === 'txt') lab(f.x, f.y, f.s, f.col, -14 - (1 - a) * 12, a);
+    }
+    cx.globalAlpha = 1;
+    if (gest && gest.k === 'order' && gest.drag && sl.length) {
+      const P = linePlan(sl, toW(gest.sx, gest.sy), toW(gest.x, gest.y), { x: W, y: H / 2 });
+      updM(); cx.setTransform(M.a * DPR, M.b * DPR, M.c * DPR, M.d * DPR, M.e * DPR, M.f * DPR);
+      cx.strokeStyle = '#facc15'; cx.lineWidth = 2 * lw; cx.beginPath(); cx.moveTo(P.pts[0].x, P.pts[0].y); cx.lineTo(P.pts[P.pts.length - 1].x, P.pts[P.pts.length - 1].y); cx.stroke();
+      for (const p of P.pts) { cx.fillStyle = 'rgba(250,204,21,.5)'; ring(p.x, p.y, 5); cx.fill(); cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x + P.nx * 12, p.y + P.ny * 12); cx.stroke(); }
+    }
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.font = '600 11px system-ui,sans-serif'; cx.textAlign = 'center';
+    for (const l of LB) {
+      const p = toS(l.x, l.y);
+      if (l.w) { cx.fillStyle = 'rgba(0,0,0,.7)'; cx.fillRect(p.x - l.w / 2, p.y + l.dy, l.w, 3); cx.fillStyle = l.col; cx.fillRect(p.x - l.w / 2, p.y + l.dy, l.w * clamp(l.f!, 0, 1), 3); }
+      else { cx.globalAlpha = l.a ?? 1; cx.fillStyle = l.col; cx.fillText(l.s!, p.x, p.y + l.dy); cx.globalAlpha = 1; }
+    }
+    if (gest && gest.k === 'box') { cx.strokeStyle = '#facc15'; cx.lineWidth = 1; cx.setLineDash([5, 4]); cx.strokeRect(gest.sx, gest.sy, gest.x - gest.sx, gest.y - gest.sy); cx.setLineDash([]); }
+    if (paused && G.phase === 'fight' && !G.over) { cx.fillStyle = 'rgba(250,204,21,.9)'; cx.font = '700 22px system-ui,sans-serif'; cx.fillText('PAUSED', VW / 2, q('.top').offsetHeight + 30); }
+  }
+
+  /* ----- picking and orders ----- */
+  function unitAt(w: { x: number; y: number }, rad: number): Unit | null {
+    let best: Unit | null = null, bd = 1e9;
+    for (const u of G.U) {
+      if (!targetable(u) || (u.side === 1 && (!u.vis[0] || G.phase === 'deploy'))) continue;
+      let d = d2(w, u);
+      if (u.type === 'ship') d = Math.abs(w.x - u.x) < 38 && Math.abs(w.y - u.y) < 16 ? 20 : 1e9;
+      else if (u.type === 'sq') { for (const s of u.suits) if (!s.dead) d = Math.min(d, d2(w, s)); if (d > 8 + rad) d = 1e9; }
+      else if (d > 9 + rad) d = 1e9; else d -= 10;
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  }
+  const inZone = (x: number) => clamp(x, RULES.deploy[0] + 8, RULES.deploy[1] - 8);
+  function place(l: Unit[], pts: { u: Unit; x: number; y: number }[]) { for (const p of pts) { p.u.x = p.u.tx = p.u.ax = inZone(p.x); p.u.y = p.u.ty = p.u.ay = clamp(p.y, 20, H - 20); for (const s of p.u.suits) { s.x = p.u.x; s.y = p.u.y; } } void l; }
+  const take = (L: Unit[]) => { if (G.phase === 'fight') for (const u of L) u.ai = false; }; // giving an order takes the card off the AI
+  function doMove(w: { x: number; y: number }) {
+    const L = selList(); if (!L.length) return; take(L);
+    if (G.phase === 'deploy') { let cx0 = 0, cy0 = 0; for (const u of L) { cx0 += u.x; cy0 += u.y; } cx0 /= L.length; cy0 /= L.length; place(L, L.map(u => ({ u, x: w.x + clamp(u.x - cx0, -70, 70), y: w.y + (u.y - cy0) }))); }
+    else orderMove(G, L, w.x, w.y);
+  }
+  function doLine(a: { x: number; y: number }, b: { x: number; y: number }) {
+    const L = selList(); if (!L.length) return; take(L);
+    if (G.phase === 'deploy') place(L, linePlan(L, a, b, { x: W, y: H / 2 }).pts); else orderLine(G, L, a, b);
+  }
+  function doReturn(emergency: boolean) { let n = 0; for (const u of selList()) if (u.type === 'hero' && G.phase === 'fight') { beginReturn(G, u, emergency); n++; } return n; }
+
+  /* ----- pointer input: mouse and touch ----- */
+  let lp = 0; const P = new Map<number, { x: number; y: number }>();
+  cv.addEventListener('contextmenu', e => e.preventDefault(), sig);
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    if (P.size === 2) { clearTimeout(lp); const [a, b] = [...P.values()]; gest = { k: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x), z0: cam.z, r0: cam.rot, m0: toW((a.x + b.x) / 2, (a.y + b.y) / 2) }; return; }
+    if (P.size > 2) return;
+    const base = { sx: e.offsetX, sy: e.offsetY, x: e.offsetX, y: e.offsetY, touch: e.pointerType !== 'mouse', add: e.shiftKey || e.ctrlKey || e.metaKey, cam0: { cx: cam.cx, cy: cam.cy }, w0: toW(e.offsetX, e.offsetY), drag: false };
+    if (!base.touch) gest = { ...base, k: e.button === 0 ? 'lclick' : e.button === 2 ? 'order' : 'pan' };
+    else { gest = { ...base, k: boxMode ? 'box' : 'tap' }; if (!boxMode) lp = window.setTimeout(() => { if (gest && gest.k === 'tap' && selList().length) { gest.k = 'order'; try { navigator.vibrate?.(15); } catch { /* no vibration */ } } }, 400); }
+  }, sig);
+  cv.addEventListener('pointermove', e => {
+    const p = P.get(e.pointerId); if (!p) return; p.x = e.offsetX; p.y = e.offsetY; if (!gest) return;
+    if (gest.k === 'pinch') { if (P.size < 2) return; const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); cam.z = clamp((gest.z0 * d) / gest.d0, fitZ * 0.6, fitZ * 6); cam.rot = gest.r0 + (Math.atan2(b.y - a.y, b.x - a.x) - gest.a0); shiftTo(gest.m0, (a.x + b.x) / 2, (a.y + b.y) / 2); return; }
+    gest.x = e.offsetX; gest.y = e.offsetY;
+    const moved = Math.hypot(gest.x - gest.sx, gest.y - gest.sy) > 9;
+    if (gest.k === 'lclick' && moved) gest.k = 'box';
+    if (gest.k === 'tap' && moved) { clearTimeout(lp); gest.k = 'pan'; }
+    if (gest.k === 'order' && moved) gest.drag = true;
+    if (gest.k === 'pan') { cam.cx = gest.cam0.cx; cam.cy = gest.cam0.cy; shiftTo(gest.w0, gest.x, gest.y); }
+  }, sig);
+  const up = (e: PointerEvent) => {
+    P.delete(e.pointerId); clearTimeout(lp); if (!gest) return;
+    if (gest.k === 'pinch') { if (P.size === 0) gest = null; return; }
+    const g = gest; gest = null; const w = toW(g.x, g.y), rad = g.touch ? 10 / cam.z : 3 / cam.z, u = unitAt(w, rad);
+    if (g.k === 'lclick') { if (u && u.side === 0 && u.type !== 'ship') { if (g.add) sel.has(u) ? sel.delete(u) : sel.add(u); else { sel.clear(); sel.add(u); } } else if (!u && !g.add) sel.clear(); }
+    else if (g.k === 'box') {
+      const x0 = Math.min(g.sx, g.x), x1 = Math.max(g.sx, g.x), y0 = Math.min(g.sy, g.y), y1 = Math.max(g.sy, g.y); if (!g.add) sel.clear(); updM();
+      for (const m of mineAll()) { if (!active(m)) continue; const p = toS(m.x, m.y); if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) sel.add(m); }
+      if (boxMode) boxMode = false;
+    } else if (g.k === 'order') { if (g.drag) doLine(toW(g.sx, g.sy), w); else if (u && u.side === 1 && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else doMove(w); }
+    else if (g.k === 'tap') {
+      if (u && u.side === 0 && u.type !== 'ship') { if (sel.size === 1 && sel.has(u)) sel.clear(); else { sel.clear(); sel.add(u); } }
+      else if (u && u.side === 1 && selList().length && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else if (selList().length) doMove(w);
+    }
+    sync();
+  };
+  cv.addEventListener('pointerup', up, sig); cv.addEventListener('pointercancel', up, sig);
+  cv.addEventListener('wheel', e => { e.preventDefault(); const b = toW(e.offsetX, e.offsetY); cam.z = clamp(cam.z * (e.deltaY < 0 ? 1.12 : 1 / 1.12), fitZ * 0.6, fitZ * 6); shiftTo(b, e.offsetX, e.offsetY); }, { passive: false, signal: ac.signal });
+  window.addEventListener('keydown', e => {
+    const t = e.target as HTMLElement; if (t.tagName === 'SELECT' || t.tagName === 'INPUT' || (t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'))) return;
+    const k = e.key.toLowerCase(); keys.add(k);
+    if (e.key === ' ') { e.preventDefault(); togglePause(); } else if (k === 'r') doReturn(false); else if (k === 'f') { for (const u of selList()) if (u.type === 'hero') useAbility(G, u); }
+    else if (k === 't') cam.tilt = cam.tilt === 1 ? 0.6 : 1; else if (e.key === 'Escape') sel.clear();
+    else if (/^[1-9]$/.test(e.key)) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); groups[e.key] = [...sel]; } else if (groups[e.key]) { sel.clear(); for (const u of groups[e.key]) if (active(u)) sel.add(u); } }
+    sync();
+  }, sig);
+  window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()), sig);
+  window.addEventListener('resize', resize, sig);
+  function panKeys(dt: number) {
+    if (keys.has('q')) cam.rot -= 1.4 * dt; if (keys.has('e')) cam.rot += 1.4 * dt;
+    let dx = 0, dy = 0; if (keys.has('a') || keys.has('arrowleft')) dx--; if (keys.has('d') || keys.has('arrowright')) dx++; if (keys.has('w') || keys.has('arrowup')) dy--; if (keys.has('s') || keys.has('arrowdown')) dy++;
+    if (dx || dy) { const s = 420 * dt, a = toW(VW / 2, SY), b = toW(VW / 2 + dx * s, SY + dy * s); cam.cx += b.x - a.x; cam.cy += b.y - a.y; }
+  }
+
+  /* ----- HUD ----- */
+  const togglePause = () => { if (G.phase === 'fight' && !G.over) { paused = !paused; sync(); } };
+  function sync() {
+    q('[data-b=pause]').textContent = paused ? '▶ Resume' : '⏸ Pause'; q('[data-b=speed]').textContent = `${speed}×`;
+    const mine = mineAll(), n = mine.filter(u => u.ai).length;
+    q('[data-b=aiall]').textContent = `AI: ${n === 0 ? 'none' : n === mine.length ? 'all' : 'mixed'}`;
+    q('[data-b=box]').classList.toggle('on', boxMode); q('[data-b=tilt]').classList.toggle('on', cam.tilt !== 1);
+    q<HTMLSelectElement>('[data-b=stance]').value = G.stance[0];
+    q('.deploy').classList.toggle('hidden', G.phase !== 'deploy');
+    hud();
+  }
+  function buildCards() {
+    q('.cards').innerHTML = mineAll().map(u => `<div class="card" data-id="${u.id}"><b>${u.type === 'hero' ? '★ ' + esc(u.name.split(' ')[0]) : (u.elite ? '★' : '') + u.kind + ' · ' + esc(u.name)}</b><span></span><div class="bar"><i style="background:#4ade80"></i></div><div class="bar"><i style="background:${u.type === 'hero' ? '#22d3ee' : '#facc15'}"></i></div></div>`).join('');
+  }
+  let lastTap = { id: 0, t: 0 };
+  q('.cards').addEventListener('pointerup', e => {
+    const el = (e.target as HTMLElement).closest('.card') as HTMLElement | null; if (!el) return;
+    const u = G.byId.get(+el.dataset.id!); if (!u || !alive(u) || u.routing) return;
+    const now = performance.now(); if (lastTap.id === u.id && now - lastTap.t < 350 && u.state !== 'docked') { cam.cx = u.x; cam.cy = u.y; } lastTap = { id: u.id, t: now };
+    if (e.pointerType === 'mouse' && !(e.shiftKey || e.ctrlKey || e.metaKey)) { sel.clear(); sel.add(u); } else sel.has(u) ? sel.delete(u) : sel.add(u);
+    sync();
+  }, sig);
+  function hud() {
+    for (const u of [...sel]) if (!alive(u) || u.routing) sel.delete(u);
+    for (const el of q('.cards').children as unknown as HTMLElement[]) {
+      const u = G.byId.get(+el.dataset.id!); if (!u) continue; const gone = !alive(u);
+      el.classList.toggle('sel', sel.has(u)); el.classList.toggle('dead', gone); el.classList.toggle('rout', u.routing); el.classList.toggle('auto', u.ai);
+      const [a, b] = el.querySelectorAll<HTMLElement>('.bar i'), sp = el.querySelector('span')!;
+      if (u.type === 'hero') { a.style.width = (u.hp / u.max) * 100 + '%'; b.style.width = (u.maxF ? u.focus / u.maxF : 0) * 100 + '%'; sp.textContent = u.dead ? (u.crashed ? 'Crashed' : 'Shot down') : u.state === 'docked' ? (u.held ? 'In ship' : `Resting ${Math.ceil(u.dockT)} s`) : u.state === 'returning' ? 'Returning' : u.chase ? 'Chasing' : u.ai ? 'AI' : 'Your orders'; }
+      else { a.style.width = (nAlive(u) / 5) * 100 + '%'; b.style.width = u.morale + '%'; sp.textContent = gone ? (u.gone ? 'Fled' : 'Destroyed') : u.routing ? 'Routing' : u.ai ? 'AI' : 'Your orders'; }
+    }
+    const s0 = ship(G, 0), s1 = ship(G, 1), pct = (s: Unit | undefined) => (s ? Math.ceil((s.hp / s.max) * 100) + '%' : 'lost');
+    let extra = '';
+    if (G.cps.length) extra = ` · Objective ${Math.floor(G.score[0])} – ${Math.floor(G.score[1])} (first to ${RULES.capTarget})`;
+    else if (G.type === 'hold') extra = ` · Hold for ${fmt(Math.max(0, G.holdT - G.t))}`;
+    else if (G.type === 'scrap') extra = ` · Salvage banked ${G.banked.length} · piles left ${G.piles.filter(p => !p.taken).length} · ${fmt(Math.max(0, G.limit - G.t))} left`;
+    q('.stat').textContent = `${fmt(G.t)} · Your ship ${pct(s0)}${G.type === 'scrap' ? '' : ' · Enemy ship ' + pct(s1)}${extra}`;
+    const L = [...sel].filter(alive); let h = '';
+    if (L.length === 1) {
+      const u = L[0], ammo = u.wp.map(x => `${esc(x.w.n)}${isFinite(x.max) ? ` ${Math.ceil(x.ammo)}/${x.max}` : ''}`).join(' · ');
+      if (u.type === 'hero') {
+        h = `<b>★ ${esc(u.name)}</b><br>HP ${Math.ceil(u.hp)}/${u.max} · Focus ${Math.floor(u.focus)}/${u.maxF} · Heat ${Math.round(u.heat)}<br>Reaction ${u.st.re} · Shooting ${u.st.sh} · Melee ${u.st.me} · Piloting ${u.st.pi}<br>Defence score ${u.st.re + u.mob + u.defMod - focusPen(u)}${focusPen(u) ? ` (Focus −${focusPen(u)})` : ''}<br>${ammo}<div class="row">`;
+        if (u.state === 'docked') h += `<button data-b="launch">Launch</button>`;
+        else if (G.phase === 'fight') {
+          const s = ship(G, 0), shut = s ? heavyFire(G, s) || slotsFree(G, 0) <= 0 : true;
+          h += `<button data-b="ret">${u.state === 'returning' ? 'Returning…' : 'Return to ship'}</button><button data-b="emer" title="Lands at once, even under fire. Risk of damage or a crash.">Emergency landing${shut ? ' (hatch shut!)' : ''}</button>`;
+          if (u.ability) h += `<button data-b="abil" ${u.abCd > 0 ? 'disabled' : ''} class="${u.abOn || u.abT > 0 ? 'on' : ''}">${esc(Object.values(LINEAGES).find(l => l.ability === u.ability)?.abName ?? '')}${u.abCd > 0 ? ` ${Math.ceil(u.abCd)}s` : ''}</button>`;
+        } else h += `<button data-b="hold">Wait inside the ship</button>`;
+        h += `</div><div class="row"><label>Pursuit <select data-b="pursuit">${(['ask', 'judge', 'always', 'never'] as Pursuit[]).map(p => `<option value="${p}" ${u.pursuit === p ? 'selected' : ''}>${{ ask: 'Ask me', judge: 'AI decides', always: 'Always chase', never: 'Never chase' }[p]}</option>`).join('')}</select></label></div>`;
+      } else h = `<b>${u.elite ? '★ ' : ''}${esc(u.name)} squad</b> (${esc(u.role)})<br>Suits ${nAlive(u)}/5 · Morale ${Math.round(u.morale)} · Heat ${Math.round(u.heat)}<br>Pilot skill ${u.st.sh} · Armour ${u.arm}${u.auraOn ? ' · in commander aura' : ''}<br>${ammo}${u.load.length ? `<br>Carrying ${u.load.length}/${u.cap} salvage` : ''}`;
+    } else if (L.length > 1) h = `<b>${L.length} units selected</b>`;
+    if (L.length) h += `<div class="row"><button data-b="ai" class="${L.every(u => u.ai) ? 'on' : ''}">${L.every(u => u.ai) ? 'AI controls' : 'You control'}</button><button data-b="aggr">${['Careful', 'Normal', 'Reckless'][L[0].aggr]}</button></div>`;
+    const info = q('.info'); if (info.dataset.h !== h) { info.innerHTML = h; info.dataset.h = h; }
+    q('.log').innerHTML = G.msgs.filter(m => G.t - m.t < 9).slice(-5).map(m => `<div>${esc(m.s)}</div>`).join('');
+    const p = G.prompts[0], pr = q('.prompt');
+    pr.classList.toggle('hidden', !p);
+    if (p && pr.dataset.id !== String(p.t)) {
+      pr.dataset.id = String(p.t); promptAt = performance.now();
+      pr.innerHTML = `<b>${esc(p.target.name)} is breaking off.</b> ${esc(p.hero.name)} can chase.<br>Target HP ${Math.round((p.target.hp / p.target.max) * 100)}% · Focus ${Math.round((p.target.focus / p.target.maxF) * 100)}%<br><i>Recommend: ${p.chase ? 'pursue' : 'let go'} — ${esc(p.reason)}</i><div class="row"><button data-b="p-pursue">Pursue</button><button data-b="p-let">Let go</button><button data-b="p-auto">Auto</button></div><label><input type="checkbox" data-b="p-always"> Always let the AI decide for this ace</label><div class="bar"><i style="background:#facc15;width:100%"></i></div>`;
+    }
+    if (p) (pr.querySelector('.bar i') as HTMLElement).style.width = Math.max(0, 100 - ((performance.now() - promptAt) / 5000) * 100) + '%';
+  }
+  let promptAt = 0;
+  function answer(p: Prompt, c: 'pursue' | 'let' | 'auto') { if (q<HTMLInputElement>('[data-b=p-always]')?.checked) p.hero.pursuit = 'judge'; resolvePrompt(G, p, c); hud(); }
+  function finish() {
+    if (done) return; done = true;
+    const e = q('.end'), won = G.over!.outcome === 'win'; e.classList.remove('hidden');
+    e.querySelector('h1')!.textContent = won ? (G.type === 'scrap' ? 'Collection over' : 'Victory') : G.over!.outcome === 'lose' ? 'Defeat' : G.over!.outcome === 'retreat' ? 'Retreat' : 'Draw';
+    e.querySelector('p')!.textContent = G.over!.why[0].toUpperCase() + G.over!.why.slice(1) + `. Battle time ${fmt(G.t)}.`;
+  }
+  root.addEventListener('click', e => {
+    const el = (e.target as HTMLElement).closest('[data-b]') as HTMLElement | null; if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
+    const b = el.dataset.b!, L = [...sel].filter(alive), one = L[0];
+    if (b === 'pause') togglePause(); else if (b === 'speed') speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 0.5 : 1;
+    else if (b === 'aiall') { const mine = mineAll(), on = !mine.every(u => u.ai); for (const u of mine) { u.ai = on; if (!on) { u.tx = u.x; u.ty = u.y; u.order = null; } } }
+    else if (b === 'box') boxMode = !boxMode; else if (b === 'all') { const m = mineAll().filter(active); if (selList().length === m.length) sel.clear(); else { sel.clear(); m.forEach(u => sel.add(u)); } }
+    else if (b === 'rl') rotBy(-Math.PI / 4); else if (b === 'rr') rotBy(Math.PI / 4); else if (b === 'tilt') cam.tilt = cam.tilt === 1 ? 0.6 : 1; else if (b === 'view') resetView();
+    else if (b === 'help') { if (G.phase === 'fight') paused = true; q('.help').classList.remove('hidden'); } else if (b === 'closehelp') q('.help').classList.add('hidden');
+    else if (b === 'start') { startFight(G); sel.clear(); }
+    else if (b === 'retreat') { if (el.dataset.sure) { if (G.phase === 'deploy') startFight(G); retreat(G); } else { el.dataset.sure = '1'; el.textContent = 'Click again to confirm'; setTimeout(() => { delete el.dataset.sure; el.textContent = G.type === 'scrap' ? 'End collection' : 'Retreat'; }, 3000); } }
+    else if (b === 'finish') { o.onEnd(result(G)); return; }
+    else if (b === 'launch' && one) { if (G.phase === 'deploy') one.held = false, one.state = 'idle'; else launch(G, one); }
+    else if (b === 'hold' && one) { one.held = true; one.state = 'docked'; }
+    else if (b === 'ret') doReturn(false); else if (b === 'emer') doReturn(true); else if (b === 'abil' && one) useAbility(G, one);
+    else if (b === 'ai') { const on = !L.every(u => u.ai); for (const u of L) { u.ai = on; if (!on) { u.tx = u.x; u.ty = u.y; u.order = null; u.target = null; } } }
+    else if (b === 'aggr') { const v = (one.aggr + 1) % 3; for (const u of L) u.aggr = v; }
+    else if (b.startsWith('p-') && G.prompts[0]) answer(G.prompts[0], b.slice(2) as 'pursue' | 'let' | 'auto');
+    q('.info').dataset.h = ''; sync();
+  }, sig);
+  root.addEventListener('change', e => {
+    const el = e.target as HTMLSelectElement, b = el.dataset.b;
+    if (b === 'stance') G.stance[0] = el.value as Stance; else if (b === 'pursuit') for (const u of sel) if (u.type === 'hero') u.pursuit = el.value as Pursuit;
+  }, sig);
+
+  /* ----- main loop ----- */
+  let last = performance.now(), acc = 0, lastUI = 0;
+  function frame(now: number) {
+    if (dead) return;
+    const el = Math.min(0.1, (now - last) / 1000); last = now; panKeys(el);
+    if (G.phase === 'fight' && !paused && !G.over) {
+      const p = G.prompts[0]; if (p && now - promptAt > 5000) answer(p, 'auto');
+      acc += el * (G.prompts.length ? 0.12 : speed); let n = 0; while (acc >= DT && n < 12) { step(G); acc -= DT; n++; } if (n === 12) acc = 0;
+    }
+    if (G.over) finish();
+    draw();
+    if (now - lastUI > 200) { lastUI = now; hud(); }
+    requestAnimationFrame(frame);
+  }
+  resize(); buildCards(); resetView(); sync(); requestAnimationFrame(frame);
+  return () => { dead = true; ac.abort(); };
+}

@@ -1,0 +1,103 @@
+// Campaign state: creating a campaign, pilots, suits, inventory, saving.
+import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS, WEAPON_TIER } from '../core/config';
+import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
+
+const FIRST = ['Kai', 'Vex', 'Sable', 'Dray', 'Mira', 'Oren', 'Tessa', 'Juno', 'Rook', 'Lena', 'Marek', 'Ines', 'Cato', 'Yuki', 'Bram', 'Nadia', 'Silas', 'Rhea', 'Tobin', 'Asha', 'Garrick', 'Elio', 'Wren', 'Hale', 'Petra', 'Ivo', 'Soren', 'Lyra', 'Dax', 'Maren'];
+const LAST = ['Morrow', 'Arden', 'Quinn', 'Holt', 'Vance', 'Kessler', 'Okoro', 'Lindqvist', 'Tanaka', 'Reyes', 'Brandt', 'Cho', 'Falk', 'Novak', 'Sato', 'Ward', 'Ibarra', 'Stroud', 'Halloran', 'Kimura', 'Voss', 'Almeida', 'Draper', 'Nakai', 'Rourke'];
+export const SQUAD_NAMES = ['Anvil', 'Bastion', 'Cobalt', 'Dagger', 'Ember', 'Falcon', 'Granite', 'Hornet', 'Iron', 'Javelin', 'Kestrel', 'Lancer', 'Mauler', 'Nomad', 'Onyx', 'Pike', 'Quarry', 'Raptor', 'Sabre', 'Talon', 'Umber', 'Viper', 'Warden', 'Zephyr'];
+
+/** Runs fn with the campaign's random stream and stores the stream position back, so saves stay deterministic. */
+export function roll<T>(c: Campaign, fn: (r: RNG) => T): T { const r = new RNG(c.rng); const v = fn(r); c.rng = r.s; return v; }
+export const nid = (c: Campaign, p: string) => `${p}${++c.nid}`;
+export const pilotName = (r: RNG) => `${r.pick(FIRST)} ${r.pick(LAST)}`;
+const profile = (): Profile => ({ dmg: { melee: 0, rifle: 0, sniper: 0, artillery: 0 }, flank: 0, total: 0, dodged: 0, shotAt: 0, taken: 0, weak: 0, hits: 0, battles: 0, lowHp: 0, heroKills: 0 });
+export function newPilot(c: Campaign, name: string, rank: number, stats: Stats): Pilot {
+  return { id: nid(c, 'p'), name, rank, path: rank >= 4 ? 'ace' : null, xp: RANK_XP[rank], killXP: 0, survXP: 0, stats: { ...stats }, points: 0, traits: [], profile: profile(), scars: [], triumphs: {}, triumphCount: 0, injured: 0, kills: 0, earned: 0 };
+}
+export const DEFAULT_WEAPONS: Record<Lineage, [string, string]> = { general: ['rifle', 'saber'], blade: ['saber', 'mg'], marksman: ['snp', 'saber'], raider: ['rifle', 'saber'], fortress: ['gat', 'bazooka'], multilock: ['rifle', 'saber'] };
+export function newSuit(lineage: Lineage, gen: number, owner: string, col: string): Suit {
+  const [w1, w2] = DEFAULT_WEAPONS[lineage];
+  return { lineage, gen, parts: { head: 1, gen: 1, legs: 1, bp: '', w1, w1t: 1, w2, w2t: 1 }, hpPct: 1, repair: 0, tunedFor: owner, col, pending: null };
+}
+export function newHero(c: Campaign, name: string, rank: number, stats: Stats, lineage: Lineage, col: string, rival: boolean): Hero {
+  const pilot = newPilot(c, name, rank, stats);
+  return { id: nid(c, 'h'), pilot, suit: newSuit(lineage, 1, pilot.id, col), set: { ai: rival, aggr: 1, pursuit: rival ? 'judge' : 'ask', held: false }, rival, status: 'active', scouted: false, last: '', history: [] };
+}
+export function newSquad(c: Campaign, variant: VarKey, r: RNG): Squad {
+  const used = new Set(c.squads.map(s => s.name)), free = SQUAD_NAMES.filter(n => !used.has(n));
+  return { id: nid(c, 's'), name: free.length ? r.pick(free) : `Squad ${c.nid}`, variant, suits: 5, xp: 0, rank: 0, starXP: 0, starKill: 0, elite: null, kills: 0, ai: true, aggr: 1 };
+}
+export const FACTION_COLS = ['#e0f2fe', '#bbf7d0', '#fef08a', '#fbcfe8', '#ddd6fe', '#fed7aa', '#99f6e4', '#f5f5f4'];
+export const RIVAL_COLS = ['#fb7185', '#c084fc', '#fbbf24', '#34d399', '#f472b6', '#a3e635', '#fdba74', '#67e8f9'];
+const RIVAL_SEEDS: { lineage: Lineage; stats: Stats }[] = [
+  { lineage: 'blade', stats: { re: 8, pi: 8, sh: 4, me: 8, en: 7, co: 3 } },
+  { lineage: 'marksman', stats: { re: 6, pi: 6, sh: 9, me: 4, en: 6, co: 3 } },
+  { lineage: 'fortress', stats: { re: 5, pi: 4, sh: 7, me: 5, en: 9, co: 5 } },
+];
+
+export function newCampaign(name: string, faction: Side, seed: number): Campaign {
+  const c: Campaign = {
+    v: 1, seed, rng: seed, name: name.slice(0, 30) || 'Commander', faction, week: 1, funds: ECON.start, hq: 2, squads: [], heroes: [], rivals: [], inv: { spare: 2 }, shop: [], board: [],
+    blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0,
+  };
+  roll(c, r => {
+    for (const v of ['A', 'A', 'M', 'H', 'S', 'T', 'A'] as VarKey[]) c.squads.push(newSquad(c, v, r));
+    c.squads[6].elite = { name: pilotName(r), co: 5 }; c.squads[6].rank = 1; c.squads[6].xp = 100;
+    c.heroes.push(newHero(c, FACTIONS[faction].lead, 4, { re: 8, pi: 7, sh: 8, me: 6, en: 7, co: 4 }, 'general', FACTIONS[faction].leadCol, false));
+    const other = FACTIONS[1 - faction];
+    RIVAL_SEEDS.forEach((s, i) => c.rivals.push(newHero(c, i === 0 ? other.lead : pilotName(r), 4, s.stats, s.lineage, RIVAL_COLS[i], true)));
+  });
+  return c;
+}
+
+/* ---------- suits ---------- */
+export function suitSpec(p: Pilot, s: Suit): HeroSpec {
+  const f = LINEAGES[s.lineage], g = GEN[s.gen]!, head = PARTS.head[s.parts.head]!, gen = PARTS.gen[s.parts.gen]!, legs = PARTS.legs[s.parts.legs]!, bp = s.parts.bp;
+  let arm = f.arm + gen.arm + (s.lineage === 'fortress' ? g.arm : f.light ? 0 : Math.floor(g.arm / 2));
+  let mob = f.mob + legs.mob + (f.light ? g.mob : s.lineage === 'fortress' ? 0 : Math.ceil(g.mob / 2));
+  let walk = f.walk * legs.spd, boost = f.boost * legs.spd, req = f.req + g.req + legs.req;
+  const weapons: WSpec[] = [{ id: s.parts.w1, tier: s.parts.w1t }];
+  if (s.parts.w2) weapons.push({ id: s.parts.w2, tier: s.parts.w2t });
+  let weight = head.wt + gen.wt + legs.wt, energy = head.en + legs.en, value: number = g.value + head.price + gen.price + legs.price;
+  for (const w of weapons) { const d = WEAPONS[w.id]; weight += d.wt; energy += d.en; value += d.price * WEAPON_TIER[w.tier]!.price; }
+  if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); }
+  const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
+  mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
+  const wl = f.wl + g.wl;
+  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd', selfRepair: bp === 'rep' ? 2 : 0,
+    ability: f.ability, abLvl: f.ability && s.gen >= 2 ? s.gen - 1 : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
+}
+export function heroDef(h: Hero): HeroDef {
+  const p = h.pilot, sc = (k: string) => p.scars.filter(s => s.k === k);
+  return { ref: h.id, name: p.name, rank: p.rank, stats: p.stats, spec: suitSpec(p, h.suit), traits: p.traits, adapted: sc('adapted').map(s => s.method as Method), grudge: sc('grudge').map(s => s.vs!), fear: sc('fear').map(s => s.vs!),
+    tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct };
+}
+export const heroReady = (h: Hero) => h.status === 'active' && h.pilot.injured === 0 && h.suit.repair === 0;
+
+/* ---------- inventory ---------- */
+export function itemName(id: string): string {
+  if (id === 'spare') return 'Spare suit parts (refills one squad suit)';
+  if (id.startsWith('proto_')) return `Prototype frame — ${LINEAGES[id.slice(6) as Lineage].n} Gen 2`;
+  if (id.startsWith('bp_')) return BACKPACKS[id.slice(3)].n;
+  if (id.startsWith('w_')) { const [, w, t] = id.split('_'); return `${WEAPONS[w].n} Mk ${'I'.repeat(+t)}`; }
+  const m = /^(head|gen|legs)(\d)$/.exec(id);
+  if (m) return `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[m[1] as 'head']} Mk ${'I'.repeat(+m[2])}`;
+  return id;
+}
+export function itemPrice(id: string): number {
+  if (id === 'spare') return 800;
+  if (id.startsWith('proto_')) return 30000;
+  if (id.startsWith('bp_')) return BACKPACKS[id.slice(3)].price;
+  if (id.startsWith('w_')) { const [, w, t] = id.split('_'); return Math.round(WEAPONS[w].price * WEAPON_TIER[+t]!.price); }
+  const m = /^(head|gen|legs)(\d)$/.exec(id);
+  return m ? PARTS[m[1] as 'head'][+m[2]]!.price : 0;
+}
+export const give = (c: Campaign, id: string, n = 1) => { c.inv[id] = (c.inv[id] || 0) + n; if (c.inv[id] <= 0) delete c.inv[id]; };
+export const has = (c: Campaign, id: string) => (c.inv[id] || 0) > 0;
+
+/* ---------- saving ---------- */
+const KEY = 'mechawar.save.1';
+export function save(c: Campaign) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* storage unavailable: play on without saving */ } }
+export function load(): Campaign | null { try { const s = localStorage.getItem(KEY); return s ? parse(s) : null; } catch { return null; } }
+export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothing to remove */ } }
+export function parse(s: string): Campaign | null { try { const c = JSON.parse(s) as Campaign; return c && c.v === 1 && Array.isArray(c.squads) && Array.isArray(c.heroes) ? c : null; } catch { return null; } }

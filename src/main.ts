@@ -9,6 +9,7 @@ import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
+import { hangarArt, portraitArt } from './ui/art';
 import { esc, money } from './ui/dom';
 
 const root = document.getElementById('app')!;
@@ -75,7 +76,8 @@ function army(c: Campaign): string {
   let h = `<h2>Aces and custom suits (${c.heroes.length}/${c.hq})</h2><div class="grid">`;
   for (const x of c.heroes) {
     const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
-    h += `<div class="pan"><h2><span style="color:${x.suit.col}">▲</span> ${esc(p.name)}</h2><div>${tag(rankName(x), 'y')}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => `<span class="tag g" title="${esc(TRAITS[t])}">${esc(t)}</span>`).join('')}</div>
+    const por = portraitArt(p.name, false, c.faction);
+    h += `<div class="pan">${por ? `<div class="card-head"><img class="portrait" src="${por}" alt="${esc(p.name)}"><div>` : ''}<h2><span style="color:${x.suit.col}">▲</span> ${esc(p.name)}</h2><div>${tag(rankName(x), 'y')}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => `<span class="tag g" title="${esc(TRAITS[t])}">${esc(t)}</span>`).join('')}</div>${por ? '</div></div>' : ''}
       <p class="small dim">${nx ? `XP ${Math.floor(p.xp)} / ${nx}` : `XP ${Math.floor(p.xp)}`} · ${p.kills} kills · wage ${money(ECON.heroWage[p.rank])}/week</p>${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}
       <div class="stats">${STAT_KEYS.map(k => `<div><span>${STAT_NAMES[k]}</span><span><b>${Math.floor(p.stats[k])}</b> ${p.points > 0 && p.stats[k] < cap ? `<button data-a="point" data-v="${x.id}:${k}">+</button>` : ''}</span></div>`).join('')}</div>
       ${p.points > 0 ? `<p class="acc small">${p.points} stat point${p.points > 1 ? 's' : ''} to spend</p>` : ''}
@@ -99,7 +101,8 @@ function hangar(c: Campaign): string {
   for (const x of c.heroes) {
     const p = x.pilot, su = x.suit, f = LINEAGES[su.lineage], sp = suitSpec(p, su), want = lineageOf(p.profile);
     const slot = (s: Slot, n: string) => `<tr><td>${n}</td><td><select data-c="part" data-h="${x.id}" data-slot="${s}" style="width:100%">${partOptions(c, x, s).map(o => `<option value="${o.v}" ${o.v === (s === 'w1' ? `${su.parts.w1}:${su.parts.w1t}` : s === 'w2' ? (su.parts.w2 ? `${su.parts.w2}:${su.parts.w2t}` : '') : s === 'bp' ? su.parts.bp : String(su.parts[s])) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></td></tr>`;
-    h += `<div class="pan"><h2><span style="color:${su.col}">▲</span> ${esc(p.name)}'s suit</h2><div>${tag(`${f.n} frame`)}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}${sp.ability && sp.abLvl ? tag(`${f.abName}${sp.abLvl > 1 ? ' II' : ''}`, 'g') : f.ability ? tag(`${f.abName} unlocks at Gen 2`) : ''}</div>
+    const art = hangarArt(su.lineage, su.gen, c.faction);
+    h += `<div class="pan">${art ? `<img class="hangar-art" src="${art}" alt="${esc(f.n)} frame" style="border-color:${su.col}55">` : ''}<h2><span style="color:${su.col}">▲</span> ${esc(p.name)}'s suit</h2><div>${tag(`${f.n} frame`)}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}${sp.ability && sp.abLvl ? tag(`${f.abName}${sp.abLvl > 1 ? ' II' : ''}`, 'g') : f.ability ? tag(`${f.abName} unlocks at Gen 2`) : ''}</div>
       ${su.repair ? `<p class="bad small">Being rebuilt. Ready in ${su.repair} week${su.repair > 1 ? 's' : ''}.</p>` : ''}${su.pending ? `<p class="acc small">On order: ${LINEAGES[su.pending.lineage].n} Gen ${su.pending.gen}, ${su.pending.weeks} week${su.pending.weeks > 1 ? 's' : ''} to go.</p>` : ''}
       <p class="small">HP ${sp.hp} · Armour ${sp.arm} · Mobility ${sp.mob} · Speed ${Math.round(sp.walk)}/${Math.round(sp.boost)} · Sight ${sp.sight}<br>Attack ${sp.attMod >= 0 ? '+' : ''}${sp.attMod} · Defence score ${Math.floor(p.stats.re) + sp.mob + sp.defMod}</p>
       <div class="small">Weight ${sp.weight}/${sp.wl}${meter(sp.weight, sp.wl)}Generator ${sp.energy}/${sp.budget}${meter(sp.energy, sp.budget)}</div>
@@ -129,7 +132,7 @@ function factory(c: Campaign): string {
   return h;
 }
 function rivals(c: Campaign): string {
-  const card = (x: Hero) => { const p = x.pilot; return `<div class="pan"><h2><span style="color:${x.suit.col}">▲</span> ${esc(p.name)}</h2><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag('Recovering', 'g') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div>
+  const card = (x: Hero) => { const p = x.pilot, por = portraitArt(p.name, true, c.faction ^ 1); return `<div class="pan">${por ? `<div class="card-head"><img class="portrait" src="${por}" alt="${esc(p.name)}"><div>` : ''}<h2><span style="color:${x.suit.col}">▲</span> ${esc(p.name)}</h2><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag('Recovering', 'g') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div>${por ? '</div></div>' : ''}
     ${x.scouted ? `<p class="small">Reaction ${Math.floor(p.stats.re)} · Shooting ${Math.floor(p.stats.sh)} · Melee ${Math.floor(p.stats.me)}</p>
       ${p.scars.length ? `<p class="small">${p.scars.map(s => tag(s.k === 'adapted' ? `Adapted vs ${METHOD_NAMES[s.method!]}` : s.k === 'augmented' ? 'Augmented' : `${s.k === 'grudge' ? 'Grudge:' : 'Fears'} ${s.vsName}`, s.k === 'fear' ? 'g' : 'r')).join('')}</p>` : ''}
       ${Object.keys(p.triumphs).length ? `<p class="small">${(Object.keys(p.triumphs) as Method[]).map(m => tag(`${TRIUMPH_STEP[p.triumphs[m]!]} ${METHOD_NAMES[m]}`, 'y')).join('')}</p>` : ''}` : '<p class="small dim">No intel until you meet them in battle.</p>'}

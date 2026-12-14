@@ -1,6 +1,6 @@
 /* "Holo console" theme: deep teal screens, thin cyan lines, yellow for whatever is selected.
    Tokens: every colour has one job. Light and dark follow the system unless the player picks one. */
-:root{--f-ui:"Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif;--f-body:"Atkinson Hyperlegible",Verdana,sans-serif;--cut:9px;
+:root{--f-ui:"Chakra Petch","Atkinson Hyperlegible","Noto Sans TC","Microsoft JhengHei","PingFang HK",Verdana,sans-serif;--f-body:"Atkinson Hyperlegible","Noto Sans TC","Microsoft JhengHei","PingFang HK",Verdana,sans-serif;--cut:9px;
   color-scheme:light;--bg:#d6e4e8;--glow:#eaf4f6;--sheet:#f2f8f9;--sheet2:#e0edf0;--ink:#08222b;--dim:#40616c;--line:#98b8c1;--grid:rgba(10,90,110,.06);
   --acc:#0b7f90;--acc-ink:#fff;--acc-text:#086878;--sel:#b98a00;--good:#156f43;--warn:#8a5a00;--bad:#b3362a;--hud:#f2f8f9;--field:#b9cdd3}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#04131a;--glow:#0e3a46;--sheet:#08212b;--sheet2:#0d2e3a;--ink:#e8f6f9;--dim:#7fb1bc;--line:#1f5c6a;--grid:rgba(90,220,240,.05);
@@ -14,6 +14,10 @@ body{background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gr
 #app:has(.page)::before{content:"";position:fixed;inset:5px;z-index:3;pointer-events:none;border:1px solid color-mix(in srgb,var(--acc) 28%,transparent);background:linear-gradient(var(--acc),var(--acc)) 0 0/26px 2px no-repeat,linear-gradient(var(--acc),var(--acc)) 0 0/2px 26px no-repeat,linear-gradient(var(--acc),var(--acc)) 100% 100%/26px 2px no-repeat,linear-gradient(var(--acc),var(--acc)) 100% 100%/2px 26px no-repeat}
 #app{height:100%}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Chinese: wide letter-spacing is for Latin capitals; Chinese text reads better tighter and a touch larger */
+:root:lang(zh) h1,:root:lang(zh) h2,:root:lang(zh) h3,:root:lang(zh) .lbl,:root:lang(zh) .tabs button,:root:lang(zh) .scr-title,:root:lang(zh) .kicker,:root:lang(zh) th,:root:lang(zh) .tag,:root:lang(zh) .kv i,:root:lang(zh) button{letter-spacing:.04em}
+:root:lang(zh) .lbl,:root:lang(zh) th,:root:lang(zh) .tag,:root:lang(zh) .kv i{font-size:12px}
 
 /* Controls. A button is two layers: the outer one is the edge colour (--b), the inner one the fill (--f); both have one cut corner. */
 button{--b:var(--line);--f:var(--sheet2);position:relative;isolation:isolate;border:0;border-radius:0;background:var(--b);color:var(--ink);font:600 13px/1.2 var(--f-ui);letter-spacing:.03em;padding:5px 13px;min-height:30px;cursor:pointer;
@@ -50,7 +54,7 @@ label{display:inline-flex;gap:6px;align-items:center}
 .hero-band{position:relative;padding:26px 0 16px;margin-bottom:14px;border-bottom:1px solid var(--line)}
 .hero-band::after{content:"";position:absolute;left:0;bottom:-3px;width:120px;height:5px;background:repeating-linear-gradient(135deg,var(--acc) 0 5px,transparent 5px 10px)}
 .hero-band p{max-width:62ch}
-.hb-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.hb-top{display:flex;gap:6px;align-items:center;margin-bottom:14px}.hb-top .kicker{margin-right:auto}
 .kicker{font-size:11.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--acc-text)}
 .kicker::before{content:"";display:inline-block;width:8px;height:8px;background:var(--acc);margin-right:8px;clip-path:polygon(0 0,100% 0,100% 100%)}
 .bar-top{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin-bottom:12px}

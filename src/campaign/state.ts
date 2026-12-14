@@ -3,8 +3,8 @@ import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS,
 import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
-const FIRST = ['Kai', 'Vex', 'Sable', 'Dray', 'Mira', 'Oren', 'Tessa', 'Juno', 'Rook', 'Lena', 'Marek', 'Ines', 'Cato', 'Yuki', 'Bram', 'Nadia', 'Silas', 'Rhea', 'Tobin', 'Asha', 'Garrick', 'Elio', 'Wren', 'Hale', 'Petra', 'Ivo', 'Soren', 'Lyra', 'Dax', 'Maren'];
-const LAST = ['Morrow', 'Arden', 'Quinn', 'Holt', 'Vance', 'Kessler', 'Okoro', 'Lindqvist', 'Tanaka', 'Reyes', 'Brandt', 'Cho', 'Falk', 'Novak', 'Sato', 'Ward', 'Ibarra', 'Stroud', 'Halloran', 'Kimura', 'Voss', 'Almeida', 'Draper', 'Nakai', 'Rourke'];
+export const FIRST = ['Kai', 'Vex', 'Sable', 'Dray', 'Mira', 'Oren', 'Tessa', 'Juno', 'Rook', 'Lena', 'Marek', 'Ines', 'Cato', 'Yuki', 'Bram', 'Nadia', 'Silas', 'Rhea', 'Tobin', 'Asha', 'Garrick', 'Elio', 'Wren', 'Hale', 'Petra', 'Ivo', 'Soren', 'Lyra', 'Dax', 'Maren'];
+export const LAST = ['Morrow', 'Arden', 'Quinn', 'Holt', 'Vance', 'Kessler', 'Okoro', 'Lindqvist', 'Tanaka', 'Reyes', 'Brandt', 'Cho', 'Falk', 'Novak', 'Sato', 'Ward', 'Ibarra', 'Stroud', 'Halloran', 'Kimura', 'Voss', 'Almeida', 'Draper', 'Nakai', 'Rourke'];
 export const SQUAD_NAMES = ['Anvil', 'Bastion', 'Cobalt', 'Dagger', 'Ember', 'Falcon', 'Granite', 'Hornet', 'Iron', 'Javelin', 'Kestrel', 'Lancer', 'Mauler', 'Nomad', 'Onyx', 'Pike', 'Quarry', 'Raptor', 'Sabre', 'Talon', 'Umber', 'Viper', 'Warden', 'Zephyr'];
 
 /** Runs fn with the campaign's random stream and stores the stream position back, so saves stay deterministic. */

@@ -1,5 +1,6 @@
 // Battle screen: draws the simulation on a canvas and turns mouse / touch input into orders.
 // It only reads the Battle state and calls the order functions, so the renderer can be replaced later.
+import { setNames, tr } from './i18n';
 import { DT, H, LINEAGES, RULES, SHIP, W, clamp } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
 import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, maxRange, nAlive, orderAttack, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
@@ -25,6 +26,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       <h3>How it works</h3><ul><li>Each card is either under your orders or run by the AI. AI cards follow the army order in the top bar.</li><li>Aces dodge using <b>Focus</b>. When it runs low, send them back to the ship to rest (${SHIP.rest} s). An emergency landing is instant but can damage or wreck the suit.</li><li>Squads break and run when morale hits zero. Hits from the side and rear hurt more and scare them faster.</li><li>Units within ${SHIP.resupply} m of your ship rearm.</li><li>Units level up during the fight from what they do: ranged damage raises Shooting, close combat Melee, taking hits Toughness, avoided fire Reaction. The enemy's units do the same.</li><li>Squads cannot shoot through a friendly squad in the way (artillery fires over; a squad on a hill fires over those below). Spread your line.</li></ul>
       <button data-b="closehelp" class="go">Close</button></div></div>
     <div class="ov end hidden"><div class="box" style="text-align:center"><h1></h1><p></p><button data-b="finish" class="go">Continue</button></div></div></div>`;
+  setNames(G.U.map(u => u.name));
   const q = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
   const cv = q<HTMLCanvasElement>('canvas'), cx = cv.getContext('2d')!, ac = new AbortController(), sig = { signal: ac.signal };
   const sel = new Set<Unit>(), groups: Record<string, Unit[]> = {}, keys = new Set<string>();
@@ -54,7 +56,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     cx.fillStyle = fill; cx.fill(); cx.lineWidth = 1 / cam.z; cx.strokeStyle = stroke; cx.stroke();
   }
   const bar = (x: number, y: number, w: number, f: number, col: string, dy: number) => LB.push({ x, y, w, f, col, dy });
-  const lab = (x: number, y: number, s: string, col: string, dy: number, a = 1) => LB.push({ x, y, s, col, dy, a });
+  const lab = (x: number, y: number, s: string, col: string, dy: number, a = 1) => LB.push({ x, y, s: tr(s), col, dy, a });
   const ring = (x: number, y: number, r: number) => { cx.beginPath(); cx.arc(x, y, r, 0, 6.29); };
   let gest: any = null;
   function draw() {
@@ -157,7 +159,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       else { cx.globalAlpha = l.a ?? 1; cx.fillStyle = l.col; cx.fillText(l.s!, p.x, p.y + l.dy); cx.globalAlpha = 1; }
     }
     if (gest && gest.k === 'box') { cx.strokeStyle = '#facc15'; cx.lineWidth = 1; cx.setLineDash([5, 4]); cx.strokeRect(gest.sx, gest.sy, gest.x - gest.sx, gest.y - gest.sy); cx.setLineDash([]); }
-    if (paused && G.phase === 'fight' && !G.over) { cx.fillStyle = 'rgba(250,204,21,.9)'; cx.font = '700 18px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif'; cx.fillText('PAUSED', VW / 2, q('.top').offsetHeight + 30); }
+    if (paused && G.phase === 'fight' && !G.over) { cx.fillStyle = 'rgba(250,204,21,.9)'; cx.font = '700 18px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif'; cx.fillText(tr('PAUSED'), VW / 2, q('.top').offsetHeight + 30); }
   }
 
   /* ----- picking and orders ----- */

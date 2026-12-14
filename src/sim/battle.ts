@@ -555,7 +555,7 @@ function upkeep(G: Battle, u: Unit) {
     if (u.load.length) { G.banked.push(...u.load); msg(G, `${u.name} unloaded ${u.load.length} salvage`); u.load = []; }
   }
   // Scrap: stand next to a pile to collect it.
-  if (u.side === 0 && !u.routing && !u.moving && u.load.length < u.cap) {
+  if (u.side === 0 && !u.routing && u.load.length < u.cap && G.piles.length) {
     for (const p of G.piles) {
       if (p.taken || d2(u, p) > RULES.collectR + u.rad) continue;
       p.prog += (DT * (u.repair && u.type === 'sq' ? 2 : 1)) / (u.type === 'hero' ? RULES.collectHero : RULES.collectSq);

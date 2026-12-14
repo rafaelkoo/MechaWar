@@ -45,7 +45,7 @@ export const SHIP = {
   aa: w('aa', 'AA guns', 4, 5, 0, -4, 60, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }),
   cannon: w('can', 'Main cannon', 80, 1 / 6, 0, -4, 200, Infinity, 0, 'artillery', '#fb923c', 0, 0, 0, { fixed: 4, min: 60, blast: 15, indirect: true }),
 };
-export const TURRET = { hp: 200, arm: 6, gun: w('tur', 'Turret gun', 6, 6, 0, -4, 50, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }) };
+export const TURRET = { hp: 200, arm: 3, gun: w('tur', 'Turret gun', 10, 6, 0, -4, 50, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }) };
 
 export interface Variant { name: string; role: Role; fr: 'L' | 'M' | 'H'; w: string[]; shield?: boolean; armB?: number; repair?: number; price: number }
 export const VARIANTS: Record<VarKey, Variant> = {
@@ -126,7 +126,7 @@ export const ECON = {
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,
-  storyWeeks: [5, 10, 15], debtFloor: -15000, rivalHuntMul: 1.5, surviveXP: 20,
+  storyWeeks: [5, 10, 15], debtFloor: -15000, debtSpares: 5, rivalHuntMul: 1.5, surviveXP: 20,
 };
 export const FACTIONS = [
   { n: 'Northern Accord', col: '#60a5fa', dark: '#1e3a8a', lead: 'Kai Morrow', leadCol: '#ffffff' },

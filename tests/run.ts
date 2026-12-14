@@ -31,7 +31,7 @@ function campaign(seed: number, weeks: number, verbose: boolean) {
   let c = newCampaign('Auto', (seed % 2) as 0 | 1, seed); genBoard(c);
   const out: Record<string, number> = {};
   for (let w = 0; w < weeks; w++) {
-    for (const s of c.squads) if (s.suits < 5 && c.funds > 4000) refill(c, s);
+    for (const s of c.squads) if (s.suits < 5) refill(c, s);
     for (const p of [...c.pending]) if (promote(c, p, p.path === 'ace' ? 'new' : 'elite')) { if (upgradeHQ(c) || promote(c, p, 'new')) promote(c, p, 'stay'); }
     for (const h of c.heroes) { while (h.pilot.points > 0) if (spendPoint(h, STAT_KEYS[(h.pilot.points + w) % 5])) break; if (gen2Ready(h) && c.funds > 40000) upgradeGen2(c, h, lineageOf(h.pilot.profile), false); }
     if (c.bpOffer && c.funds > 200000) { const l = c.bpOffer; buyBlueprint(c); buildGen3(c, c.heroes[0], l); }
@@ -92,4 +92,21 @@ import { orderMove } from '../src/sim/battle';
   const left = mine.map(u => Math.round(Math.hypot(u.x - u.tx, u.y - u.ty)));
   console.log('path round two walls:', left.every(d => d <= 4) ? `arrived in ${(n / 20).toFixed(0)} s` : `STUCK, still ${left} m away`);
   if (!left.every(d => d <= 4)) throw new Error('units got stuck on buildings');
+}
+
+/* ---------- scrap runs: the AI must actually collect, including with turrets or raiders about ---------- */
+{
+  const stats: Record<string, { banked: number; piles: number; n: number; flips: number }> = {};
+  for (let seed = 1; seed <= 400 && Object.values(stats).reduce((a, s) => a + s.n, 0) < 24; seed++) {
+    const c = newCampaign('S', 0, seed * 31); genBoard(c);
+    const m = c.board.find(x => x.type === 'scrap')!, ev = m.event!; stats[ev] ??= { banked: 0, piles: 0, n: 0, flips: 0 };
+    if (stats[ev].n >= 6) continue;
+    const setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: c.heroes.map(h => h.id) }); setup.fx = false; setup.skipDeploy = true;
+    for (const h of setup.armies[0].heroes) h.ai = true;
+    const G = createBattle(setup), sq = G.U.filter(u => u.side === 0 && u.type === 'sq'), dir = new Map(sq.map(u => [u.id, 0])); let flips = 0, n = 0;
+    while (!G.over && n++ < 20 * 60 * 9) { step(G); if (n % 20 === 0) for (const u of sq) { const d = Math.sign(u.tx - u.x); if (d && dir.get(u.id) && d !== dir.get(u.id)) flips++; if (d) dir.set(u.id, d); } }
+    stats[ev].banked += G.banked.length; stats[ev].piles += m.piles!.length; stats[ev].n++; stats[ev].flips += flips / sq.length;
+  }
+  for (const [ev, s] of Object.entries(stats)) console.log(`scrap (${ev}): banked ${s.banked}/${s.piles} over ${s.n} runs, direction changes per squad ${(s.flips / s.n).toFixed(1)}`);
+  const t = stats.turrets; if (t && t.banked < t.piles * 0.6) console.log('SCRAP-AI-PROBLEM: turret missions bank too little');
 }

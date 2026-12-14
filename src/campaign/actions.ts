@@ -8,7 +8,9 @@ export const refillCost = (s: Squad) => (5 - s.suits) * (VARIANTS[s.variant].pri
 export function refill(c: Campaign, s: Squad): string {
   while (s.suits < 5 && has(c, 'spare')) { give(c, 'spare', -1); s.suits++; }
   if (s.suits >= 5) return '';
-  const e = pay(c, refillCost(s)); if (!e) s.suits = 5; return e;
+  // Replacement suits can be bought on the backers' credit, down to the debt limit, so a beaten army can get back on its feet.
+  const cost = refillCost(s); if (c.funds - cost < ECON.debtFloor) return `Not enough funds or credit (needs ${cost.toLocaleString()}, credit limit ${(-ECON.debtFloor).toLocaleString()})`;
+  c.funds -= cost; s.suits = 5; return '';
 }
 export function buySquad(c: Campaign, v: VarKey): string {
   if (c.squads.length >= ECON.maxSquads) return `An army can field ${ECON.maxSquads} squads at most`;

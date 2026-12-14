@@ -85,7 +85,7 @@ export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup
   if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];
   if (m.type === 'scrap') {
     s.piles = []; s.events = [];
-    for (const loot of m.piles ?? []) { let x = 0, y = 0, n = 0; do { x = r.range(300, W - 110); y = r.range(50, H - 50); } while (inBld(terrain, x, y, 12) && n++ < 20); s.piles.push({ x, y, loot }); }
+    for (const loot of m.piles ?? []) { let x = 0, y = 0, n = 0; do { x = r.range(300, W - 110); y = r.range(50, H - 50); } while ((inBld(terrain, x, y, 14) || s.piles.some(p => Math.hypot(p.x - x, p.y - y) < 40)) && n++ < 40); s.piles.push({ x, y, loot }); }
     const gang = (n: number, rank: number, elite: boolean) => ({ ship: false, heroes: [], squads: Array.from({ length: n }, (_, i) => sqDef({ variant: i ? r.pick(VAR_KEYS.filter(v => v !== 'B' && v !== 'T')) : 'A', rank: rank + r.int(2), elite: elite && i === 0 }, i, r, 'x')) });
     if (m.event === 'scavengers') s.events.push({ t: r.range(60, 120), army: gang(3, 0, false), msg: 'Scavengers have turned up to fight over the scrap!' });
     if (m.event === 'ambush') s.events.push({ t: r.range(70, 130), army: gang(5 + Math.floor(c.week / 5), 1, true), msg: 'Ambush! An enemy patrol is moving in.' });

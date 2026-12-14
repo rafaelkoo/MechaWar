@@ -153,6 +153,7 @@ export const ZH: Record<string, string> = {
   Victory: '勝利', Defeat: '戰敗', 'Collection over': '回收結束', 'Battle time #:#.': '戰鬥時間 #:#。', 'you called the collection off': '你中止了回收行動', 'Your commander is down': '我方指揮官被擊墜', 'Enemy commander is down': '敵方指揮官被擊墜', 'Enemy army': '敵方部隊',
   '@ made a clean emergency landing': '@ 緊急降落成功',
   // ---- battle help
+  'Melee squads and blade aces dash through the enemy: they run out the far side, striking everything they cross, then turn and come again.': '近戰小隊和持劍王牌會衝過敵陣：從另一側穿出，沿途斬擊所有經過的敵人，然後掉頭再來。', 'A dashing unit is harder to shoot.': '衝刺中的單位較難被射中。',
   'How it works': '運作方式', PC: '電腦', Phone: '手機', Close: '關閉', 'Left click a unit or its card to select; drag to box-select; Shift adds.': '左鍵點選單位或其卡片；拖曳可框選；按住 Shift 可加選。',
   'Right click ground = move; right click enemy = attack;': '右鍵點地面＝移動；右鍵點敵人＝攻擊；', 'right-drag': '右鍵拖曳', '= formation line.': '＝ 排成陣線。', 'Long-press then drag': '長按後拖曳', 'One finger pans, two fingers zoom and rotate.': '單指平移，雙指縮放及旋轉。',
   'Space pause': '空白鍵 暫停', 'R return to ship': 'R 返回母艦', 'F ability': 'F 技能', 'Q/E rotate': 'Q/E 旋轉', 'T tilt': 'T 傾斜', 'wheel zoom': '滾輪 縮放', 'WASD pan': 'WASD 平移', 'Ctrl+#–# save group.': 'Ctrl+#–# 儲存編組。',

@@ -112,7 +112,9 @@ export const TRIUMPH_STEP = ['', 'Enhanced', 'Tailor-made', 'Mastered'];
 
 /* ---------- battle rules ---------- */
 export const RULES = {
-  flank: [1, 1.25, 1.5], minDmg: 0.1, cool: 4, coolWater: 8, boostHeat: 8, hotAt: 100, coolTo: 50,
+  flank: [1, 1.25, 1.5], minDmg: 0.1, cool: 4, coolWater: 8, boostHeat: 8,
+  // dash-through (melee units run through the enemy instead of only standing and slashing)
+  passCd: 6, passOver: 16, passMax: 60, passT: 2.5, passSpeed: 1.6, passHero: 1.2, passDmg: 1.2, passBonus: 1, passDef: 1, passHeat: 6, passSlow: 1.2, passHits: 3, hotAt: 100, coolTo: 50,
   moraleSuit: 10, moraleAce: 0.5, moraleElite: 20, moraleShip: 10, moraleRegen: 1, rallyT: 15, rallyDist: 60, rallyTo: 40,
   dodgeCost: 0.5, focusFire: 1, focusIdle: 3, focusAura: 1, focusPenStep: 0.2, auraBase: 40, auraPer: 6, fearRange: 60,
   capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14, collectXP: 5,

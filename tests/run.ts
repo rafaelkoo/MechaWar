@@ -155,3 +155,13 @@ import { endWeek } from '../src/campaign/postbattle';
   console.log(`level-ups in the field: ${(ups / battles).toFixed(1)} squad levels per battle (of 16 squads), ace stat points ${(heroUps / battles).toFixed(1)} per battle`);
   console.log('what each squad type learned:', Object.entries(byRole).map(([k, v]) => `${k}: ${Object.entries(v).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${s}×${n}`).join(' ')}`).join(' | '));
 }
+
+/* ---------- dash-through: a melee squad runs through its target and comes out the far side ---------- */
+{
+  const sq = (ref: string, variant: VarKey, x: number): SquadDef => ({ ref, name: ref, variant, suits: 5, rank: 1, ai: true, aggr: 1, x, y: 300 });
+  const G = createBattle({ seed: 5, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', armies: [{ ship: true, squads: [sq('blades', 'M', 330)], heroes: [] }, { ship: true, squads: [sq('wall', 'H', 470)], heroes: [] }], cmdAI: [true, true], skipDeploy: true, fx: false } as Parameters<typeof createBattle>[0]);
+  const me = G.U.find(u => u.name === 'blades')!, foe = G.U.find(u => u.name === 'wall')!; let n = 0, crossed = false, side0 = Math.sign(foe.x - me.x);
+  while (!G.over && n++ < 20 * 40) { step(G); if (me.passN && Math.sign(foe.x - me.x) === -side0) crossed = true; }
+  if (!me.passN || !me.passHitN || !crossed) throw new Error(`dash-through did not happen: runs ${me.passN}, strikes ${me.passHitN}, crossed ${crossed}`);
+  console.log(`dash-through: ${me.passN} runs, ${me.passHitN} strikes in ${Math.round(G.t)} s, came out the far side: ${crossed}`);
+}

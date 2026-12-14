@@ -147,6 +147,20 @@ textarea{width:100%;min-height:60px;font:11px/1.3 ui-monospace,monospace}
 @media(max-width:700px){.mi{grid-template-columns:1fr}.mi-map{min-height:0;display:flex;flex-direction:column}.mi-map>svg{position:static;height:170px;order:2}.mi-list{position:static;width:auto;padding:8px 8px 4px}.mi-foot{position:static;order:3;padding:8px}
   .ms{grid-template-columns:1fr}.ms-mid{grid-column:auto;grid-row:auto}.scr-title small{margin-left:0;flex-basis:100%}.page{padding-inline:12px}}
 
+/* List on the left, one thing in focus on the right (Army, Factory, Briefing) */
+.duo{display:grid;grid-template-columns:minmax(250px,330px) minmax(0,1fr);gap:14px;align-items:start}.duo.wide{grid-template-columns:minmax(280px,400px) minmax(0,1fr)}
+.ulist{display:flex;flex-direction:column;gap:3px}.ulist .mrow{background:color-mix(in srgb,var(--acc) 8%,var(--sheet))}.ulist .mrow i{min-width:14px;text-align:center}
+.mrow em.bad{color:var(--bad)}
+.mrow.pick{grid-template-columns:auto 1fr auto;cursor:pointer;font:600 13px var(--f-ui);letter-spacing:.03em}.mrow.pick.off{opacity:.55;cursor:not-allowed}.mrow.pick:hover:not(.sel):not(.off){background:color-mix(in srgb,var(--acc) 17%,var(--sheet))}
+.det{padding:14px 16px 16px}.det h2{font-size:17px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 22px;align-items:start}
+.plate.left{text-align:left;margin-bottom:10px}.plate.left b{display:flex;align-items:center}
+.sr b button{min-height:22px;padding:0 8px;margin-left:6px;vertical-align:1px}.sr b.acc{color:var(--acc-text)}.sr b.bad{color:var(--bad)}.sr b.good{color:var(--good)}
+.lrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 9px;margin-bottom:3px;background:color-mix(in srgb,var(--acc) 7%,transparent);border-left:3px solid var(--line)}
+.lrow b{font:600 13.5px var(--f-ui);letter-spacing:.03em}.lrow small{display:block;font-size:12.5px;color:var(--dim)}.lrow .row{margin:0;flex:none}.lrow .price{font-variant-numeric:tabular-nums}
+.field.big{max-height:300px}
+@media(max-width:700px){.duo,.duo.wide{grid-template-columns:1fr}.duo>.ulist{max-height:36vh;overflow-y:auto;padding-right:2px}.lrow{flex-wrap:wrap}}
+
 /* Battle HUD */
 .bt{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;font-size:12.5px}
 .bt canvas{position:absolute;inset:0;width:100%;height:100%;display:block}

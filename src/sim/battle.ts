@@ -26,6 +26,8 @@ export interface Unit {
   engaged: boolean; auraOn: boolean; fearOn: boolean; awake: boolean;
   sight: number; repair: number; shield: boolean; elite: boolean; aura: number; rival: boolean; col: string;
   ability: string | null; abLvl: number; abCd: number; abOn: boolean; abT: number;
+  /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
+  passT: number; passCd: number; px: number; py: number; passHit: number[]; passN: number; passHitN: number;
   grudge: string[]; fear: string[]; adapted: Method[]; tri: Partial<Record<Method, number>>; traits: string[]; shots: number; counterT: number; lastM: Method;
   load: Loot[]; cap: number; pile: Pile | null; lastHit: Map<number, number>; att: Map<number, number>; vis: [boolean, boolean]; rec: Rec; canT: number;
 }
@@ -74,7 +76,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
-    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
+    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
@@ -202,6 +204,7 @@ export function attScore(G: Battle, a: Unit, x: WInst, t: Unit): number {
 export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon): number {
   if (t.type === 'ship' || t.type === 'turret') return 0;
   let d = t.st.re + t.mob + t.defMod;
+  if (t.passT > 0 && !w.melee) d += RULES.passDef; // hard to track while it is dashing through
   if (!w.melee && inForest(G.terr, t.x, t.y)) d += 2;
   if (t.shield && flankOf(a, t) === 0) d += 2;
   if (t.type === 'hero') {
@@ -276,11 +279,11 @@ function splash(G: Battle, a: Unit, x: WInst, t: Unit, px: number, py: number, d
   }
 }
 /** One shot (or swing) from a at t. Returns true on a hit. */
-export function shoot(G: Battle, a: Unit, x: WInst, t: Unit, opt: { weak?: boolean; bonus?: number } = {}): boolean {
+export function shoot(G: Battle, a: Unit, x: WInst, t: Unit, opt: { weak?: boolean; bonus?: number; mult?: number } = {}): boolean {
   const w = x.w, p = curve(attScore(G, a, x, t) + (opt.bonus || 0) - defScore(G, t, a, w));
   t.underT = 0; if (t.type === 'ship') t.att.set(a.id, G.t);
   if (t.type === 'hero') t.rec.shotAt++;
-  const hit = G.rng.next() < p, base = w.dmg * x.dmg * (a.abOn && a.ability === 'siege' ? 1.5 : 1);
+  const hit = G.rng.next() < p, base = w.dmg * x.dmg * (opt.mult || 1) * (a.abOn && a.ability === 'siege' ? 1.5 : 1);
   if (G.fx && (w.rof <= 3 || G.rng.next() < 0.3)) {
     const j = hit ? 0 : 10;
     fx(G, { k: w.melee ? 'slash' : 'shot', x: a.x, y: a.y, x2: t.x + (G.rng.next() - 0.5) * j * 2, y2: t.y + (G.rng.next() - 0.5) * j * 2, ttl: w.melee ? 0.25 : 0.16, col: w.col });
@@ -371,6 +374,7 @@ function fire(G: Battle, a: Unit) {
   const unit = a.type === 'sq' || a.type === 'hero';
   if (unit) a.engaged = engagedBy(G, a);
   if (a.type === 'ship') { shipGuns(G, a); return; }
+  if (a.passT > 0) return; // the strikes of a dash-through are dealt in pass()
   const t = pickTarget(G, a); if (!t) return;
   const ed = effD(a, t), melee = a.wp.some(x => x.w.melee && ed <= x.w.rng), n = a.type === 'sq' ? nAlive(a) : 1;
   for (const x of a.wp) {
@@ -428,12 +432,14 @@ function move(G: Battle, u: Unit) {
     if ((hyp(tx - u.x, ty - u.y) > 40 || home || u.chase) && !u.hot) { sp = u.boost * (home ? (u.burnT > 0 ? 1.7 : 1.25) : 1); boost = true; }
     if (u.abOn && u.ability === 'transform') { sp = u.boost * 2; boost = false; }
   }
+  const dash = u.passT > 0;
+  if (dash) { tx = u.px; ty = u.py; sp = (u.type === 'hero' ? u.boost * RULES.passHero : u.speed * RULES.passSpeed); boost = false; u.heat += RULES.passHeat * DT; }
   if (u.slowT > 0 || u.backT > 0) sp *= 0.7;
   if (u.hot) sp *= 0.5;
   if (inWater(G.terr, u.x, u.y)) sp *= 0.5; else if (inForest(G.terr, u.x, u.y)) sp *= 0.8;
   const m = u.rad * 0.6 + 2;
   u.moving = hyp(tx - u.x, ty - u.y) > 1.5;
-  if (u.moving && !u.routing && G.terr.blds.length) {
+  if (u.moving && !u.routing && !dash && G.terr.blds.length) {
     // Steer round buildings: re-plan a few times a second, or when the goal moves or the corner is reached.
     if (G.t >= u.wT || hyp(u.wgx - tx, u.wgy - ty) > 12 || hyp(u.wx - u.x, u.wy - u.y) < 2.5) { [u.wx, u.wy] = waypoint(G.terr, u.x, u.y, tx, ty, m + 3); u.wgx = tx; u.wgy = ty; u.wT = G.t + 0.4; }
     tx = u.wx; ty = u.wy;
@@ -449,9 +455,43 @@ function move(G: Battle, u: Unit) {
   else if (u.x < -10 || u.x > W + 10) { u.gone = true; u.chase = null; msg(G, u.routing ? `${sideName(G, u.side)} ${u.name} squad fled the field` : `${u.name} withdrew from the battle`); }
   if (u.type === 'sq') layout(u);
 }
+/** Does this unit fight by closing in? Melee squads, and aces whose main weapon is a blade or whose guns are empty. */
+const closer = (u: Unit) => u.wp.some(x => x.w.melee) && (u.role === 'melee' || (u.type === 'hero' && (u.wp[0].w.melee || !u.wp.some(x => !x.w.melee && x.ammo > 0))));
+/**
+ * Dash-through. A melee unit that is closing on (or already fighting) an enemy squad or ace runs straight through it and out the far side,
+ * striking everything it crosses once, instead of only standing next to it and slashing. Works the same for AI and for units under orders.
+ */
+function pass(G: Battle, u: Unit) {
+  if ((u.type !== 'sq' && u.type !== 'hero') || !targetable(u)) return;
+  if (u.passCd > 0) u.passCd -= DT;
+  if (u.passT > 0) {
+    u.passT -= DT;
+    const m = u.wp.find(x => x.w.melee);
+    if (m && u.passHit.length < RULES.passHits) for (const e of G.U) {
+      if (e.side === u.side || (e.type !== 'sq' && e.type !== 'hero') || !targetable(e) || u.passHit.includes(e.id) || hyp(e.x - u.x, e.y - u.y) > u.rad + e.rad + 2) continue;
+      u.passHit.push(e.id); u.passHitN++;
+      for (let i = 0, n = u.type === 'sq' ? nAlive(u) : 1; i < n && targetable(e); i++) shoot(G, u, m, e, { bonus: RULES.passBonus, mult: RULES.passDmg });
+      if (e.type === 'sq') e.slowT = Math.max(e.slowT, RULES.passSlow);
+      u.firedT = 5; if (u.passHit.length >= RULES.passHits) break;
+    }
+    if (u.passT <= 0 || hyp(u.px - u.x, u.py - u.y) < 3 || u.routing || u.stunT > 0 || u.state !== 'idle') { u.passT = 0; u.passCd = u.passHit.length ? RULES.passCd : 2; u.tx = u.x; u.ty = u.y; u.aiT = 0; }
+    return;
+  }
+  const t = u.target;
+  if (!t || u.passCd > 0 || G.phase !== 'fight' || !closer(u) || u.routing || u.withdraw || u.resup || u.hot || u.stunT > 0 || u.state !== 'idle' || (u.abOn && (u.ability === 'siege' || u.ability === 'transform'))) return;
+  if (t.side === u.side || (t.type !== 'sq' && t.type !== 'hero') || !targetable(t) || !t.vis[u.side]) return;
+  const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1, gap = d - u.rad - t.rad;
+  if (gap > RULES.passMax || (gap > 6 && !u.moving)) return; // too far, or standing off on purpose
+  const over = t.rad + u.rad + RULES.passOver, px = clamp(t.x + (dx / d) * over, 8, W - 8), py = clamp(t.y + (dy / d) * over, 8, H - 8), m = u.rad * 0.6 + 2;
+  for (let k = 1; k <= 6; k++) if (inBld(G.terr, u.x + ((px - u.x) * k) / 6, u.y + ((py - u.y) * k) / 6, m)) return; // a wall is in the way
+  u.passT = RULES.passT; u.px = px; u.py = py; u.passHit = []; u.passN++;
+  if (u.type === 'hero') u.grow.pi += 2;
+  fx(G, { k: 'trail', x: u.x, y: u.y, x2: px, y2: py, ttl: 0.5, col: u.col || '#e5e7eb' });
+}
 function separate(G: Battle) {
   const L = G.U.filter(u => (u.type === 'sq' || u.type === 'hero') && targetable(u));
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    if ((L[i].passT > 0 || L[j].passT > 0) && L[i].side !== L[j].side) continue; // dashing units pass through the enemy
     const a = L[i], b = L[j], md = a.rad + b.rad + (a.side === b.side ? 6 : 2), dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy);
     if (d < md && d > 0.01) { const p = ((md - d) / 2) * 0.3, ux = dx / d, uy = dy / d; a.x -= ux * p; a.y -= uy * p; b.x += ux * p; b.y += uy * p; }
   }
@@ -673,6 +713,7 @@ export function step(G: Battle) {
   if ((G.visT -= DT) <= 0) { updVis(G); G.visT = 0.25; }
   if ((G.cmdT -= DT) <= 0) { G.cmdT = 4; for (const s of [0, 1] as Side[]) if (G.cmdAI[s]) commander(G, s); }
   for (const u of G.U) { if ((u.type !== 'sq' && u.type !== 'hero') || u.withdraw) continue; if ((u.aiT -= DT) <= 0) { u.aiT = 0.5; if (u.ai) think(G, u); else manual(G, u); } }
+  for (const u of G.U) pass(G, u);
   for (const u of G.U) move(G, u);
   separate(G);
   for (const u of G.U) fire(G, u);

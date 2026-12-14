@@ -2,7 +2,7 @@
 import './ui/style.css';
 import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pursuit, Side, SquadDef, Stats, VarKey } from './core/types';
-import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard } from './campaign/missions';
 import { Report, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save, suitSpec, wipe } from './campaign/state';
@@ -14,7 +14,7 @@ import { esc, money } from './ui/dom';
 const root = document.getElementById('app')!;
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report';
 const S = { c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
-  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false };
+  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
 const btn = (a: string, v: string, label: string, cls = '', dis = false, title = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${cls}" ${dis ? 'disabled' : ''} ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
@@ -30,7 +30,8 @@ function menu(): string {
     ${sv ? `<div class="pan"><h2>Continue</h2><p>${esc(sv.name)} — ${FACTIONS[sv.faction].n}<br>Week ${sv.week}, funds ${money(sv.funds)}</p>${btn('continue', '', 'Continue campaign', 'go')}</div>` : ''}
     <div class="pan"><h2>New campaign</h2><p><input id="cname" maxlength="30" placeholder="Commander name" value="Commander" style="width:100%"></p>
       <div class="row">${FACTIONS.map((f, i) => btn('faction', String(i), `<span style="color:${f.col}">■</span> ${f.n}`, S.faction === i ? 'on' : '')).join('')}</div>
-      <p class="small dim">Both armies use the same suits for now. Your lead ace: ${FACTIONS[S.faction].lead}.</p>${btn('new', '', 'Start', 'go')}${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}</div>
+      <p class="small dim">Both armies use the same suits for now. Your lead ace: ${FACTIONS[S.faction].lead}.</p>
+      <div class="row"><span class="small">Enemy AI</span>${btn('easy', '0', 'Smart', S.easy ? '' : 'on')}${btn('easy', '1', 'Basic (easier)', S.easy ? 'on' : '')}</div>${btn('new', '', 'Start', 'go')}${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}</div>
     <div class="pan"><h2>Quick battle</h2><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p>${btn('skirmish', '', 'Fight')}</div>
     <div class="pan"><h2>Move a save</h2><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>
       ${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea>${btn('import', '', 'Load this save')}` : btn('showimport', '', 'Paste a save code')}</div>
@@ -53,7 +54,7 @@ function intel(c: Campaign, m: Mission): string {
   return s;
 }
 function missions(c: Campaign): string {
-  const w = weeklyCost(c), short = c.squads.filter(s => s.suits < 5), cost = short.reduce((a, s) => a + refillCost(s), 0);
+  const w = weeklyCost(c), short = c.squads.filter(s => s.suits < 5), cost = short.reduce((a, s) => a + refillCost(s, c.gens[s.variant]), 0);
   let h = '';
   for (const [i, p] of c.pending.entries()) {
     const sq = c.squads.find(s => s.id === p.squadId), orphans = c.heroes.filter(x => x.pilot.rank < 4);
@@ -88,9 +89,9 @@ function army(c: Campaign): string {
   h += `</div><h2 style="margin-top:18px">Squads (${c.squads.length}/${ECON.maxSquads})</h2><div class="scroll"><table><tr><th>Squad</th><th>Type</th><th>Suits</th><th>Experience</th><th class="n">Wage</th><th>Control</th><th></th></tr>`;
   for (const s of c.squads) {
     const nx = SQUAD_RANK_XP[s.rank];
-    h += `<tr><td><b>${esc(s.name)}</b>${s.elite ? `<br><span class="small acc">★ Cdr ${esc(s.elite.name)}</span>` : ''}</td><td>${VARIANTS[s.variant].name}</td><td class="${s.suits < 5 ? 'bad' : ''}">${s.suits}/5</td>
+    h += `<tr><td><b>${esc(s.name)}</b>${s.elite ? `<br><span class="small acc">★ Cdr ${esc(s.elite.name)}</span>` : ''}</td><td>${VARIANTS[s.variant].name}${c.gens[s.variant] > 1 ? ` <span class="small acc">Gen ${c.gens[s.variant]}</span>` : ''}</td><td class="${s.suits < 5 ? 'bad' : ''}">${s.suits}/5</td>
       <td>${SQUAD_RANK_NAMES[s.rank]} ${'›'.repeat(s.rank)}<br><span class="small dim">${s.xp}${nx ? ' / ' + nx : ''} XP · ${s.kills} kills</span></td><td class="n">${money(Math.round((ECON.squadWage[s.rank] * s.suits) / 5) + (s.elite ? ECON.eliteWage : 0))}</td>
-      <td>${btn('sqai', s.id, s.ai ? 'AI' : 'You', s.ai ? '' : 'on')}</td><td>${s.suits < 5 ? btn('refill', s.id, `Refill ${money(refillCost(s))}`) : ''} ${btn('disband', s.id, 'Disband', 'warn')}</td></tr>`;
+      <td>${btn('sqai', s.id, s.ai ? 'AI' : 'You', s.ai ? '' : 'on')}</td><td>${s.suits < 5 ? btn('refill', s.id, `Refill ${money(refillCost(s, c.gens[s.variant]))}`) : ''} ${btn('disband', s.id, 'Disband', 'warn')}</td></tr>`;
   }
   return h + '</table></div>';
 }
@@ -120,7 +121,7 @@ function factory(c: Campaign): string {
   let h = `<h2>Mass-produced squads</h2><div class="grid">`;
   const blurb: Record<VarKey, string> = { A: 'Machine guns and knives. The all-rounder.', M: 'Heat axes and shields. Closes in and hunts snipers and artillery.', H: 'Gatlings and thick armour. Holds the front.', S: 'Long rifles. Fragile, deadly to heavies, must stand still to fire.', B: 'Indirect cannon fire. Breaks groups and wears down aces.', T: 'Repairs nearby suits and restores ace Focus.' };
   for (const v of VAR_KEYS) h += `<div class="pan"><h2>${VARIANTS[v].name} squad</h2><p class="small">${blurb[v]}</p>${btn('buysq', v, `Build — ${money(VARIANTS[v].price)}`, '', c.squads.length >= ECON.maxSquads, c.squads.length >= ECON.maxSquads ? 'Your army is at its squad limit' : '')}</div>`;
-  h += `</div><h2 style="margin-top:18px">Headquarters</h2><div class="pan">Level ${c.hq}: supports ${c.hq} custom suits. ${c.hq < ECON.hqMax ? btn('hq', '', `Upgrade — ${money(hqCost(c))}`) : 'Top level.'}</div>
+  h += `</div><h2 style="margin-top:18px">Research: mass-produced generations</h2><p class="small dim">A new generation upgrades every squad of that type at once (Gen 2: HP +20%, armour +1, damage +10%. Gen 3: HP +40%, armour +2, damage +20%, pilot skill +1). Replacement suits cost ${ECON.genRefill * 100}% more per generation. One project at a time.${c.research ? ` <b class="acc">In the labs: ${VARIANTS[c.research.variant].name} Gen ${c.research.gen}, ${c.research.weeks} week${c.research.weeks > 1 ? 's' : ''} to go.</b>` : ''}</p><div class="scroll"><table>${VAR_KEYS.map(v => { const g = c.gens[v], n = g + 1; return `<tr><td>${VARIANTS[v].name}</td><td>Gen ${g}</td><td>${n > 3 ? '<span class="dim">Top generation</span>' : btn('research', v, `Research Gen ${n} — ${money(ECON.researchCost[n])}, ${ECON.researchWeeks[n]} weeks`, '', !!c.research, c.research ? 'The labs are busy' : '')}</td></tr>`; }).join('')}</table></div><h2 style="margin-top:18px">Headquarters</h2><div class="pan">Level ${c.hq}: supports ${c.hq} custom suits. ${c.hq < ECON.hqMax ? btn('hq', '', `Upgrade — ${money(hqCost(c))}`) : 'Top level.'}</div>
     <h2 style="margin-top:18px">Parts shop — this week's stock</h2><div class="scroll"><table>${c.shop.map(s => `<tr><td>${esc(itemName(s.id))}</td><td class="n">${money(itemPrice(s.id))}</td><td>${btn('buy', s.id, 'Buy')}</td></tr>`).join('') || '<tr><td class="dim">Sold out until next week.</td></tr>'}</table></div>`;
   h += `<h2 style="margin-top:18px">Flagship blueprints</h2><div class="pan">${c.blueprints.length ? `Owned: ${c.blueprints.map(l => tag(LINEAGES[l].n + ' Gen 3', 'y')).join('')}<br>` : ''}
     ${c.bpOffer ? `On offer: <b>${LINEAGES[c.bpOffer].n} Gen 3 blueprint</b> — ${money(ECON.blueprint)}. Once owned, the factory can build that flagship for an ace (Hangar). ${btn('bp', '', 'Buy blueprint')}` : c.week < 6 ? '<span class="dim">No one is selling flagship blueprints yet. Check back from week 6.</span>' : '<span class="dim">Nothing on offer.</span>'}</div>`;
@@ -141,7 +142,7 @@ function log(c: Campaign): string {
   return `<div class="grid"><div class="pan"><h2>Weeks</h2>${[...c.log].reverse().slice(0, 14).map(l => `<p class="small"><b>Week ${l.week}</b> <span class="${l.net < 0 ? 'bad' : 'good'}">${l.net >= 0 ? '+' : ''}${money(l.net)}</span><br>${l.lines.map(esc).join('<br>')}</p>`).join('') || '<p class="dim">Nothing yet.</p>'}</div>
     <div class="pan"><h2>Memorial</h2>${c.memorial.map(m => `<p class="small">${esc(m)}</p>`).join('') || '<p class="dim">No one lost.</p>'}</div>
     <div class="pan"><h2>Save</h2><p class="small dim">The game saves in this browser after every week. Copy this code to move the campaign to another device.</p><textarea readonly id="exp">${esc(btoa(unescape(encodeURIComponent(JSON.stringify(c)))))}</textarea>
-      <div class="row">${btn('copy', '', 'Copy save code')}${btn('tomenu', '', 'Main menu')}${btn('abandon', '', 'Abandon campaign', 'warn')}</div></div></div>`;
+      <div class="row"><span class="small">Enemy AI</span>${btn('easy', '0', 'Smart', c.easy ? '' : 'on')}${btn('easy', '1', 'Basic (easier)', c.easy ? 'on' : '')}</div><div class="row">${btn('copy', '', 'Copy save code')}${btn('tomenu', '', 'Main menu')}${btn('abandon', '', 'Abandon campaign', 'warn')}</div></div></div>`;
 }
 function base(c: Campaign): string {
   const f = FACTIONS[c.faction], body = ({ missions, army, hangar, factory, rivals, log } as Record<string, (c: Campaign) => string>)[S.tab](c);
@@ -191,7 +192,8 @@ function act(a: string, v: string) {
   const c = S.c;
   if (a === 'continue') { S.c = load(); if (S.c) { if (!S.c.board.length) genBoard(S.c); S.screen = 'base'; } }
   else if (a === 'faction') S.faction = +v as Side;
-  else if (a === 'new') { const name = (document.getElementById('cname') as HTMLInputElement).value.trim(); S.c = newCampaign(name, S.faction, (Math.random() * 2 ** 31) | 0); genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
+  else if (a === 'easy' && S.screen === 'menu') S.easy = v === '1';
+  else if (a === 'new') { const name = (document.getElementById('cname') as HTMLInputElement).value.trim(); S.c = newCampaign(name, S.faction, (Math.random() * 2 ** 31) | 0); S.c.easy = S.easy; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'showimport') S.showImport = true;
   else if (a === 'import') { let p: Campaign | null = null; try { p = parse(decodeURIComponent(escape(atob((document.getElementById('imp') as HTMLTextAreaElement).value.trim())))); } catch { p = null; } if (p) { S.c = p; save(p); S.screen = 'base'; } else return toast('That save code could not be read'); }
@@ -216,6 +218,8 @@ function act(a: string, v: string) {
     else if (a === 'buy') e = buyItem(c, v);
     else if (a === 'sell') sellItem(c, v);
     else if (a === 'hq') e = upgradeHQ(c);
+    else if (a === 'research') e = startResearch(c, v as VarKey);
+    else if (a === 'easy') c.easy = v === '1';
     else if (a === 'bp') e = buyBlueprint(c);
     else if (a === 'point' && h) e = spendPoint(h, arg as keyof Stats);
     else if (a === 'refit' && h) e = refit(c, h, arg as Lineage);

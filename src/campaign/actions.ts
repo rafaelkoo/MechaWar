@@ -4,12 +4,12 @@ import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '.
 import { DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
 
 const pay = (c: Campaign, n: number) => (c.funds >= n ? ((c.funds -= n), '') : `Not enough funds (needs ${n.toLocaleString()})`);
-export const refillCost = (s: Squad) => (5 - s.suits) * (VARIANTS[s.variant].price / 5);
+export const refillCost = (s: Squad, gen = 1) => Math.round((5 - s.suits) * (VARIANTS[s.variant].price / 5) * (1 + ECON.genRefill * (gen - 1)));
 export function refill(c: Campaign, s: Squad): string {
   while (s.suits < 5 && has(c, 'spare')) { give(c, 'spare', -1); s.suits++; }
   if (s.suits >= 5) return '';
   // Replacement suits can be bought on the backers' credit, down to the debt limit, so a beaten army can get back on its feet.
-  const cost = refillCost(s); if (c.funds - cost < ECON.debtFloor) return `Not enough funds or credit (needs ${cost.toLocaleString()}, credit limit ${(-ECON.debtFloor).toLocaleString()})`;
+  const cost = refillCost(s, c.gens[s.variant]); if (c.funds - cost < ECON.debtFloor) return `Not enough funds or credit (needs ${cost.toLocaleString()}, credit limit ${(-ECON.debtFloor).toLocaleString()})`;
   c.funds -= cost; s.suits = 5; return '';
 }
 export function buySquad(c: Campaign, v: VarKey): string {
@@ -19,6 +19,12 @@ export function buySquad(c: Campaign, v: VarKey): string {
 export function disband(c: Campaign, id: string) { c.squads = c.squads.filter(s => s.id !== id); c.pending = c.pending.filter(p => p.squadId !== id); }
 export function buyItem(c: Campaign, id: string): string { const e = pay(c, itemPrice(id)); if (!e) { give(c, id); c.shop = c.shop.filter(s => s.id !== id); } return e; }
 export function sellItem(c: Campaign, id: string) { if (has(c, id)) { give(c, id, -1); c.funds += Math.round(itemPrice(id) * ECON.sell); } }
+export function startResearch(c: Campaign, v: VarKey): string {
+  const gen = c.gens[v] + 1;
+  if (gen > 3) return 'That line is already at Gen 3';
+  if (c.research) return `The labs are busy with ${VARIANTS[c.research.variant].name} Gen ${c.research.gen}`;
+  const e = pay(c, ECON.researchCost[gen]); if (!e) c.research = { variant: v, gen, weeks: ECON.researchWeeks[gen] }; return e;
+}
 export const hqCost = (c: Campaign) => ECON.hqCost * (c.hq - 1);
 export function upgradeHQ(c: Campaign): string { if (c.hq >= ECON.hqMax) return 'Headquarters is at its top level'; const e = pay(c, hqCost(c)); if (!e) c.hq++; return e; }
 export const flagships = (c: Campaign) => c.heroes.filter(h => h.suit.gen >= 3 || (h.suit.pending?.gen ?? 0) >= 3).length;

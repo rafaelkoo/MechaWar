@@ -22,6 +22,8 @@ function enemySquads(r: RNG, diff: number, week: number, mul = 1): EnemySquadPla
   const n = Math.min(18, Math.round(([3, 5, 7, 9, 12, 15][diff] + (diff >= 3 ? Math.floor(week / 6) : 0)) * mul)), out: EnemySquadPlan[] = [];
   const bag: VarKey[] = ['A', 'A', 'A', 'A', 'M', 'M', 'M', 'H', 'H', 'S', 'S', 'B', 'T', 'T'];
   for (let i = 0; i < n; i++) out.push({ variant: i < 2 ? 'A' : r.pick(bag), rank: Math.max(0, Math.min(5, Math.round(diff / 2 - 1 + r.next() * 1.4 + (diff >= 3 ? week / 14 : 0)))) });
+  const gen = 1 + (week >= 8 && diff >= 3 ? 1 : 0) + (week >= 14 && diff >= 4 ? 1 : 0);
+  for (const o of out) o.gen = gen;
   if (diff >= 2 && out.length) out[0].elite = true;
   return out;
 }
@@ -74,13 +76,13 @@ export function genBoard(c: Campaign) {
 }
 
 export interface Selection { squads: string[]; heroes: string[] }
-const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
+const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
-  const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr })),
+  const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant] })),
     heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).map(heroDef) };
   const foe: ArmyDef = { ship: m.type !== 'scrap', squads: m.squads.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(heroDef) };
-  const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true],
+  const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, !c.easy],
     stance: [({ hold: 'hold', capture: 'objective', scrap: 'objective' } as Partial<Record<MType, Stance>>)[m.type] ?? 'advance', 'advance'] };
   if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];
   if (m.type === 'scrap') {

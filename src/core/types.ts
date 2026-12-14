@@ -39,7 +39,7 @@ export interface Squad {
   elite: { name: string; co: number } | null; kills: number; ai: boolean; aggr: number;
 }
 export type Loot = { k: 'junk'; v: number } | { k: 'part'; id: string } | { k: 'cash'; v: number } | { k: 'proto'; lineage: Lineage } | { k: 'spare' };
-export interface EnemySquadPlan { variant: VarKey; rank: number; elite?: boolean }
+export interface EnemySquadPlan { variant: VarKey; rank: number; elite?: boolean; gen?: number }
 export interface Mission {
   id: string; seed: number; type: MType; diff: number; pay: number; name: string; desc: string; intel: number;
   squads: EnemySquadPlan[]; rivals: string[]; hunt?: string; story?: number;
@@ -52,7 +52,7 @@ export interface Campaign {
   v: number; seed: number; rng: number; name: string; faction: Side; week: number; funds: number; hq: number;
   squads: Squad[]; heroes: Hero[]; rivals: Hero[]; inv: Record<string, number>; shop: ShopItem[]; board: Mission[];
   blueprints: Lineage[]; bpOffer: Lineage | null; pending: Promotion[]; log: WeekLog[]; memorial: string[];
-  scrapStreak: number; scrapArea: number; pity: number; protos: number; storyDone: number; nid: number; won: boolean; rep: number;
+  scrapStreak: number; scrapArea: number; pity: number; protos: number; storyDone: number; nid: number; won: boolean; rep: number; gens: Record<VarKey, number>; research: { variant: VarKey; gen: number; weeks: number } | null; easy: boolean;
 }
 
 /* ---------- battle setup / result ---------- */
@@ -62,7 +62,7 @@ export interface HeroSpec {
   attMod: number; defMod: number; shield: boolean; selfRepair: number; ability: string | null; abLvl: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
-export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: { name: string; co: number } | null; ai: boolean; aggr: number; x?: number; y?: number }
+export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: { name: string; co: number } | null; ai: boolean; aggr: number; gen?: number; x?: number; y?: number }
 export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;
@@ -75,7 +75,7 @@ export interface Rec {
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
-  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string;
+  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean;
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {

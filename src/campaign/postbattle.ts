@@ -74,6 +74,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
     for (const u of res.units.filter(x => x.side === 0)) {
+      if (u.withdrew) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
       enemyDown += u.rec.kills[1] + u.rec.kills[2] + u.rec.kills[3];
       const b = bountyOf(u.rec) + (m.hunt && u.rec.heroKills.includes(m.hunt) ? Math.round(ECON.bounty[4] * (ECON.rivalHuntMul - 1)) : 0); bounty += b;
       if (u.type === 'sq') {
@@ -187,6 +188,7 @@ export function endWeek(c: Campaign, rep?: Report) {
     const p = h.suit.pending;
     if (p && --p.weeks <= 0) { h.suit.lineage = p.lineage; h.suit.gen = p.gen; h.suit.pending = null; h.suit.tunedFor = h.pilot.id; lines.push(`${h.pilot.name}'s ${LINEAGES[p.lineage].n} Gen ${p.gen} suit is ready`); }
   }
+  if (c.research && --c.research.weeks <= 0) { c.gens[c.research.variant] = c.research.gen; lines.push(`Research finished: every ${VARIANTS[c.research.variant].name} squad now fields Gen ${c.research.gen} suits`); c.research = null; }
   if (c.funds < 0) { give(c, 'spare', ECON.debtSpares); lines.push(`In debt: your backers sent ${ECON.debtSpares} crates of spare suit parts`); }
   if (c.funds < 0 && c.squads.filter(s => s.suits > 0).length < 4 && c.squads.length < ECON.maxSquads) roll(c, r => { const s = newSquad(c, 'A', r); c.squads.push(s); lines.push(`Out of money: your backers lent you ${s.name}, an Assault squad`); });
   c.log.push({ week: c.week, lines, net: rep ? rep.net : -paid }); if (c.log.length > 60) c.log.shift();

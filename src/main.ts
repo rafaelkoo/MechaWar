@@ -31,13 +31,13 @@ function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(()
 /* ---------- menu ---------- */
 function menu(): string {
   const sv = load();
-  return `<div class="page"><div class="hero-band"><div style="float:right">${themeBtn()}</div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
+  return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${themeBtn()}</div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
   <div class="grid">
     ${sv ? `<div class="pan"><h2>Continue</h2><p>${esc(sv.name)} — ${FACTIONS[sv.faction].n}<br>Week ${sv.week}, funds ${money(sv.funds)}</p>${btn('continue', '', 'Continue campaign', 'go')}</div>` : ''}
     <div class="pan"><h2>New campaign</h2><p><input id="cname" maxlength="30" placeholder="Commander name" value="Commander" style="width:100%"></p>
       <div class="row">${FACTIONS.map((f, i) => btn('faction', String(i), `<i class="sw" style="background:${f.col}"></i> ${f.n}`, S.faction === i ? 'on' : '')).join('')}</div>
       <p class="small dim">Both armies use the same suits for now. Your lead ace: ${FACTIONS[S.faction].lead}.</p>
-      <div class="row"><span class="small">Difficulty</span>${btn('easy', '0', 'Normal', S.easy ? '' : 'on')}${btn('easy', '1', 'Easier (a quarter fewer enemies)', S.easy ? 'on' : '')}</div>${btn('new', '', 'Start', 'go')}${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}</div>
+      <div class="row"><span class="small dim">Difficulty</span>${btn('easy', '0', 'Normal', S.easy ? '' : 'on')}${btn('easy', '1', 'Easier', S.easy ? 'on' : '', false, 'A quarter fewer enemy squads in every mission')}</div><p class="small dim">Easier means a quarter fewer enemy squads.</p><div class="row">${btn('new', '', 'Start', 'go')}</div>${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}</div>
     <div class="pan"><h2>Quick battle</h2><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p>${btn('skirmish', '', 'Fight')}</div>
     <div class="pan"><h2>Move a save</h2><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>
       ${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea>${btn('import', '', 'Load this save')}` : btn('showimport', '', 'Paste a save code')}</div>
@@ -152,7 +152,7 @@ function log(c: Campaign): string {
 }
 function base(c: Campaign): string {
   const f = FACTIONS[c.faction], body = ({ missions, army, hangar, factory, rivals, log } as Record<string, (c: Campaign) => string>)[S.tab](c);
-  return `<div class="page"><div class="bar-top"><div class="hdr"><b>${esc(c.name)}</b><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="dim">Week ${c.week}</span><span class="funds ${c.funds < 0 ? 'bad' : ''}">${money(c.funds)}</span>${themeBtn()}</div>
+  return `<div class="page"><div class="bar-top"><div class="hdr"><b>${esc(c.name)}</b><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span>${themeBtn()}</div>
     <div class="tabs">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div></div>${body}</div>`;
 }
 function brief(c: Campaign, m: Mission): string {
@@ -254,6 +254,7 @@ function change(el: HTMLSelectElement | HTMLInputElement) {
 }
 function render() {
   if (S.screen === 'battle') return;
+  document.documentElement.style.setProperty('--fac', FACTIONS[S.c && S.screen !== 'menu' ? S.c.faction : S.faction].col); // the accent is the player's faction colour
   const y = root.querySelector('.page')?.scrollTop ?? 0;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;

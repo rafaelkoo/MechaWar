@@ -31,6 +31,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   let DPR = 1, VW = 0, VH = 0, fitZ = 1, SY = 0, M = new DOMMatrix(), MI = new DOMMatrix(), paused = false, speed = 1, boxMode = false, dead = false, done = false;
   const cam = { cx: W / 2, cy: H / 2, z: 1, rot: 0, tilt: 1 };
   let port = false; // tall screen: the map is turned a quarter so it fills the screen
+  const frameCol = getComputedStyle(document.documentElement).getPropertyValue('--dim').trim() || '#8497aa';
   const fieldCol = getComputedStyle(document.documentElement).getPropertyValue('--field').trim() || '#0d1014';
   let LB: { x: number; y: number; w?: number; f?: number; s?: string; col: string; dy: number; a?: number }[] = [];
   const mineAll = () => G.U.filter(u => u.side === 0 && (u.type === 'sq' || u.type === 'hero'));
@@ -61,16 +62,23 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.fillStyle = fieldCol; cx.fillRect(0, 0, VW, VH);
     LB = []; updM(); cx.setTransform(M.a * DPR, M.b * DPR, M.c * DPR, M.d * DPR, M.e * DPR, M.f * DPR);
     const gim = G.type === 'scrap' ? sprite('ground-junk', 'ground') : sprite('ground'), gp = gim && tile(cx, gim, SPRITE_LEN.groundTile);
-    cx.fillStyle = gp || (G.type === 'scrap' ? '#3d3a33' : '#36432b'); cx.fillRect(0, 0, W, H);
+    cx.fillStyle = gp || (G.type === 'scrap' ? '#1d1a16' : '#131c19'); cx.fillRect(0, 0, W, H);
     const round = (im: HTMLImageElement | null, c: number[]) => { if (im) cx.drawImage(im, c[0] - c[2], c[1] - c[2], c[2] * 2, c[2] * 2); return !!im; };
     const sHill = sprite('hill'), sWater = sprite('water'), sForest = sprite('forest'), sTree = sprite('tree'), sBld = sprite('building');
-    cx.strokeStyle = 'rgba(255,255,255,.04)'; cx.lineWidth = lw; cx.beginPath(); for (let x = 0; x <= W; x += 60) { cx.moveTo(x, 0); cx.lineTo(x, H); } for (let y = 0; y <= H; y += 60) { cx.moveTo(0, y); cx.lineTo(W, y); } cx.stroke();
-    for (const h of T.hills) { if (round(sHill, h)) continue; cx.fillStyle = '#5a5132'; ring(h[0], h[1], h[2]); cx.fill(); cx.strokeStyle = 'rgba(255,240,200,.18)'; ring(h[0], h[1], h[2] * 0.6); cx.stroke(); ring(h[0], h[1], h[2] * 0.3); cx.stroke(); }
-    for (const w of T.water) { if (round(sWater, w)) continue; cx.fillStyle = '#23476e'; ring(w[0], w[1], w[2]); cx.fill(); cx.strokeStyle = 'rgba(160,210,255,.25)'; cx.stroke(); }
-    for (const f of T.forests) { if (round(sForest, f)) continue; cx.fillStyle = '#22412a'; ring(f[0], f[1], f[2]); cx.fill(); }
+    cx.strokeStyle = 'rgba(150,190,230,.075)'; cx.lineWidth = lw; cx.beginPath(); for (let x = 0; x <= W; x += 60) { cx.moveTo(x, 0); cx.lineTo(x, H); } for (let y = 0; y <= H; y += 60) { cx.moveTo(0, y); cx.lineTo(W, y); } cx.stroke();
+    { // map frame: corner brackets and edge ticks, like a tactical display
+      const g = 7, L = 26; cx.strokeStyle = frameCol; cx.lineWidth = 1.5 * lw; cx.beginPath();
+      for (const [x, y, sx, sy] of [[-g, -g, 1, 1], [W + g, -g, -1, 1], [-g, H + g, 1, -1], [W + g, H + g, -1, -1]]) { cx.moveTo(x + sx * L, y); cx.lineTo(x, y); cx.lineTo(x, y + sy * L); }
+      for (let x = 60; x < W; x += 60) { const t = x % 300 ? 3 : 7; cx.moveTo(x, -g); cx.lineTo(x, -g - t); cx.moveTo(x, H + g); cx.lineTo(x, H + g + t); }
+      for (let y = 60; y < H; y += 60) { const t = y % 300 ? 3 : 7; cx.moveTo(-g, y); cx.lineTo(-g - t, y); cx.moveTo(W + g, y); cx.lineTo(W + g + t, y); }
+      cx.stroke();
+    }
+    for (const h of T.hills) { if (round(sHill, h)) continue; cx.fillStyle = 'rgba(214,170,84,.13)'; cx.strokeStyle = 'rgba(226,186,104,.5)'; cx.lineWidth = lw; ring(h[0], h[1], h[2]); cx.fill(); cx.stroke(); cx.fillStyle = 'rgba(214,170,84,.09)'; ring(h[0], h[1], h[2] * 0.66); cx.fill(); cx.stroke(); ring(h[0], h[1], h[2] * 0.33); cx.fill(); cx.stroke(); }
+    for (const w of T.water) { if (round(sWater, w)) continue; cx.fillStyle = 'rgba(52,120,205,.30)'; ring(w[0], w[1], w[2]); cx.fill(); cx.strokeStyle = 'rgba(120,190,255,.65)'; cx.lineWidth = lw; cx.stroke(); cx.strokeStyle = 'rgba(120,190,255,.22)'; ring(w[0], w[1], w[2] * 0.7); cx.stroke(); }
+    for (const f of T.forests) { if (round(sForest, f)) continue; cx.fillStyle = 'rgba(58,150,88,.17)'; ring(f[0], f[1], f[2]); cx.fill(); cx.strokeStyle = 'rgba(96,200,128,.4)'; cx.lineWidth = lw; cx.setLineDash([5 * lw, 4 * lw]); cx.stroke(); cx.setLineDash([]); }
     if (sTree && !sForest) for (const t of trees) cx.drawImage(sTree, t[0] - t[2] * 2, t[1] - t[2] * 2, t[2] * 4, t[2] * 4);
-    else if (!sForest) { cx.fillStyle = '#2e5a37'; for (const t of trees) { ring(t[0], t[1], t[2]); cx.fill(); } }
-    for (const b of T.blds) { if (sBld) { cx.drawImage(sBld, b[0], b[1], b[2], b[3]); continue; } cx.fillStyle = '#5d6470'; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = '#9aa3af'; cx.strokeRect(b[0], b[1], b[2], b[3]); }
+    else if (!sForest) { cx.fillStyle = 'rgba(96,200,128,.38)'; for (const t of trees) { ring(t[0], t[1], t[2]); cx.fill(); } }
+    for (const b of T.blds) { if (sBld) { cx.drawImage(sBld, b[0], b[1], b[2], b[3]); continue; } cx.fillStyle = '#27323e'; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = '#93a7bc'; cx.lineWidth = 1.2 * lw; cx.strokeRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = 'rgba(147,167,188,.3)'; cx.lineWidth = lw; cx.strokeRect(b[0] + 3, b[1] + 3, b[2] - 6, b[3] - 6); }
     if (G.phase === 'deploy') { cx.fillStyle = 'rgba(250,204,21,.10)'; cx.strokeStyle = 'rgba(250,204,21,.7)'; cx.setLineDash([6 * lw, 6 * lw]); cx.fillRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.strokeRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.setLineDash([]); }
     for (const c of G.cps) {
       const col = c.owner === -1 ? '#e5e7eb' : o.colors[c.owner].col;
@@ -142,14 +150,14 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       cx.strokeStyle = '#facc15'; cx.lineWidth = 2 * lw; cx.beginPath(); cx.moveTo(P.pts[0].x, P.pts[0].y); cx.lineTo(P.pts[P.pts.length - 1].x, P.pts[P.pts.length - 1].y); cx.stroke();
       for (const p of P.pts) { cx.fillStyle = 'rgba(250,204,21,.5)'; ring(p.x, p.y, 5); cx.fill(); cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x + P.nx * 12, p.y + P.ny * 12); cx.stroke(); }
     }
-    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.font = '700 11px "Atkinson Hyperlegible",Verdana,sans-serif'; cx.textAlign = 'center';
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.font = '700 11px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif'; cx.textAlign = 'center';
     for (const l of LB) {
       const p = toS(l.x, l.y);
       if (l.w) { cx.fillStyle = 'rgba(0,0,0,.7)'; cx.fillRect(p.x - l.w / 2, p.y + l.dy, l.w, 3); cx.fillStyle = l.col; cx.fillRect(p.x - l.w / 2, p.y + l.dy, l.w * clamp(l.f!, 0, 1), 3); }
       else { cx.globalAlpha = l.a ?? 1; cx.fillStyle = l.col; cx.fillText(l.s!, p.x, p.y + l.dy); cx.globalAlpha = 1; }
     }
     if (gest && gest.k === 'box') { cx.strokeStyle = '#facc15'; cx.lineWidth = 1; cx.setLineDash([5, 4]); cx.strokeRect(gest.sx, gest.sy, gest.x - gest.sx, gest.y - gest.sy); cx.setLineDash([]); }
-    if (paused && G.phase === 'fight' && !G.over) { cx.fillStyle = 'rgba(250,204,21,.9)'; cx.font = '700 18px "Atkinson Hyperlegible",Verdana,sans-serif'; cx.fillText('PAUSED', VW / 2, q('.top').offsetHeight + 30); }
+    if (paused && G.phase === 'fight' && !G.over) { cx.fillStyle = 'rgba(250,204,21,.9)'; cx.font = '700 18px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif'; cx.fillText('PAUSED', VW / 2, q('.top').offsetHeight + 30); }
   }
 
   /* ----- picking and orders ----- */

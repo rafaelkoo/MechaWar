@@ -83,6 +83,9 @@ export const ZH: Record<string, string> = {
   '+# attack score against enemy aces': '對敵方王牌攻擊值 +#', '+# defence score below half HP': 'HP 低於一半時防禦值 +#', 'The enemy lost # suits': '敵方損失 # 機', 'You lost # suits': '我方損失 # 機', Losses: '損失',
   'Defence score # (Focus −#)': '防禦值 #（專注 −#）', '@ of @ squad has fought well enough to become an ~.': '@2 小隊的 @1 表現出色，足以晉升為~。', '~ #s': '~ # 秒',
   'shot down': '被擊墜', 'driven off': '被擊退', 'drove off': '擊退對手', won: '獲勝', lost: '落敗',
+  // ---- screens rebuilt in the list-and-detail pattern
+  'Saved campaign': '已儲存的戰役', Faction: '陣營', Squads: '小隊', Commander: '指揮官', 'Known stats': '已知能力', History: '經歷', 'Active #': '現役 #', 'Fallen #': '已陣亡 #', Debrief: '任務總結',
+  'What happened each week, who was lost, and your save.': '每週發生的事、陣亡名單，以及你的存檔。', Records: '紀錄', 'Save and settings': '存檔與設定', Campaign: '戰役',
   // ---- menu and header
   'Mecha War': 'Mecha War', 'Mercenary command': '傭兵指揮部', 'Lead a mercenary army of mobile suits.': '率領一支機動兵器傭兵團。',
   'Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.': '承接合約，以大規模會戰的方式作戰，把新兵培養成王牌，並按他們的戰鬥方式打造專用機。',

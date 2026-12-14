@@ -4,6 +4,8 @@ import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, Squ
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
 import { heroDef, heroReady, nid, roll } from './state';
+import { typicalGains } from '../core/levels';
+import { SQUAD_RANK_XP } from '../core/config';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
 const NOUN = ['Anvil', 'Harbour', 'Lantern', 'Ridge', 'Crossing', 'Orchard', 'Gate', 'Spire', 'Reach', 'Foundry', 'Causeway', 'Hollow'];
@@ -39,7 +41,7 @@ function scrapLoot(c: Campaign, r: RNG): Loot[] {
       else if (k < 0.5) out.push({ k: 'part', id: r.pick(rare) }); else out.push({ k: 'cash', v: Math.round(r.range(30000, 50000) / 500) * 500 });
     } else if (x < 0.018 + c.pity) out.push({ k: 'part', id: r.pick(parts) });
     else if (x < 0.098 + c.pity) out.push({ k: 'spare' });
-    else out.push({ k: 'junk', v: Math.round(r.range(100, 220)) });
+    else out.push({ k: 'junk', v: Math.round(r.range(450, 850)) });
   }
   return out;
 }
@@ -76,13 +78,14 @@ export function genBoard(c: Campaign) {
 }
 
 export interface Selection { squads: string[]; heroes: string[] }
-const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
+const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, xp: p.rank ? SQUAD_RANK_XP[p.rank - 1] : 0, gains: typicalGains(p.variant, p.rank), elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
-  const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant] })),
+  const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
     heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).map(heroDef) };
-  const foe: ArmyDef = { ship: m.type !== 'scrap', squads: m.squads.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(heroDef) };
-  const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, !c.easy],
+  const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
+  const foe: ArmyDef = { ship: m.type !== 'scrap', squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(heroDef) };
+  const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],
     stance: [({ hold: 'hold', capture: 'objective', scrap: 'objective' } as Partial<Record<MType, Stance>>)[m.type] ?? 'advance', 'advance'] };
   if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];
   if (m.type === 'scrap') {

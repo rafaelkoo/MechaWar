@@ -1,5 +1,6 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
 import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS, WEAPON_TIER } from '../core/config';
+import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
 const FIRST = ['Kai', 'Vex', 'Sable', 'Dray', 'Mira', 'Oren', 'Tessa', 'Juno', 'Rook', 'Lena', 'Marek', 'Ines', 'Cato', 'Yuki', 'Bram', 'Nadia', 'Silas', 'Rhea', 'Tobin', 'Asha', 'Garrick', 'Elio', 'Wren', 'Hale', 'Petra', 'Ivo', 'Soren', 'Lyra', 'Dax', 'Maren'];
@@ -12,7 +13,7 @@ export const nid = (c: Campaign, p: string) => `${p}${++c.nid}`;
 export const pilotName = (r: RNG) => `${r.pick(FIRST)} ${r.pick(LAST)}`;
 const profile = (): Profile => ({ dmg: { melee: 0, rifle: 0, sniper: 0, artillery: 0 }, flank: 0, total: 0, dodged: 0, shotAt: 0, taken: 0, weak: 0, hits: 0, battles: 0, lowHp: 0, heroKills: 0 });
 export function newPilot(c: Campaign, name: string, rank: number, stats: Stats): Pilot {
-  return { id: nid(c, 'p'), name, rank, path: rank >= 4 ? 'ace' : null, xp: RANK_XP[rank], killXP: 0, survXP: 0, stats: { ...stats }, points: 0, traits: [], profile: profile(), scars: [], triumphs: {}, triumphCount: 0, injured: 0, kills: 0, earned: 0 };
+  return { id: nid(c, 'p'), name, rank, path: rank >= 4 ? 'ace' : null, xp: RANK_XP[rank], killXP: 0, survXP: 0, stats: { ...stats }, points: 0, traits: [], profile: profile(), scars: [], triumphs: {}, triumphCount: 0, injured: 0, kills: 0, earned: 0, grow: newGrow() };
 }
 export const DEFAULT_WEAPONS: Record<Lineage, [string, string]> = { general: ['rifle', 'saber'], blade: ['saber', 'mg'], marksman: ['snp', 'saber'], raider: ['rifle', 'saber'], fortress: ['gat', 'bazooka'], multilock: ['rifle', 'saber'] };
 export function newSuit(lineage: Lineage, gen: number, owner: string, col: string): Suit {
@@ -25,7 +26,7 @@ export function newHero(c: Campaign, name: string, rank: number, stats: Stats, l
 }
 export function newSquad(c: Campaign, variant: VarKey, r: RNG): Squad {
   const used = new Set(c.squads.map(s => s.name)), free = SQUAD_NAMES.filter(n => !used.has(n));
-  return { id: nid(c, 's'), name: free.length ? r.pick(free) : `Squad ${c.nid}`, variant, suits: 5, xp: 0, rank: 0, starXP: 0, starKill: 0, elite: null, kills: 0, ai: true, aggr: 1 };
+  return { id: nid(c, 's'), name: free.length ? r.pick(free) : `Squad ${c.nid}`, variant, suits: 5, xp: 0, rank: 0, starXP: 0, starKill: 0, elite: null, kills: 0, ai: true, aggr: 1, gains: [], grow: newGrow() };
 }
 export const FACTION_COLS = ['#e0f2fe', '#bbf7d0', '#fef08a', '#fbcfe8', '#ddd6fe', '#fed7aa', '#99f6e4', '#f5f5f4'];
 export const RIVAL_COLS = ['#fb7185', '#c084fc', '#fbbf24', '#34d399', '#f472b6', '#a3e635', '#fdba74', '#67e8f9'];
@@ -42,7 +43,7 @@ export function newCampaign(name: string, faction: Side, seed: number): Campaign
   };
   roll(c, r => {
     for (const v of ['A', 'A', 'M', 'H', 'S', 'T', 'A'] as VarKey[]) c.squads.push(newSquad(c, v, r));
-    c.squads[6].elite = { name: pilotName(r), co: 5 }; c.squads[6].rank = 1; c.squads[6].xp = 100;
+    c.squads[6].elite = { name: pilotName(r), co: 5 }; c.squads[6].rank = 1; c.squads[6].xp = 100; c.squads[6].gains = typicalGains('A', 1);
     c.heroes.push(newHero(c, FACTIONS[faction].lead, 4, { re: 8, pi: 7, sh: 8, me: 6, en: 7, co: 4 }, 'general', FACTIONS[faction].leadCol, false));
     const other = FACTIONS[1 - faction];
     RIVAL_SEEDS.forEach((s, i) => c.rivals.push(newHero(c, i === 0 ? other.lead : pilotName(r), 4, s.stats, s.lineage, RIVAL_COLS[i], true)));
@@ -70,7 +71,7 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
 export function heroDef(h: Hero): HeroDef {
   const p = h.pilot, sc = (k: string) => p.scars.filter(s => s.k === k);
   return { ref: h.id, name: p.name, rank: p.rank, stats: p.stats, spec: suitSpec(p, h.suit), traits: p.traits, adapted: sc('adapted').map(s => s.method as Method), grudge: sc('grudge').map(s => s.vs!), fear: sc('fear').map(s => s.vs!),
-    tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct, look: `${h.suit.lineage}-g${h.suit.gen}` };
+    tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct, xp: p.xp, grow: p.grow, look: `${h.suit.lineage}-g${h.suit.gen}` };
 }
 export const heroReady = (h: Hero) => h.status === 'active' && h.pilot.injured === 0 && h.suit.repair === 0;
 
@@ -104,6 +105,8 @@ export function parse(s: string): Campaign | null {
   try {
     const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
     c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; // saves from older builds
+    for (const q of c.squads) { q.gains ??= typicalGains(q.variant, q.rank); q.grow ??= newGrow(); }
+    for (const h of [...c.heroes, ...c.rivals]) h.pilot.grow ??= newGrow();
     return c;
   } catch { return null; }
 }

@@ -20,16 +20,16 @@ export const curve = (gap: number): number => Math.min(0.99, Math.max(0.01, 1 / 
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 
 export const FRAMES = {
-  L: { hp: 80, arm: 2, tier: 1, walk: 20, mob: 3 },
-  M: { hp: 120, arm: 5, tier: 2, walk: 16, mob: 1 },
-  H: { hp: 180, arm: 9, tier: 3, walk: 11, mob: -1 },
+  L: { hp: 110, arm: 2, tier: 1, walk: 20, mob: 3 },
+  M: { hp: 170, arm: 5, tier: 2, walk: 16, mob: 1 },
+  H: { hp: 250, arm: 9, tier: 3, walk: 11, mob: -1 },
 } as const;
 
 const w = (id: string, n: string, dmg: number, rof: number, att: number, prec: number, rng: number, ammo: number, heat: number, method: Method, col: string, wt: number, en: number, price: number, x: Partial<Weapon> = {}): Weapon =>
   ({ id, n, dmg, rof, att, prec, rng, ammo, heat, method, col, wt, en, price, ...x });
 export const WEAPONS: Record<string, Weapon> = {
-  mg: w('mg', 'Machine gun', 4, 5, -2, -4, 30, 600, 0.5, 'rifle', '#fde68a', 8, 2, 2000),
-  gat: w('gat', 'Gatling', 6, 8, -2, -4, 30, 1000, 0.5, 'rifle', '#fde68a', 20, 4, 4000),
+  mg: w('mg', 'Machine gun', 9, 5, -2, -4, 30, 600, 0.5, 'rifle', '#fde68a', 8, 2, 2000),
+  gat: w('gat', 'Gatling', 10, 8, -2, -4, 30, 1000, 0.5, 'rifle', '#fde68a', 20, 4, 4000),
   rifle: w('rifle', 'Beam rifle', 30, 0.8, 2, 0, 40, 60, 3, 'rifle', '#f472b6', 10, 12, 4000),
   bazooka: w('bazooka', 'Bazooka', 60, 0.3, 0, -2, 35, 20, 2, 'artillery', '#fb923c', 16, 3, 4000, { blast: 5 }),
   snp: w('snp', 'Sniper rifle', 70, 0.25, 1, 3, 150, 30, 4, 'sniper', '#67e8f9', 14, 10, 5000, { still: true }),
@@ -115,8 +115,8 @@ export const RULES = {
   flank: [1, 1.25, 1.5], minDmg: 0.1, cool: 4, coolWater: 8, boostHeat: 8, hotAt: 100, coolTo: 50,
   moraleSuit: 10, moraleAce: 0.5, moraleElite: 20, moraleShip: 10, moraleRegen: 1, rallyT: 15, rallyDist: 60, rallyTo: 40,
   dodgeCost: 0.5, focusFire: 1, focusIdle: 3, focusAura: 1, focusPenStep: 0.2, auraBase: 40, auraPer: 6, fearRange: 60,
-  capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14,
-  chaseGiveUp: 20, chaseFocus: 0.2, retreatDef: 2, retreatAtt: 3, promptT: 3,
+  capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14, collectXP: 5,
+  takenXP: 25, dmgXP: 0.04, repairXP: 0.25, chaseGiveUp: 20, chaseFocus: 0.2, retreatDef: 2, retreatAtt: 3, promptT: 3,
   ejectBase: 4, crashDef: 3, deploy: [90, 270] as [number, number],
 };
 export const KILL_XP = [0, 10, 20, 30, 60, 60]; // by enemy rank class

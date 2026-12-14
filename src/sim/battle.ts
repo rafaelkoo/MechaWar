@@ -405,7 +405,13 @@ function shipGuns(G: Battle, s: Unit) {
 
 /* ---------- movement ---------- */
 export function goTo(u: Unit, x: number, y: number) { u.tx = clamp(x, 8, W - 8); u.ty = clamp(y, 8, H - 8); }
-function turn(u: Unit, x: number, y: number) { const k = Math.min(1, DT * 4); u.fx += (x - u.fx) * k; u.fy += (y - u.fy) * k; const l = hyp(u.fx, u.fy) || 1; u.fx /= l; u.fy /= l; }
+/** Swing the heading towards (x, y) at a fixed turn rate, so a full about-turn takes about half a second instead of stalling. */
+function turn(u: Unit, x: number, y: number) {
+  const a = Math.atan2(u.fy, u.fx); let d = Math.atan2(y, x) - a;
+  if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
+  const n = a + clamp(d, -TURN * DT, TURN * DT); u.fx = Math.cos(n); u.fy = Math.sin(n);
+}
+const TURN = 6; // radians per second
 function layout(s: Unit) {
   const al = s.suits.filter(q => !q.dead), n = al.length, px = -s.fy, py = s.fx, k = Math.min(1, DT * 5);
   al.forEach((q, i) => { const o = (i - (n - 1) / 2) * 7; q.x += (s.x + px * o - q.x) * k; q.y += (s.y + py * o - q.y) * k; });

@@ -14,9 +14,9 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   root.innerHTML = `<div class="bt"><canvas></canvas>
     <div class="top"><button data-b="pause">Pause</button><button data-b="speed">1×</button>
       <select data-b="stance" title="Order for AI-controlled units">${STANCES.map(s => `<option value="${s[0]}">${s[1]}</option>`).join('')}</select>
-      <button data-b="aiall" title="Hand every unit to the AI, or take them all back">AI: mixed</button><button data-b="box">Box select</button><button data-b="all">Select all</button>
-      <button data-b="rl" title="Rotate left (Q)">⟲</button><button data-b="rr" title="Rotate right (E)">⟳</button><button data-b="tilt">Tilt</button><button data-b="view">Reset view</button>
-      <button data-b="retreat">${G.type === 'scrap' ? 'End collection' : 'Retreat'}</button><button data-b="help">Help</button><div class="stat"></div></div>
+      <button data-b="aiall" title="Hand every unit to the AI, or take them all back">AI: mixed</button><span class="sep"></span><button data-b="box" title="Drag a box to select units">Box</button><button data-b="all" title="Select every unit">All</button>
+      <span class="sep"></span><button data-b="rl" title="Rotate left (Q)">⟲</button><button data-b="rr" title="Rotate right (E)">⟳</button><button data-b="tilt" title="Tilt the view (T)">Tilt</button><button data-b="view" title="Reset the camera">Reset</button>
+      <span class="sep"></span><button data-b="retreat">${G.type === 'scrap' ? 'End collection' : 'Retreat'}</button><button data-b="help" title="Controls and rules">?</button><div class="stat"></div></div>
     <div class="deploy"><b>Deployment.</b> Select units and click inside the marked zone to place them. Aces can wait inside the ship. <button data-b="start" class="go">Start battle</button></div>
     <div class="info"></div><div class="log"></div><div class="prompt hidden"></div><div class="cards"></div>
     <div class="ov help hidden"><div class="box"><h2>${esc(o.title)}</h2><p>${esc(o.objective)}</p>
@@ -30,6 +30,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   const sel = new Set<Unit>(), groups: Record<string, Unit[]> = {}, keys = new Set<string>();
   let DPR = 1, VW = 0, VH = 0, fitZ = 1, SY = 0, M = new DOMMatrix(), MI = new DOMMatrix(), paused = false, speed = 1, boxMode = false, dead = false, done = false;
   const cam = { cx: W / 2, cy: H / 2, z: 1, rot: 0, tilt: 1 };
+  let port = false; // tall screen: the map is turned a quarter so it fills the screen
+  const fieldCol = getComputedStyle(document.documentElement).getPropertyValue('--field').trim() || '#0d1014';
   let LB: { x: number; y: number; w?: number; f?: number; s?: string; col: string; dy: number; a?: number }[] = [];
   const mineAll = () => G.U.filter(u => u.side === 0 && (u.type === 'sq' || u.type === 'hero'));
   const selList = () => [...sel].filter(u => active(u));
@@ -37,8 +39,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
 
   /* ----- camera ----- */
   function resize() { DPR = window.devicePixelRatio || 1; VW = root.clientWidth || innerWidth; VH = root.clientHeight || innerHeight; cv.width = VW * DPR; cv.height = VH * DPR; fit(); }
-  function fit() { const top = q('.top').offsetHeight + 4, bot = q('.cards').offsetHeight + 4; SY = top + (VH - top - bot) / 2; fitZ = Math.min(VW / W, (VH - top - bot) / H) * 0.98; cam.z = clamp(cam.z, fitZ * 0.6, fitZ * 6); }
-  function resetView() { fit(); cam.z = fitZ; cam.cx = W / 2; cam.cy = H / 2; cam.rot = 0; cam.tilt = 1; sync(); }
+  function fit() { const top = q('.top').offsetHeight + 4, bot = q('.cards').offsetHeight + 4; SY = top + (VH - top - bot) / 2; port = VH - top - bot > VW * 1.2; fitZ = (port ? Math.min(VW / H, (VH - top - bot) / W) : Math.min(VW / W, (VH - top - bot) / H)) * 0.98; cam.z = clamp(cam.z, fitZ * 0.6, fitZ * 6); }
+  function resetView() { fit(); cam.z = fitZ; cam.cx = W / 2; cam.cy = H / 2; cam.rot = port ? -Math.PI / 2 : 0; cam.tilt = 1; sync(); }
   function updM() { M = new DOMMatrix().translate(VW / 2, SY).scale(1, cam.tilt).rotate((cam.rot * 180) / Math.PI).scale(cam.z).translate(-cam.cx, -cam.cy); MI = M.inverse(); }
   const toW = (sx: number, sy: number) => { updM(); const p = MI.transformPoint(new DOMPoint(sx, sy)); return { x: p.x, y: p.y }; };
   const toS = (x: number, y: number) => { const p = M.transformPoint(new DOMPoint(x, y)); return { x: p.x, y: p.y }; };
@@ -56,7 +58,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   let gest: any = null;
   function draw() {
     const T = G.terr, lw = 1 / cam.z;
-    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.fillStyle = '#0b0f14'; cx.fillRect(0, 0, VW, VH);
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.fillStyle = fieldCol; cx.fillRect(0, 0, VW, VH);
     LB = []; updM(); cx.setTransform(M.a * DPR, M.b * DPR, M.c * DPR, M.d * DPR, M.e * DPR, M.f * DPR);
     const gim = G.type === 'scrap' ? sprite('ground-junk', 'ground') : sprite('ground'), gp = gim && tile(cx, gim, SPRITE_LEN.groundTile);
     cx.fillStyle = gp || (G.type === 'scrap' ? '#3d3a33' : '#36432b'); cx.fillRect(0, 0, W, H);
@@ -140,14 +142,14 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       cx.strokeStyle = '#facc15'; cx.lineWidth = 2 * lw; cx.beginPath(); cx.moveTo(P.pts[0].x, P.pts[0].y); cx.lineTo(P.pts[P.pts.length - 1].x, P.pts[P.pts.length - 1].y); cx.stroke();
       for (const p of P.pts) { cx.fillStyle = 'rgba(250,204,21,.5)'; ring(p.x, p.y, 5); cx.fill(); cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x + P.nx * 12, p.y + P.ny * 12); cx.stroke(); }
     }
-    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.font = '600 11px system-ui,sans-serif'; cx.textAlign = 'center';
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.font = '700 11px "Atkinson Hyperlegible",Verdana,sans-serif'; cx.textAlign = 'center';
     for (const l of LB) {
       const p = toS(l.x, l.y);
       if (l.w) { cx.fillStyle = 'rgba(0,0,0,.7)'; cx.fillRect(p.x - l.w / 2, p.y + l.dy, l.w, 3); cx.fillStyle = l.col; cx.fillRect(p.x - l.w / 2, p.y + l.dy, l.w * clamp(l.f!, 0, 1), 3); }
       else { cx.globalAlpha = l.a ?? 1; cx.fillStyle = l.col; cx.fillText(l.s!, p.x, p.y + l.dy); cx.globalAlpha = 1; }
     }
     if (gest && gest.k === 'box') { cx.strokeStyle = '#facc15'; cx.lineWidth = 1; cx.setLineDash([5, 4]); cx.strokeRect(gest.sx, gest.sy, gest.x - gest.sx, gest.y - gest.sy); cx.setLineDash([]); }
-    if (paused && G.phase === 'fight' && !G.over) { cx.fillStyle = 'rgba(250,204,21,.9)'; cx.font = '700 22px system-ui,sans-serif'; cx.fillText('PAUSED', VW / 2, q('.top').offsetHeight + 30); }
+    if (paused && G.phase === 'fight' && !G.over) { cx.fillStyle = 'rgba(250,204,21,.9)'; cx.font = '700 18px "Atkinson Hyperlegible",Verdana,sans-serif'; cx.fillText('PAUSED', VW / 2, q('.top').offsetHeight + 30); }
   }
 
   /* ----- picking and orders ----- */
@@ -235,7 +237,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   /* ----- HUD ----- */
   const togglePause = () => { if (G.phase === 'fight' && !G.over) { paused = !paused; sync(); } };
   function sync() {
-    q('[data-b=pause]').textContent = paused ? '▶ Resume' : '⏸ Pause'; q('[data-b=speed]').textContent = `${speed}×`;
+    q('[data-b=pause]').textContent = paused ? 'Resume' : 'Pause'; q('[data-b=speed]').textContent = `${speed}×`;
     const mine = mineAll(), n = mine.filter(u => u.ai).length;
     q('[data-b=aiall]').textContent = `AI: ${n === 0 ? 'none' : n === mine.length ? 'all' : 'mixed'}`;
     q('[data-b=box]').classList.toggle('on', boxMode); q('[data-b=tilt]').classList.toggle('on', cam.tilt !== 1);

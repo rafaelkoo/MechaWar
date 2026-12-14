@@ -161,7 +161,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   if (shares) rep.money.push(["Pilots' kill shares", -shares]);
   if (repairs) rep.money.push(['Suit repairs', -repairs]);
   const delta = pay + bounty - shares - repairs - (res.shipLost[0] ? ECON.shipRepair : 0);
-  c.funds += delta; rep.net += delta;
+  c.funds = Math.max(ECON.debtFloor, c.funds + delta); rep.net += delta; // the backers absorb losses beyond the debt limit
   if (m.type !== 'scrap') c.rep = Math.max(0, c.rep + (win ? 1 : -1));
   if (m.story && win) { c.storyDone = m.story; if (m.story >= ECON.storyWeeks.length) c.won = true; }
   c.board = c.board.filter(x => x.id !== m.id && (x.type === 'story'));
@@ -176,8 +176,10 @@ export const weeklyCost = (c: Campaign) => ({
 /** Wages, upkeep, timers, a fresh board and shop. Also the safety net when the money runs out. */
 export function endWeek(c: Campaign, rep?: Report) {
   const w = weeklyCost(c), lines: string[] = [];
-  c.funds = Math.max(ECON.debtFloor, c.funds - w.wages - w.upkeep);
-  if (rep) { rep.money.push(['Wages', -w.wages], ['Mothership upkeep', -w.upkeep]); rep.net -= w.wages + w.upkeep; lines.push(`${rep.title}: ${rep.outcome}`); }
+  // Wages can only push the army a little way into debt; past that they are deferred, so mission income goes into rebuilding.
+  const before = c.funds; c.funds = Math.max(Math.min(c.funds, ECON.wageFloor), c.funds - w.wages - w.upkeep);
+  const paid = before - c.funds, owed = w.wages + w.upkeep;
+  if (rep) { rep.money.push(['Wages', -w.wages], ['Mothership upkeep', -w.upkeep]); if (paid < owed) rep.money.push(['Wages deferred (in debt)', owed - paid]); rep.net -= paid; lines.push(`${rep.title}: ${rep.outcome}`); }
   else lines.push('Rested for the week');
   for (const h of [...c.heroes, ...c.rivals]) {
     if (h.pilot.injured > 0) h.pilot.injured--;
@@ -187,7 +189,7 @@ export function endWeek(c: Campaign, rep?: Report) {
   }
   if (c.funds < 0) { give(c, 'spare', ECON.debtSpares); lines.push(`In debt: your backers sent ${ECON.debtSpares} crates of spare suit parts`); }
   if (c.funds < 0 && c.squads.filter(s => s.suits > 0).length < 4 && c.squads.length < ECON.maxSquads) roll(c, r => { const s = newSquad(c, 'A', r); c.squads.push(s); lines.push(`Out of money: your backers lent you ${s.name}, an Assault squad`); });
-  c.log.push({ week: c.week, lines, net: rep ? rep.net : -(w.wages + w.upkeep) }); if (c.log.length > 60) c.log.shift();
+  c.log.push({ week: c.week, lines, net: rep ? rep.net : -paid }); if (c.log.length > 60) c.log.shift();
   c.week++;
   genBoard(c);
 }

@@ -126,7 +126,7 @@ export const ECON = {
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,
-  storyWeeks: [5, 10, 15], debtFloor: -15000, debtSpares: 5, rivalHuntMul: 1.5, surviveXP: 20,
+  storyWeeks: [5, 10, 15], debtFloor: -15000, wageFloor: -5000, debtSpares: 5, rivalHuntMul: 1.5, surviveXP: 20,
 };
 export const FACTIONS = [
   { n: 'Northern Accord', col: '#60a5fa', dark: '#1e3a8a', lead: 'Kai Morrow', leadCol: '#ffffff' },

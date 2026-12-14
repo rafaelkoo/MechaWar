@@ -36,9 +36,11 @@ export interface HeroSettings { ai: boolean; aggr: number; pursuit: Pursuit; hel
 export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings; rival: boolean; status: 'active' | 'dead'; scouted: boolean; last: string; history: string[] }
 export interface Squad {
   id: string; name: string; variant: VarKey; suits: number; xp: number; rank: number; starXP: number; starKill: number;
-  elite: { name: string; co: number } | null; kills: number; ai: boolean; aggr: number; gains: (keyof Stats)[]; grow: Stats;
+  elite: Commander | null; kills: number; ai: boolean; aggr: number; gains: (keyof Stats)[]; grow: Stats;
 }
 export type Loot = { k: 'junk'; v: number } | { k: 'part'; id: string } | { k: 'cash'; v: number } | { k: 'proto'; lineage: Lineage } | { k: 'spare' };
+/** A squad's commander. `co` sets the size of the command aura. Commanders grow: `lvl` 0–3 from `xp`, each level adds 1 to `co` and one squad stat (`gains`). */
+export interface Commander { name: string; co: number; lvl?: number; xp?: number; gains?: (keyof Stats)[] }
 export interface EnemySquadPlan { variant: VarKey; rank: number; elite?: boolean; gen?: number }
 export interface Mission {
   id: string; seed: number; type: MType; diff: number; pay: number; name: string; desc: string; intel: number;
@@ -62,7 +64,7 @@ export interface HeroSpec {
   attMod: number; defMod: number; shield: boolean; selfRepair: number; ability: string | null; abLvl: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
-export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: { name: string; co: number } | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number }
+export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number }
 export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;

@@ -1,5 +1,5 @@
 // The weekly mission board, and turning a mission into a battle.
-import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W } from '../core/config';
+import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W , EASY_GAP } from '../core/config';
 import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
@@ -58,9 +58,13 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
   return m;
 }
 /** Builds this week's board. Everything about each mission is fixed here from its seed, so reloading changes nothing. */
+/** The difficulty the mission board is built around: it follows the win record. */
+export const armyLevel = (c: Campaign) => Math.min(4, 1 + Math.floor(c.rep / 2));
+/** True when a contract is far enough below the army's level that it only gives part of the Road to Ace progress. Story missions and rival hunts always count in full. */
+export const tooEasy = (c: Campaign, m: Mission) => m.type !== 'story' && m.type !== 'hunt' && m.diff <= armyLevel(c) - EASY_GAP;
 export function genBoard(c: Campaign) {
   roll(c, r => {
-    const base = Math.min(4, 1 + Math.floor(c.rep / 2)), types: MType[] = ['assault', 'assault', 'capture', 'hold'];
+    const base = armyLevel(c), types: MType[] = ['assault', 'assault', 'capture', 'hold'];
     const keep = c.board.filter(m => m.type === 'story');
     c.board = [mission(c, r, 'scrap', 0)];
     for (const d of [...new Set([1, Math.max(1, base - 1), base, Math.min(5, base + 1)])]) c.board.push(mission(c, r, r.pick(types), d));

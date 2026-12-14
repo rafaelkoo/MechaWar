@@ -1,8 +1,8 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
-import { ECON, KILL_XP, LINEAGES, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
+import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
-import { genBoard } from './missions';
-import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
+import { genBoard, tooEasy } from './missions';
+import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
 import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, roll, suitSpec } from './state';
 
 export interface Report { title: string; outcome: BattleResult['outcome']; why: string; sections: { h: string; lines: string[] }[]; money: [string, number][]; costs: [string, number][]; net: number; earned: number }
@@ -79,6 +79,8 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const sec = (h: string) => { const s = { h, lines: [] as string[] }; rep.sections.push(s); return s.lines; };
   const win = res.outcome === 'win', pay = win ? m.pay : res.outcome === 'lose' ? 0 : Math.round(m.pay * ECON.retreatFee);
   const army = sec('Your army'), pilots = sec('Pilots'), riv = sec('Rivals'), loot = sec('Salvage');
+  const roadShare = tooEasy(c, m) ? EASY_SHARE : 1; // worked out before the win record changes
+  if (roadShare < 1) army.push('This contract was well below your army\'s level: Road to Ace progress was halved');
   let bounty = 0, shares = 0, repairs = 0, enemyDown = 0;
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
@@ -91,7 +93,15 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         const lost = s.suits - u.suits, gain = u.rec.killXP + u.rec.assistXP + (RULES.takenXP * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0);
         const before = s.rank; s.kills += sum(u.rec.kills); s.suits = u.suits;
         s.xp = Math.round((s.xp + gain) * (1 - (0.6 * lost) / 5));
-        if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain; s.starKill += u.rec.killXP; }
+        if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare; s.starKill += u.rec.killXP * roadShare; }
+        if (s.elite && u.suits > 0) { // the commander learns from the squad's battles
+          const e = s.elite; e.xp = (e.xp ?? 0) + gain; e.lvl ??= 0; e.gains ??= [];
+          while (e.lvl < CMD_XP.length && e.xp >= CMD_XP[e.lvl]) {
+            e.lvl++; e.co++;
+            const k = allocate(s.grow, 1, SQUAD_KEYS, squadStats([...s.gains, ...e.gains]), SQUAD_STAT_CAP + 1, VAR_GROW[s.variant])[0]; e.gains.push(k);
+            army.push(`Cdr ${e.name} of ${s.name} reached command level ${e.lvl}: wider command, +1 ${STAT_LABEL[k]}`);
+          }
+        }
         // Levels: field promotions come back from the battle; the survival bonus may add one; green replacements may cost one.
         const got: StatKey[] = [...u.ups]; s.gains.push(...u.ups); s.grow = u.grow;
         const target = SQUAD_RANK_XP.filter(x => s.xp >= x).length; let rank = Math.max(before, u.rank);

@@ -35,23 +35,24 @@ function picture(G: Battle): Picture {
 }
 const strength = (e: Unit) => (e.type === 'sq' ? nAlive(e) / 5 : e.hp / e.max);
 /**
- * Smart positioning for shooters: pick a place at the wanted range that has cover (forest), height (hill)
- * and a clear line to the target, and keep it for a few seconds so the unit does not dither.
+ * Shooters close to their range and fire. The one time the smart AI moves a squad that is already in range
+ * is when a friendly squad stands in its line of fire: then it sidesteps to the nearest clear spot (cover preferred).
+ * Measured: repositioning for cover while able to shoot loses battles, so it is not done.
  */
 function engage(G: Battle, u: Unit, t: Unit, want: number) {
-  if (!G.smart[u.side] || want <= 6) return approach(G, u, t, want);
-  const T = G.terr, reach = want + u.rad + t.rad, indirect = u.wp.some(x => x.w.indirect && x.ammo > 0), sp = u.spot;
-  if (!(sp && sp.tid === t.id && G.t < sp.until && hyp(sp.x - t.x, sp.y - t.y) <= reach + 6 && (indirect || (!losBlocked(T, sp.x, sp.y, t.x, t.y) && !(u.type === 'sq' && hyp(sp.x - u.x, sp.y - u.y) < 6 && friendBlocks(G, u, u.x, u.y, t)))))) {
-    const base = Math.atan2(u.y - t.y, u.x - t.x), tHill = onHill(T, t.x, t.y); let bs = -1e9, bx = u.x, by = u.y;
-    for (const da of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) for (const k of [1, 0.8]) {
+  const T = G.terr, reach = want + u.rad + t.rad, here = hyp(u.x - t.x, u.y - t.y);
+  const direct = u.type === 'sq' && want > 6 && !u.wp.some(x => x.w.indirect && x.ammo > 0);
+  if (!G.smart[u.side] || !direct || here > reach + 2 || losBlocked(T, u.x, u.y, t.x, t.y)) { u.spot = null; return approach(G, u, t, want); }
+  const sp = u.spot;
+  if (!(sp && sp.tid === t.id && G.t < sp.until && hyp(sp.x - t.x, sp.y - t.y) <= reach + 6)) {
+    if (!friendBlocks(G, u, u.x, u.y, t)) { u.spot = null; return approach(G, u, t, want); }
+    const base = Math.atan2(u.y - t.y, u.x - t.x); let bs = -1e9, bx = u.x, by = u.y;
+    for (const da of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) for (const k of [1, 0.8]) {
       const x = t.x + Math.cos(base + da) * reach * k, y = t.y + Math.sin(base + da) * reach * k;
       if (x < 10 || y < 10 || x > W - 10 || y > H - 10 || inBld(T, x, y, u.rad * 0.6 + 5)) continue;
-      let s = -Math.abs(da) * 8 - hyp(x - u.x, y - u.y) / 15 - (k < 1 ? 1 : 0);
-      if (inForest(T, x, y)) s += 6;
-      if (onHill(T, x, y) && !tHill) s += 5;
-      if (inWater(T, x, y)) s -= 8;
-      if (!indirect && losBlocked(T, x, y, t.x, t.y)) s -= 25;
-      if (!indirect && u.type === 'sq' && friendBlocks(G, u, x, y, t)) s -= 12;
+      let s = -hyp(x - u.x, y - u.y) / 8 + (inForest(T, x, y) ? 2 : 0) + (onHill(T, x, y) ? 2 : 0) - (inWater(T, x, y) ? 4 : 0);
+      if (losBlocked(T, x, y, t.x, t.y)) s -= 25;
+      if (friendBlocks(G, u, x, y, t)) s -= 15;
       if (s > bs) { bs = s; bx = x; by = y; }
     }
     u.spot = { x: bx, y: by, tid: t.id, until: G.t + 3 };
@@ -185,7 +186,7 @@ export function think(G: Battle, u: Unit) {
     const t = nearest(u, pool, R + 60, cb);
     if (!t) { u.target = null; goTo(u, ax, ay); return; }
     u.target = t; const ed = effD(u, t);
-    if (ed < 42) backOff(u, t, 40); else if (smart) engage(G, u, t, R * 0.85);
+    if (ed < 42) backOff(u, t, 40); else if (smart && u.role === 'sniper' && ed <= R * 0.95 && !losBlocked(G.terr, u.x, u.y, t.x, t.y) && friendBlocks(G, u, u.x, u.y, t)) engage(G, u, t, R * 0.85);
     else if (ed > R * 0.95 || (u.role === 'sniper' && losBlocked(G.terr, u.x, u.y, t.x, t.y))) approach(G, u, t, R * 0.85);
     else { u.tx = u.x; u.ty = u.y; const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d; }
     return;

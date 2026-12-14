@@ -47,6 +47,7 @@ function campaign(seed: number, weeks: number, verbose: boolean) {
     c = parse(JSON.stringify(c))!; // every week survives a save and load
     for (const h of [...c.heroes, ...c.rivals]) { const s = suitSpec(h.pilot, h.suit); if (!s.ok || !isFinite(s.hp)) throw new Error('bad suit ' + h.pilot.name); }
     if (!isFinite(c.funds)) throw new Error('funds NaN');
+    for (const s of c.squads) if (s.gains.length !== s.rank * 3) throw new Error(`squad ${s.name}: ${s.gains.length} stat points at rank ${s.rank}`);
   }
   return { c, out };
 }
@@ -142,4 +143,15 @@ import { endWeek } from '../src/campaign/postbattle';
   if (startResearch(c, 'A') || !startResearch(c, 'M')) throw new Error('research rules wrong');
   endWeek(c); endWeek(c); if (c.gens.A !== 2 || c.research) throw new Error('research did not finish');
   console.log('research: Assault Gen 2 finished after 2 weeks');
+}
+
+/* ---------- levelling: who gains what ---------- */
+{
+  const byRole: Record<string, Record<string, number>> = {}; let ups = 0, battles = 0, heroUps = 0;
+  for (let s = 1; s <= 20; s++) {
+    const r = skirmish(s * 6151); battles++;
+    for (const u of r.units) { if (u.type === 'hero') { heroUps += u.ups.length; continue; } ups += u.ups.length / 3; const b = (byRole[u.kind] ??= {}); for (const k of u.ups) b[k] = (b[k] || 0) + 1; }
+  }
+  console.log(`level-ups in the field: ${(ups / battles).toFixed(1)} squad levels per battle (of 16 squads), ace stat points ${(heroUps / battles).toFixed(1)} per battle`);
+  console.log('what each squad type learned:', Object.entries(byRole).map(([k, v]) => `${k}: ${Object.entries(v).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${s}×${n}`).join(' ')}`).join(' | '));
 }

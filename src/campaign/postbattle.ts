@@ -1,10 +1,11 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
-import { ECON, KILL_XP, LINEAGES, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
+import { ECON, KILL_XP, LINEAGES, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { genBoard } from './missions';
+import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
 import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, roll, suitSpec } from './state';
 
-export interface Report { title: string; outcome: BattleResult['outcome']; why: string; sections: { h: string; lines: string[] }[]; money: [string, number][]; net: number }
+export interface Report { title: string; outcome: BattleResult['outcome']; why: string; sections: { h: string; lines: string[] }[]; money: [string, number][]; costs: [string, number][]; net: number; earned: number }
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const bountyOf = (rec: Rec) => sum(rec.kills.map((n, cls) => n * ECON.bounty[cls]));
 const VAR_LINEAGE: Record<VarKey, Lineage> = { A: 'multilock', M: 'blade', H: 'fortress', S: 'marksman', B: 'fortress', T: 'general' };
@@ -27,25 +28,33 @@ function nextTrait(p: Pilot): string | null {
   for (const [t, ok] of order) if (ok && !p.traits.includes(t)) return t;
   return null;
 }
-function rankUp(p: Pilot, lines: string[], auto: boolean) {
-  while (p.rank < 5 && p.xp >= RANK_XP[p.rank + 1]) {
-    p.rank++; p.points += RANK_POINTS[p.rank];
+/**
+ * Applies every promotion a pilot has earned. Ranks reached during the battle already had their stat points
+ * handed out in the field (ups); later ones are worked out here from the same growth record.
+ * Players keep one free point per rank to place themselves; enemy aces get everything automatically.
+ */
+function rankUp(p: Pilot, lines: string[], auto: boolean, battleRank: number, ups: StatKey[]) {
+  const got = [...ups], put = (ks: StatKey[]) => { for (const k of ks) p.stats[k] = Math.min(p.rank >= 5 ? 12 : 10, Math.floor(p.stats[k]) + 1); };
+  put(ups);
+  while (p.rank < 5 && (p.rank < battleRank || p.xp >= RANK_XP[p.rank + 1])) {
+    const field = p.rank < battleRank; p.rank++;
+    if (!field) { const ks = allocate(p.grow, RANK_POINTS[p.rank] - 1, HERO_KEYS, p.stats, p.rank >= 5 ? 12 : 10, ['re', 'sh']); put(ks); got.push(...ks); }
+    if (auto) { const ks = allocate(p.grow, 1, HERO_KEYS, p.stats, 12, ['re', 'sh']); put(ks); } else p.points++;
     if (p.rank === 4) p.path = p.killXP / Math.max(1, p.killXP + p.survXP) >= 0.6 ? 'ace' : 'elite';
     const name = p.rank === 4 ? (p.path === 'elite' ? 'Elite' : 'Ace') : RANK_NAMES[p.rank];
     let extra = '';
     if (p.rank === 2 || p.rank >= 4) { const t = nextTrait(p); if (t) { p.traits.push(t); extra = `, gained the trait ${t}`; } }
-    lines.push(`${p.name} was promoted to ${name}${extra}${auto ? '' : ` (+${RANK_POINTS[p.rank]} stat points to spend)`}`);
+    lines.push(`${p.name} was promoted to ${name}${extra}`);
   }
-  if (auto) while (p.points > 0) { const keys = (['re', 'pi', 'sh', 'me', 'en'] as const).filter(k => p.stats[k] < 12); if (!keys.length) break; const k = keys.reduce((a, b) => (p.stats[b] > p.stats[a] ? b : a)); p.stats[k]++; p.points--; }
+  if (got.length) lines.push(`${p.name} grew from how they fought: ${gainsText(got)}${auto ? '' : p.points ? ` (and ${p.points} free point${p.points > 1 ? 's' : ''} to place)` : ''}`);
 }
 function fold(p: Pilot, u: UnitResult, diff: number) {
-  const rec = u.rec, pr = p.profile, cap = p.rank >= 5 ? 12 : 10, grow = (k: 'sh' | 'me' | 're' | 'en' | 'pi', v: number) => { p.stats[k] = Math.min(cap, p.stats[k] + Math.min(0.25, v)); };
-  const kill = rec.killXP + rec.assistXP, surv = (15 * rec.taken) / u.maxHp + (rec.part && !u.destroyed ? ECON.surviveXP * Math.max(1, diff) : 0);
+  const rec = u.rec, pr = p.profile; p.grow = u.grow;
+  const kill = rec.killXP + rec.assistXP, surv = (RULES.takenXP * rec.taken) / u.maxHp + (rec.part && !u.destroyed ? ECON.surviveXP * Math.max(1, diff) : 0);
   p.killXP += kill; p.survXP += surv; p.xp += kill + surv; p.kills += sum(rec.kills);
   for (const m of Object.keys(pr.dmg) as Method[]) pr.dmg[m] += rec.dmg[m];
   pr.flank += rec.flank; pr.total += rec.total; pr.dodged += rec.dodged; pr.shotAt += rec.shotAt; pr.taken += rec.taken; pr.weak += rec.weak; pr.hits += rec.hits; pr.battles++; pr.heroKills += rec.heroKills.length;
   if (rec.minHp < 0.2 && !u.destroyed) pr.lowHp++;
-  grow('sh', (rec.dmg.rifle + rec.dmg.sniper + rec.dmg.artillery) / 4000); grow('me', rec.dmg.melee / 2500); grow('re', rec.dodged / 400); grow('en', 0.05); grow('pi', 0.05);
   return Math.round(kill + surv);
 }
 function scar(loser: Hero, winner: Hero | null, method: Method, kind: 'destroyed' | 'drove', r: RNG): string {
@@ -66,7 +75,7 @@ function triumph(w: Hero, method: Method): string {
 }
 
 export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report {
-  const rep: Report = { title: m.name, outcome: res.outcome, why: res.why, sections: [], money: [], net: 0 };
+  const rep: Report = { title: m.name, outcome: res.outcome, why: res.why, sections: [], money: [], costs: [], net: 0, earned: 0 };
   const sec = (h: string) => { const s = { h, lines: [] as string[] }; rep.sections.push(s); return s.lines; };
   const win = res.outcome === 'win', pay = win ? m.pay : res.outcome === 'lose' ? 0 : Math.round(m.pay * ECON.retreatFee);
   const army = sec('Your army'), pilots = sec('Pilots'), riv = sec('Rivals'), loot = sec('Salvage');
@@ -79,12 +88,17 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       const b = bountyOf(u.rec) + (m.hunt && u.rec.heroKills.includes(m.hunt) ? Math.round(ECON.bounty[4] * (ECON.rivalHuntMul - 1)) : 0); bounty += b;
       if (u.type === 'sq') {
         const s = c.squads.find(q => q.id === u.ref); if (!s) continue;
-        const lost = s.suits - u.suits, gain = u.rec.killXP + u.rec.assistXP + (15 * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0);
+        const lost = s.suits - u.suits, gain = u.rec.killXP + u.rec.assistXP + (RULES.takenXP * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0);
         const before = s.rank; s.kills += sum(u.rec.kills); s.suits = u.suits;
         s.xp = Math.round((s.xp + gain) * (1 - (0.6 * lost) / 5));
         if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain; s.starKill += u.rec.killXP; }
-        s.rank = SQUAD_RANK_XP.filter(x => s.xp >= x).length;
-        if (lost || s.rank !== before) army.push(`${s.name} (${VARIANTS[s.variant].name}): ${lost ? `lost ${lost} suit${lost > 1 ? 's' : ''}` : 'no losses'}${s.rank > before ? ', gained a chevron' : s.rank < before ? ', lost a chevron to green replacements' : ''}`);
+        // Levels: field promotions come back from the battle; the survival bonus may add one; green replacements may cost one.
+        const got: StatKey[] = [...u.ups]; s.gains.push(...u.ups); s.grow = u.grow;
+        const target = SQUAD_RANK_XP.filter(x => s.xp >= x).length; let rank = Math.max(before, u.rank);
+        while (rank < target) { rank++; const ks = allocate(s.grow, SQUAD_POINTS, SQUAD_KEYS, squadStats(s.gains), SQUAD_STAT_CAP, VAR_GROW[s.variant]); s.gains.push(...ks); got.push(...ks); }
+        while (rank > target) { rank--; s.gains.splice(-SQUAD_POINTS); }
+        s.rank = rank; s.gains.length = Math.min(s.gains.length, rank * SQUAD_POINTS);
+        if (lost || s.rank !== before) army.push(`${s.name} (${VARIANTS[s.variant].name}): ${lost ? `lost ${lost} suit${lost > 1 ? 's' : ''}` : 'no losses'}${s.rank > before ? `, levelled up (${gainsText(got.slice(0, (s.rank - before) * SQUAD_POINTS))})` : s.rank < before ? ', lost a level to green replacements' : ''}`);
         if (s.elite && u.suits === 0) { if (u.eliteKia) { c.memorial.push(`${s.elite.name}, commander of ${s.name} — week ${c.week}`); army.push(`${s.elite.name}, commander of ${s.name}, was killed`); s.elite = null; } else army.push(`${s.elite.name} ejected and will lead ${s.name} again`); }
         if (u.suits > 0 && s.starXP >= PROMOTE_XP && !s.elite && !c.pending.some(p => p.squadId === s.id)) {
           const path = s.starKill / s.starXP >= 0.6 ? 'ace' : 'elite', name = pilotName(r);
@@ -95,7 +109,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       const h = c.heroes.find(q => q.id === u.ref); if (!h) continue;
       const p = h.pilot, xp = fold(p, u, m.diff), share = Math.round(b * ECON.killShare[p.rank]); shares += share; p.earned += share;
       pilots.push(`${p.name}: +${xp} XP, ${sum(u.rec.kills)} kills${u.rec.dodged ? `, dodged ${u.rec.dodged} shots` : ''}`);
-      rankUp(p, pilots, false);
+      rankUp(p, pilots, false, u.rank, u.ups);
       const value = suitSpec(p, h.suit).value;
       if (u.destroyed) { h.suit.repair = 1; h.suit.hpPct = 1; repairs += Math.round(value * 0.5); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }
       else { repairs += Math.round((1 - u.hpPct) * value * 0.3); h.suit.hpPct = 1; }
@@ -108,7 +122,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     // Enemy aces: they grow, get hurt, die or come back changed.
     for (const u of res.units.filter(x => x.side === 1 && x.type === 'hero')) {
       const h = c.rivals.find(q => q.id === u.ref); if (!h) continue;
-      const p = h.pilot; h.scouted = true; fold(p, u, m.diff); rankUp(p, [], true);
+      const p = h.pilot; h.scouted = true; fold(p, u, m.diff); rankUp(p, [], true, u.rank, u.ups);
       if (u.kia) { h.status = 'dead'; h.history.push(`Week ${c.week}: killed in action`); riv.push(`${p.name} is dead.`); continue; }
       if (u.destroyed) {
         p.injured = 1; const d = res.duels.find(x => x.lose === h.id);
@@ -167,6 +181,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   if (m.story && win) { c.storyDone = m.story; if (m.story >= ECON.storyWeeks.length) c.won = true; }
   c.board = c.board.filter(x => x.id !== m.id && (x.type === 'story'));
   rep.sections = rep.sections.filter(s => s.lines.length);
+  rep.earned = rep.net; // what the mission itself made, before the week's running costs
   endWeek(c, rep);
   return rep;
 }
@@ -180,7 +195,7 @@ export function endWeek(c: Campaign, rep?: Report) {
   // Wages can only push the army a little way into debt; past that they are deferred, so mission income goes into rebuilding.
   const before = c.funds; c.funds = Math.max(Math.min(c.funds, ECON.wageFloor), c.funds - w.wages - w.upkeep);
   const paid = before - c.funds, owed = w.wages + w.upkeep;
-  if (rep) { rep.money.push(['Wages', -w.wages], ['Mothership upkeep', -w.upkeep]); if (paid < owed) rep.money.push(['Wages deferred (in debt)', owed - paid]); rep.net -= paid; lines.push(`${rep.title}: ${rep.outcome}`); }
+  if (rep) { rep.costs.push(['Wages', -w.wages], ['Mothership upkeep', -w.upkeep]); if (paid < owed) rep.costs.push(['Wages deferred (in debt)', owed - paid]); rep.net -= paid; lines.push(`${rep.title}: ${rep.outcome}`); }
   else lines.push('Rested for the week');
   for (const h of [...c.heroes, ...c.rivals]) {
     if (h.pilot.injured > 0) h.pilot.injured--;

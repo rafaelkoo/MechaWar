@@ -34,11 +34,11 @@ Nothing here is required. Any sprite that is missing keeps its placeholder shape
 The game looks for the most specific name first and falls back step by step.
 
 - **Per army**: add `-f0` (Northern Accord) or `-f1` (Crimson League): `suit-A-f1.png`, `ship-f0.png`, `hero-blade-f1.png`.
-- **Per generation** of an ace frame: add `-g2` or `-g3`: `hero-blade-g3.png` (the flagship). Can be combined: `hero-blade-g3-f0.png`.
+- **Per generation**: add `-g2` or `-g3`. For an ace frame: `hero-blade-g3.png` (the flagship). For researched mass-produced suits: `suit-A-g2.png`. Can be combined with the army: `hero-blade-g3-f0.png`, `suit-A-g2-f1.png`.
 - **Per pilot**: `ace-` plus the pilot's first name gives that character their own suit, whatever the frame: `ace-kai.png`, `ace-vex.png`.
 
 Lookup order for an ace: `ace-<first name>` → `hero-<frame>-g<gen>-f<army>` → `hero-<frame>-g<gen>` → `hero-<frame>-f<army>` → `hero-<frame>` → `hero` → placeholder shape.
-Lookup order for a squad suit: `suit-<type>-f<army>` → `suit-<type>` → `suit` → placeholder shape.
+Lookup order for a squad suit: `suit-<type>-g<gen>-f<army>` → `suit-<type>-f<army>` → `suit-<type>-g<gen>` → `suit-<type>` → `suit` → placeholder shape.
 
 When a suit sprite has no `-f` version, a small ring in the army's colour is drawn under it so the two sides can still be told apart.
 

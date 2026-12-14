@@ -38,7 +38,7 @@ const RIVAL_SEEDS: { lineage: Lineage; stats: Stats }[] = [
 export function newCampaign(name: string, faction: Side, seed: number): Campaign {
   const c: Campaign = {
     v: 1, seed, rng: seed, name: name.slice(0, 30) || 'Commander', faction, week: 1, funds: ECON.start, hq: 2, squads: [], heroes: [], rivals: [], inv: { spare: 2 }, shop: [], board: [],
-    blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0,
+    blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false,
   };
   roll(c, r => {
     for (const v of ['A', 'A', 'M', 'H', 'S', 'T', 'A'] as VarKey[]) c.squads.push(newSquad(c, v, r));
@@ -100,4 +100,10 @@ const KEY = 'mechawar.save.1';
 export function save(c: Campaign) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* storage unavailable: play on without saving */ } }
 export function load(): Campaign | null { try { const s = localStorage.getItem(KEY); return s ? parse(s) : null; } catch { return null; } }
 export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothing to remove */ } }
-export function parse(s: string): Campaign | null { try { const c = JSON.parse(s) as Campaign; return c && c.v === 1 && Array.isArray(c.squads) && Array.isArray(c.heroes) ? c : null; } catch { return null; } }
+export function parse(s: string): Campaign | null {
+  try {
+    const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
+    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; // saves from older builds
+    return c;
+  } catch { return null; }
+}

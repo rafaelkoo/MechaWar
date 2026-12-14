@@ -2,7 +2,7 @@
 import { COUNTER, H, RULES, SHIP, W, clamp } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, nAlive, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
+import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -41,7 +41,7 @@ const strength = (e: Unit) => (e.type === 'sq' ? nAlive(e) / 5 : e.hp / e.max);
 function engage(G: Battle, u: Unit, t: Unit, want: number) {
   if (!G.smart[u.side] || want <= 6) return approach(G, u, t, want);
   const T = G.terr, reach = want + u.rad + t.rad, indirect = u.wp.some(x => x.w.indirect && x.ammo > 0), sp = u.spot;
-  if (!(sp && sp.tid === t.id && G.t < sp.until && hyp(sp.x - t.x, sp.y - t.y) <= reach + 6 && (indirect || !losBlocked(T, sp.x, sp.y, t.x, t.y)))) {
+  if (!(sp && sp.tid === t.id && G.t < sp.until && hyp(sp.x - t.x, sp.y - t.y) <= reach + 6 && (indirect || (!losBlocked(T, sp.x, sp.y, t.x, t.y) && !(u.type === 'sq' && hyp(sp.x - u.x, sp.y - u.y) < 6 && friendBlocks(G, u, u.x, u.y, t)))))) {
     const base = Math.atan2(u.y - t.y, u.x - t.x), tHill = onHill(T, t.x, t.y); let bs = -1e9, bx = u.x, by = u.y;
     for (const da of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) for (const k of [1, 0.8]) {
       const x = t.x + Math.cos(base + da) * reach * k, y = t.y + Math.sin(base + da) * reach * k;
@@ -51,6 +51,7 @@ function engage(G: Battle, u: Unit, t: Unit, want: number) {
       if (onHill(T, x, y) && !tHill) s += 5;
       if (inWater(T, x, y)) s -= 8;
       if (!indirect && losBlocked(T, x, y, t.x, t.y)) s -= 25;
+      if (!indirect && u.type === 'sq' && friendBlocks(G, u, x, y, t)) s -= 12;
       if (s > bs) { bs = s; bx = x; by = y; }
     }
     u.spot = { x: bx, y: by, tid: t.id, until: G.t + 3 };

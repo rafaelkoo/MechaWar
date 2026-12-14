@@ -2,7 +2,7 @@
 // It only reads the Battle state and calls the order functions, so the renderer can be replaced later.
 import { DT, H, LINEAGES, RULES, SHIP, W, clamp } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
-import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, maxRange, nAlive, orderAttack, orderLine, orderMove, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
+import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, maxRange, nAlive, orderAttack, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
 import { esc } from './dom';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
@@ -22,7 +22,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     <div class="ov help hidden"><div class="box"><h2>${esc(o.title)}</h2><p>${esc(o.objective)}</p>
       <h3>PC</h3><ul><li>Left click a unit or its card to select; drag to box-select; Shift adds.</li><li>Right click ground = move; right click enemy = attack; <b>right-drag</b> = formation line.</li><li>Space pause · R return to ship · F ability · Q/E rotate · T tilt · wheel zoom · WASD pan · Ctrl+1–9 save group.</li></ul>
       <h3>Phone</h3><ul><li>Tap a unit or card to select; tap ground = move; tap enemy = attack.</li><li><b>Long-press then drag</b> = formation line. One finger pans, two fingers zoom and rotate.</li></ul>
-      <h3>How it works</h3><ul><li>Each card is either under your orders or run by the AI. AI cards follow the army order in the top bar.</li><li>Aces dodge using <b>Focus</b>. When it runs low, send them back to the ship to rest (${SHIP.rest} s). An emergency landing is instant but can damage or wreck the suit.</li><li>Squads break and run when morale hits zero. Hits from the side and rear hurt more and scare them faster.</li><li>Units within ${SHIP.resupply} m of your ship rearm.</li></ul>
+      <h3>How it works</h3><ul><li>Each card is either under your orders or run by the AI. AI cards follow the army order in the top bar.</li><li>Aces dodge using <b>Focus</b>. When it runs low, send them back to the ship to rest (${SHIP.rest} s). An emergency landing is instant but can damage or wreck the suit.</li><li>Squads break and run when morale hits zero. Hits from the side and rear hurt more and scare them faster.</li><li>Units within ${SHIP.resupply} m of your ship rearm.</li><li>Squads cannot shoot through a friendly squad in the way (artillery fires over; a squad on a hill fires over those below). Spread your line.</li></ul>
       <button data-b="closehelp" class="go">Close</button></div></div>
     <div class="ov end hidden"><div class="box" style="text-align:center"><h1></h1><p></p><button data-b="finish" class="go">Continue</button></div></div></div>`;
   const q = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
@@ -108,11 +108,11 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         const fill = u.routing ? (blink ? '#9ca3af' : C.col) : C.col;
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 20); cx.stroke(); }
         if (u.elite) { cx.strokeStyle = C.col + '55'; cx.lineWidth = lw; ring(u.x, u.y, u.aura); cx.stroke(); }
-        const own = sprite(`suit-${u.kind}${fac}`), sp = own ?? sprite(`suit-${u.kind}`, 'suit');
+        const own = sprite(`suit-${u.kind}-g${u.gen}${fac}`, `suit-${u.kind}${fac}`), sp = own ?? sprite(`suit-${u.kind}-g${u.gen}`, `suit-${u.kind}`, 'suit');
         if (sp) { cx.globalAlpha = u.routing && blink ? 0.45 : 1; for (const s of u.suits) if (!s.dead) { if (!own) { cx.strokeStyle = C.col; cx.lineWidth = 1.2 * lw; ring(s.x, s.y, SPRITE_LEN.suit * 0.42); cx.stroke(); } drawSprite(cx, sp, s.x, s.y, u.fx, u.fy, SPRITE_LEN.suit); } cx.globalAlpha = 1; }
         else for (const s of u.suits) if (!s.dead) suit(s.x, s.y, u.fx, u.fy, 3.2, fill, '#0b0f14');
         bar(u.x, u.y, 24, nAlive(u) / 5, '#4ade80', -24); bar(u.x, u.y, 24, u.morale / 100, '#facc15', -20);
-        const tag = u.routing ? 'ROUT' : u.hot ? 'HOT' : u.load.length >= u.cap && u.cap && G.piles.length ? 'FULL' : (u.elite ? '★' : '') + u.kind + '›'.repeat(u.sqRank);
+        const tag = u.routing ? 'ROUT' : u.hot ? 'HOT' : u.load.length >= u.cap && u.cap && G.piles.length ? 'FULL' : (u.elite ? '★' : '') + u.kind + (u.gen > 1 ? u.gen : '') + '›'.repeat(u.sqRank);
         if (cam.z > fitZ * 0.9 || u.routing) lab(u.x, u.y, tag, u.routing ? '#fca5a5' : '#e6edf3', -27);
       } else {
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 11); cx.stroke(); }
@@ -283,6 +283,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         h += `</div><div class="row"><label>Pursuit <select data-b="pursuit">${(['ask', 'judge', 'always', 'never'] as Pursuit[]).map(p => `<option value="${p}" ${u.pursuit === p ? 'selected' : ''}>${{ ask: 'Ask me', judge: 'AI decides', always: 'Always chase', never: 'Never chase' }[p]}</option>`).join('')}</select></label></div>`;
       } else h = `<b>${u.elite ? '★ ' : ''}${esc(u.name)} squad</b> (${esc(u.role)})<br>Suits ${nAlive(u)}/5 · Morale ${Math.round(u.morale)} · Heat ${Math.round(u.heat)}<br>Pilot skill ${u.st.sh} · Armour ${u.arm}${u.auraOn ? ' · in commander aura' : ''}<br>${ammo}${u.load.length ? `<br>Carrying ${u.load.length}/${u.cap} salvage` : ''}`;
     } else if (L.length > 1) h = `<b>${L.length} units selected</b>`;
+    if (L.length && G.phase === 'fight') h += `<div class="row"><button data-b="withdraw" title="Leave the battle by your map edge. The unit keeps its suits and earns half XP.">${L.every(u => u.withdraw) ? 'Withdrawing…' : 'Withdraw from battle'}</button></div>`;
     if (L.length) h += `<div class="row"><button data-b="ai" class="${L.every(u => u.ai) ? 'on' : ''}">${L.every(u => u.ai) ? 'AI controls' : 'You control'}</button><button data-b="aggr">${['Careful', 'Normal', 'Reckless'][L[0].aggr]}</button></div>`;
     const info = q('.info'); if (info.dataset.h !== h) { info.innerHTML = h; info.dataset.h = h; }
     q('.log').innerHTML = G.msgs.filter(m => G.t - m.t < 9).slice(-5).map(m => `<div>${esc(m.s)}</div>`).join('');
@@ -315,6 +316,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     else if (b === 'finish') { o.onEnd(result(G)); return; }
     else if (b === 'launch' && one) { if (G.phase === 'deploy') one.held = false, one.state = 'idle'; else launch(G, one); }
     else if (b === 'hold' && one) { one.held = true; one.state = 'docked'; }
+    else if (b === 'withdraw') orderWithdraw(G, L);
     else if (b === 'ret') doReturn(false); else if (b === 'emer') doReturn(true); else if (b === 'abil' && one) useAbility(G, one);
     else if (b === 'ai') { const on = !L.every(u => u.ai); for (const u of L) { u.ai = on; if (!on) { u.tx = u.x; u.ty = u.y; u.order = null; u.target = null; } } }
     else if (b === 'aggr') { const v = (one.aggr + 1) % 3; for (const u of L) u.aggr = v; }

@@ -126,3 +126,20 @@ import { orderMove } from '../src/sim/battle';
   for (let s = 1; s <= 40; s++) { const r = skirmish(s * 15485863, false, [true, true], false); t[r.outcome] = (t[r.outcome] || 0) + 1; const q = skirmish(s * 15485863, false, [true, true], true); t2[q.outcome] = (t2[q.outcome] || 0) + 1; }
   console.log('side balance, smart both, no aces:', JSON.stringify(t), '| with aces (Kai vs a rival):', JSON.stringify(t2));
 }
+
+/* ---------- single-unit withdraw, research ---------- */
+import { orderWithdraw } from '../src/sim/battle';
+import { startResearch } from '../src/campaign/actions';
+import { endWeek } from '../src/campaign/postbattle';
+{
+  const G = createBattle({ seed: 3, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', skipDeploy: true, armies: [{ ship: true, heroes: [], squads: [{ ref: 'a', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1 }, { ref: 'b', name: 'B', variant: 'H', suits: 5, rank: 0, ai: false, aggr: 1, gen: 3 }] }, { ship: true, heroes: [], squads: [{ ref: 'e', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1 }] }] });
+  const a = G.U.find(u => u.ref === 'a')!, b = G.U.find(u => u.ref === 'b')!; orderWithdraw(G, [a]);
+  let n = 0; while (!a.gone && n++ < 20 * 60) step(G);
+  const r = result(G).units.find(u => u.ref === 'a')!;
+  if (!r.withdrew || r.suits !== 5) throw new Error('withdraw failed');
+  console.log('withdraw: left the map in', (n / 20).toFixed(0), 's with', r.suits, 'suits | Gen 3 heavy suit HP', b.suits[0].max, 'armour', b.arm);
+  const c = newCampaign('R', 0, 9); genBoard(c); c.funds = 100000;
+  if (startResearch(c, 'A') || !startResearch(c, 'M')) throw new Error('research rules wrong');
+  endWeek(c); endWeek(c); if (c.gens.A !== 2 || c.research) throw new Error('research did not finish');
+  console.log('research: Assault Gen 2 finished after 2 weeks');
+}

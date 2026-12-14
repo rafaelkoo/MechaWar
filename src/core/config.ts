@@ -56,6 +56,8 @@ export const VARIANTS: Record<VarKey, Variant> = {
   B: { name: 'Artillery', role: 'artillery', fr: 'H', w: ['art'], price: 7000 },
   T: { name: 'Support', role: 'support', fr: 'M', w: ['mg'], repair: 3, price: 5500 },
 };
+/** Mass-produced generations: researching one upgrades every squad of that type. */
+export const MASS_GEN = [null, { hp: 1, arm: 0, dmg: 1, st: 0 }, { hp: 1.2, arm: 1, dmg: 1.1, st: 0 }, { hp: 1.4, arm: 2, dmg: 1.2, st: 1 }] as const;
 export const VAR_KEYS: VarKey[] = ['A', 'M', 'H', 'S', 'B', 'T'];
 export const COUNTER: Record<string, string[]> = {
   melee: ['sniper', 'artillery'], assault: ['melee'], heavy: ['assault'], sniper: ['heavy', 'artillery'], artillery: ['heavy', 'assault'], support: [], ace: [],
@@ -126,7 +128,7 @@ export const ECON = {
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,
-  storyWeeks: [5, 10, 15], debtFloor: -15000, wageFloor: -5000, debtSpares: 5, rivalHuntMul: 1.5, surviveXP: 20,
+  storyWeeks: [5, 10, 15], researchCost: [0, 0, 20000, 45000], researchWeeks: [0, 0, 2, 3], genRefill: 0.25, debtFloor: -15000, wageFloor: -5000, debtSpares: 5, rivalHuntMul: 1.5, surviveXP: 20,
 };
 export const FACTIONS = [
   { n: 'Northern Accord', col: '#60a5fa', dark: '#1e3a8a', lead: 'Kai Morrow', leadCol: '#ffffff' },

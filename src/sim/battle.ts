@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { ABILITY_CD, ASSIST, DT, FRAMES, H, KILL_XP, RNG, RULES, SHIP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { ABILITY_CD, ASSIST, DT, FRAMES, H, KILL_XP, MASS_GEN, RNG, RULES, SHIP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -20,7 +20,7 @@ export interface Unit {
   morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean;
   focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number; wx: number; wy: number; wgx: number; wgy: number; wT: number;
   order: { k: 'attack'; t: Unit } | null; target: Unit | null; fireT: Unit | null; chase: { t: Unit; minD: number; minT: number } | null;
-  ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; spot: { x: number; y: number; tid: number; until: number } | null;
+  ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; gen: number; spot: { x: number; y: number; tid: number; until: number } | null;
   firedT: number; underT: number; flankT: number; flankL: number; headT: number; backT: number; slowT: number; stunT: number; aiT: number; scanT: number;
   engaged: boolean; auraOn: boolean; fearOn: boolean; awake: boolean;
   sight: number; repair: number; shield: boolean; elite: boolean; aura: number; rival: boolean; col: string;
@@ -44,7 +44,7 @@ const hyp = Math.hypot;
 export const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => hyp(a.x - b.x, a.y - b.y);
 export const effD = (a: Unit, b: Unit) => Math.max(0, d2(a, b) - a.rad - b.rad);
 export const nAlive = (u: Unit) => { let n = 0; for (const s of u.suits) if (!s.dead) n++; return n; };
-export function alive(u: Unit): boolean { return u.type === 'sq' ? !u.gone && u.suits.some(s => !s.dead) : !u.dead && u.hp > 0; }
+export function alive(u: Unit): boolean { return u.type === 'sq' ? !u.gone && u.suits.some(s => !s.dead) : !u.dead && !u.gone && u.hp > 0; }
 /** On the field and able to be shot at (not inside the mothership). */
 export const targetable = (u: Unit) => alive(u) && u.state !== 'docked';
 /** Able to act on orders. */
@@ -71,7 +71,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     rad: 10, speed: 0, boost: 0, moving: false, wp: [], arm: 0, tier: 1, mob: 0, st: { re: 3, pi: 3, sh: 3, me: 3, en: 3, co: 0 }, rank: 1,
     attMod: 0, defMod: 0, hp: 1, max: 1, suits: [], morale: 100, routing: false, routs: 0, rallyT: 0, gone: false, dead: false, kia: false, ejected: false, crashed: false, injured: false, eliteKia: false,
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
-    ai: true, aggr: 1, pursuit: 'judge', resup: false, spot: null, firedT: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
+    ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, gen: 1, spot: null, firedT: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1], rec: newRec(), canT: 2,
@@ -80,13 +80,13 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
 }
 const wi = (w: Weapon, n = 1, dmg = 1, att = 0, prec = 0): WInst => ({ w, ammo: w.ammo * n, max: w.ammo * n, carry: 0, dmg, att, prec });
 function mkSquad(G: Battle, side: Side, d: SquadDef, x: number, y: number): Unit {
-  const v = VARIANTS[d.variant], f = FRAMES[v.fr], s = 3 + d.rank, u = base(G, side, 'sq', d.name, x, y);
-  Object.assign(u, { role: v.role, ref: d.ref, kind: d.variant, sqRank: d.rank, arm: f.arm + (v.armB || 0), tier: f.tier + (v.armB ? 1 : 0), mob: f.mob, speed: f.walk, boost: f.walk,
+  const v = VARIANTS[d.variant], f = FRAMES[v.fr], g = MASS_GEN[d.gen ?? 1]!, s = 3 + d.rank + g.st, hp = Math.round(f.hp * g.hp), u = base(G, side, 'sq', d.name, x, y);
+  Object.assign(u, { role: v.role, ref: d.ref, kind: d.variant, sqRank: d.rank, gen: d.gen ?? 1, arm: f.arm + g.arm + (v.armB || 0), tier: f.tier + (v.armB ? 1 : 0), mob: f.mob, speed: f.walk, boost: f.walk,
     st: { re: s, pi: s, sh: s, me: s, en: s, co: 0 }, rank: d.elite ? 3 : Math.min(3, 1 + d.rank), sight: v.role === 'sniper' ? 120 : 80, repair: v.repair || 0, shield: !!v.shield,
     elite: !!d.elite, aura: d.elite ? RULES.auraBase + d.elite.co * RULES.auraPer : 0, ai: d.ai, aggr: d.aggr, cap: 3 });
-  u.wp = v.w.map(id => wi(WEAPONS[id], d.suits));
-  for (let i = 0; i < d.suits; i++) u.suits.push({ hp: f.hp, max: f.hp, x, y: y + (i - 2) * 7, dead: false });
-  u.max = u.hp = f.hp * d.suits;
+  u.wp = v.w.map(id => wi(WEAPONS[id], d.suits, g.dmg));
+  for (let i = 0; i < d.suits; i++) u.suits.push({ hp, max: hp, x, y: y + (i - 2) * 7, dead: false });
+  u.max = u.hp = hp * d.suits;
   return u;
 }
 function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
@@ -322,13 +322,24 @@ export function shoot(G: Battle, a: Unit, x: WInst, t: Unit, opt: { weak?: boole
 }
 
 /* ---------- firing ---------- */
+/** Squads cannot shoot straight through a friendly squad standing in the way (a shooter on a hill fires over units below). */
+export function friendBlocks(G: Battle, a: Unit, x: number, y: number, t: Unit): boolean {
+  const dx = t.x - x, dy = t.y - y, l2 = dx * dx + dy * dy; if (l2 < 400) return false;
+  const high = onHill(G.terr, x, y);
+  for (const o of G.U) {
+    if (o === a || o.side !== a.side || o.type !== 'sq' || !targetable(o) || (high && !onHill(G.terr, o.x, o.y))) continue;
+    const s = ((o.x - x) * dx + (o.y - y) * dy) / l2;
+    if (s > 0.12 && s < 0.92 && Math.abs((o.x - x) * dy - (o.y - y) * dx) / Math.sqrt(l2) < 6) return true;
+  }
+  return false;
+}
 export function inRange(G: Battle, a: Unit, x: WInst, t: Unit, ed: number): boolean {
   const w = x.w;
   if (w.melee) return ed <= w.rng;
   let r = w.rng;
   if (onHill(G.terr, a.x, a.y) && !onHill(G.terr, t.x, t.y)) r *= 1.2;
   if (a.abT > 0 && a.ability === 'overwatch') r *= 1.5;
-  return ed <= r && ed >= (w.min || 0) && (!!w.indirect || !losBlocked(G.terr, a.x, a.y, t.x, t.y));
+  return ed <= r && ed >= (w.min || 0) && (!!w.indirect || (!losBlocked(G.terr, a.x, a.y, t.x, t.y) && !(a.type === 'sq' && friendBlocks(G, a, a.x, a.y, t))));
 }
 const canHit = (G: Battle, a: Unit, t: Unit) => { const ed = effD(a, t); return a.wp.some(x => x.ammo > 0 && inRange(G, a, x, t, ed)); };
 function pickTarget(G: Battle, a: Unit): Unit | null {
@@ -400,7 +411,8 @@ function move(G: Battle, u: Unit) {
   if (u.stunT > 0 || (u.abOn && u.ability === 'siege')) { u.moving = false; if (u.type === 'sq') layout(u); return; }
   let tx = u.tx, ty = u.ty, sp = u.speed, boost = false;
   if (u.routing) { tx = u.side ? W + 60 : -60; ty = u.y; sp *= 1.1; }
-  if (u.type === 'hero') {
+  else if (u.withdraw) { tx = u.side ? W + 60 : -60; ty = u.y; }
+  if (u.type === 'hero' && !u.withdraw) {
     const home = u.state === 'returning' ? ship(G, u.side) : null;
     if (home) { tx = home.x; ty = home.y; sp *= 1.25; u.burnT -= DT; } else if (u.chase) { tx = u.chase.t.x; ty = u.chase.t.y; }
     if ((hyp(tx - u.x, ty - u.y) > 40 || home || u.chase) && !u.hot) { sp = u.boost * (home ? (u.burnT > 0 ? 1.7 : 1.25) : 1); boost = true; }
@@ -423,8 +435,8 @@ function move(G: Battle, u: Unit) {
     u.x = nx; u.y = ny; turn(u, dx / d, dy / d);
     if (boost) u.heat += RULES.boostHeat * DT;
   } else turn(u, u.tfx, u.tfy);
-  if (!u.routing) { u.x = clamp(u.x, 5, W - 5); u.y = clamp(u.y, 5, H - 5); }
-  else if (u.x < -10 || u.x > W + 10) { u.gone = true; msg(G, `${sideName(G, u.side)} ${u.name} squad fled the field`); }
+  if (!u.routing && !u.withdraw) { u.x = clamp(u.x, 5, W - 5); u.y = clamp(u.y, 5, H - 5); }
+  else if (u.x < -10 || u.x > W + 10) { u.gone = true; u.chase = null; msg(G, u.routing ? `${sideName(G, u.side)} ${u.name} squad fled the field` : `${u.name} withdrew from the battle`); }
   if (u.type === 'sq') layout(u);
 }
 function separate(G: Battle) {
@@ -600,7 +612,7 @@ function events(G: Battle) {
     for (const u of G.U) if (u.side === 1 && u.type !== 'turret' && u.x > W - 70) { u.ax = u.tx = u.x; u.ay = u.ty = u.y; }
   }
 }
-const hasForce = (G: Battle, s: Side) => G.U.some(u => u.side === s && (u.type === 'hero' ? !u.dead : u.type === 'sq' && alive(u) && !u.routing));
+const hasForce = (G: Battle, s: Side) => G.U.some(u => u.side === s && (u.type === 'hero' ? !u.dead && !u.gone : u.type === 'sq' && alive(u) && !u.routing));
 function end(G: Battle, outcome: BattleResult['outcome'], why: string) { if (!G.over) G.over = { outcome, why }; }
 function checkEnd(G: Battle) {
   const s0 = G.U.find(u => u.type === 'ship' && u.side === 0), s1 = G.U.find(u => u.type === 'ship' && u.side === 1);
@@ -622,7 +634,7 @@ export function step(G: Battle) {
   events(G);
   if ((G.visT -= DT) <= 0) { updVis(G); G.visT = 0.25; }
   if ((G.cmdT -= DT) <= 0) { G.cmdT = 4; for (const s of [0, 1] as Side[]) if (G.cmdAI[s]) commander(G, s); }
-  for (const u of G.U) { if (u.type !== 'sq' && u.type !== 'hero') continue; if ((u.aiT -= DT) <= 0) { u.aiT = 0.5; if (u.ai) think(G, u); else manual(G, u); } }
+  for (const u of G.U) { if ((u.type !== 'sq' && u.type !== 'hero') || u.withdraw) continue; if ((u.aiT -= DT) <= 0) { u.aiT = 0.5; if (u.ai) think(G, u); else manual(G, u); } }
   for (const u of G.U) move(G, u);
   separate(G);
   for (const u of G.U) fire(G, u);
@@ -635,7 +647,7 @@ export function step(G: Battle) {
 
 /* ---------- player orders ---------- */
 const mine = (G: Battle, l: Unit[]) => l.filter(u => u.side === 0 && active(u) && (u.type === 'sq' || u.type === 'hero'));
-function freed(u: Unit) { u.order = null; u.target = null; u.chase = null; u.resup = false; if (u.state === 'returning') { u.state = 'idle'; u.emergency = false; } if (u.abOn && u.ability === 'siege') u.abOn = false; }
+function freed(u: Unit) { u.order = null; u.target = null; u.chase = null; u.resup = false; u.withdraw = false; if (u.state === 'returning') { u.state = 'idle'; u.emergency = false; } if (u.abOn && u.ability === 'siege') u.abOn = false; }
 export function orderMove(G: Battle, l: Unit[], x: number, y: number) {
   const L = mine(G, l); if (!L.length) return;
   let cx = 0, cy = 0; for (const u of L) { cx += u.x; cy += u.y; } cx /= L.length; cy /= L.length;
@@ -644,6 +656,8 @@ export function orderMove(G: Battle, l: Unit[], x: number, y: number) {
   fx(G, { k: 'mark', x, y, ttl: 0.6, col: '#93c5fd' });
 }
 export function orderAttack(G: Battle, l: Unit[], t: Unit) { for (const u of mine(G, l)) { freed(u); u.order = { k: 'attack', t }; u.target = t; u.aiT = 0; } fx(G, { k: 'mark', x: t.x, y: t.y, ttl: 0.6, col: '#fca5a5' }); }
+/** Pull single units out of the battle. They leave by their own map edge, keep their suits, and earn half XP. */
+export function orderWithdraw(G: Battle, l: Unit[]) { for (const u of mine(G, l)) { freed(u); u.withdraw = true; u.ai = false; u.abOn = false; } }
 export function linePlan(l: Unit[], a: { x: number; y: number }, b: { x: number; y: number }, toward: { x: number; y: number }) {
   let len = hyp(b.x - a.x, b.y - a.y) || 1; const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len; let nx = -uy, ny = ux;
   if ((toward.x - (a.x + b.x) / 2) * nx + (toward.y - (a.y + b.y) / 2) * ny < 0) { nx = -nx; ny = -ny; }
@@ -663,7 +677,7 @@ export function result(G: Battle): BattleResult {
   for (const u of G.U) {
     if (u.type !== 'sq' && u.type !== 'hero') continue;
     units.push({ ref: u.ref, side: u.side, type: u.type, name: u.name, suits: u.type === 'sq' ? nAlive(u) : 0, hpPct: u.type === 'hero' ? clamp(u.hp / u.max, 0, 1) : 1,
-      destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind });
+      destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind, withdrew: u.withdraw && u.gone && !u.dead });
   }
   const lost = (s: Side) => G.U.some(u => u.type === 'ship' && u.side === s && u.hp <= 0);
   return { outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)] };

@@ -22,10 +22,10 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 
 /* ---------- auto-played campaigns ---------- */
 import { applyResult, lineageOf } from '../src/campaign/postbattle';
-import { buildSetup, genBoard } from '../src/campaign/missions';
+import { buildSetup, contractPay, genBoard } from '../src/campaign/missions';
 import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3 } from '../src/campaign/actions';
 import { heroReady, parse, suitSpec } from '../src/campaign/state';
-import { STAT_KEYS } from '../src/core/config';
+import { ECON, STAT_KEYS } from '../src/core/config';
 
 function campaign(seed: number, weeks: number, verbose: boolean) {
   let c = newCampaign('Auto', (seed % 2) as 0 | 1, seed); genBoard(c);
@@ -185,4 +185,20 @@ import { endWeek } from '../src/campaign/postbattle';
   if (!(full > 0) || Math.abs(half - full / 2) > 0.01) throw new Error(`easy contracts should give half the Road to Ace progress: full ${full}, easy ${half}`);
   if (cmd.lvl !== 1 || cmd.co !== 6 || cmd.gains?.length !== 1) throw new Error('a commander should gain a level, reach and one squad stat: ' + JSON.stringify(cmd));
   console.log(`road to ace: +${full.toFixed(0)} at the army's level, +${half.toFixed(0)} on a contract far below it; commander level ${cmd.lvl}, reach ${cmd.co}, squad bonus ${cmd.gains}`);
+}
+
+/* ---------- contract pay follows the enemy force; the board offers every star level up to one above the army's ---------- */
+{
+  const stars = (c: ReturnType<typeof newCampaign>) => c.board.filter(m => m.type === 'assault' || m.type === 'capture' || m.type === 'hold').map(m => m.diff).sort().join('');
+  const early = newCampaign('Pay', 0, 909); early.rep = 8; genBoard(early);
+  const late: typeof early = JSON.parse(JSON.stringify(early)); late.week = 24; late.board = []; genBoard(late);
+  if (stars(early) !== '12345') throw new Error('a proven army should be offered every star level, got ' + stars(early));
+  const fresh = newCampaign('Pay', 0, 910); genBoard(fresh);
+  if (stars(fresh) !== '12') throw new Error('a new army should be offered 1 and 2 stars, got ' + stars(fresh));
+  const pay = (c: typeof early, d: number) => { const m = c.board.find(x => x.diff === d && x.type !== 'story' && x.type !== 'hunt')!; return m.pay / (m.type === 'hold' ? ECON.holdPay : 1); };
+  for (const c of [early, late]) for (let d = 2; d <= 5; d++) if (!(pay(c, d) > pay(c, d - 1))) throw new Error(`a ${d}-star contract should pay more than a ${d - 1}-star one`);
+  for (const m of early.board) if (m.type !== 'scrap' && m.pay !== contractPay(m.type, m.squads)) throw new Error('contract pay should come from the enemy force');
+  if (!(pay(late, 3) > pay(early, 3) * 1.3)) throw new Error('3-star pay should grow as the enemy escalates over the weeks');
+  if (pay(early, 1) > 16000 || pay(early, 2) > 26000) throw new Error('easy contracts should stay cheap');
+  console.log(`contract pay: week 1 ${[1, 2, 3, 4, 5].map(d => Math.round(pay(early, d) / 100) / 10 + 'k').join(' / ')}; week 24 ${[1, 2, 3, 4, 5].map(d => Math.round(pay(late, d) / 100) / 10 + 'k').join(' / ')} (1 to 5 stars, hold bonus removed)`);
 }

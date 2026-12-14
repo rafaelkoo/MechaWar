@@ -1,6 +1,6 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
 import './ui/style.css';
-import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
+import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pursuit, Side, SquadDef, Stats, VarKey } from './core/types';
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard } from './campaign/missions';
@@ -12,6 +12,8 @@ import { mountBattle } from './ui/battle';
 import { esc, money } from './ui/dom';
 import { squadStats } from './core/levels';
 
+import { SLOT_ICON, fieldPreview, missionSpot, suitFigure, theatre } from './ui/screens';
+import { sprite } from './ui/sprites';
 const root = document.getElementById('app')!;
 /* Light / dark: follows the system until the player picks one; the choice is remembered in this browser. */
 const themeNow = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -20,7 +22,7 @@ function flipTheme() { const t = themeNow() === 'dark' ? 'light' : 'dark'; docum
 const themeBtn = () => `<button data-a="theme" data-v="" title="Switch between light and dark">${themeNow() === 'dark' ? 'Light' : 'Dark'}</button>`;
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report';
 const S = { c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
-  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false };
+  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, msel: '', hsel: '', slot: '' };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
 const btn = (a: string, v: string, label: string, cls = '', dis = false, title = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${cls}" ${dis ? 'disabled' : ''} ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
@@ -71,12 +73,24 @@ function missions(c: Campaign): string {
   }
   if (short.length) h += `<div class="pan note"><b>${short.length} squad${short.length > 1 ? 's are' : ' is'} under strength.</b> ${c.inv.spare ? `${c.inv.spare} spare suit parts in store. ` : ''}${btn('refillall', '', `Refill all — up to ${money(cost)}`)}${c.funds < cost ? ` <span class="small dim">Replacement suits can be bought on credit, down to ${money(ECON.debtFloor)}.</span>` : ''}</div>`;
   if (c.won) h += `<div class="pan note"><b>The war is won.</b> You can keep taking contracts for as long as you like.</div>`;
-  h += `<p class="dim small">One mission per week. Wages and upkeep this week: ${money(w.wages + w.upkeep)}.</p><div class="grid">`;
-  for (const m of c.board) {
-    h += `<div class="pan"><h2>${esc(m.name)}</h2><div>${tag(TYPE_NAMES[m.type], m.type === 'story' ? 'y' : m.type === 'hunt' ? 'r' : '')}${m.diff ? tag('Difficulty ' + '★'.repeat(m.diff), m.diff >= 4 ? 'r' : '') : tag('Low risk', 'g')}${m.pay ? tag(`Pays ${money(m.pay)}`, 'g') : ''}</div>
-      <p class="small">${esc(m.desc)}</p><p class="small dim">${intel(c, m)}</p>${btn('take', m.id, 'Take mission', 'go')}</div>`;
+  const cur = c.board.find(m => m.id === S.msel) ?? c.board[0], spots = new Map(c.board.map(m => [m.id, missionSpot(c.seed, m.seed)]));
+  const kv = (k: string, v: string, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  h += `<div class="scr-title">Missions<small>One mission per week. Wages and upkeep this week: ${money(w.wages + w.upkeep)}.</small></div><div class="mi"><div class="mi-map">
+    ${theatre(c.seed, c.board.map((m, i) => ({ id: m.id, x: spots.get(m.id)!.x, y: spots.get(m.id)!.y, label: String(i + 1).padStart(2, '0'), sel: m === cur })))}
+    <div class="mi-list">${c.board.map((m, i) => `<button class="mrow ${m === cur ? 'sel' : ''}" data-a="msel" data-v="${m.id}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(m.name)}</span><em>${m.diff ? '★'.repeat(m.diff) : 'Low risk'}</em></button>`).join('')}</div>
+    <div class="mi-foot">${btn('rest', '', 'Rest this week', '', false, 'Pay wages, take no mission')}</div></div>`;
+  if (cur) {
+    const sp = spots.get(cur.id)!;
+    h += `<div class="pan mi-det"><div class="lbl">Mission ${String(c.board.indexOf(cur) + 1).padStart(2, '0')}</div><h2>${esc(cur.name)}</h2>
+      <div>${tag(TYPE_NAMES[cur.type], cur.type === 'story' ? 'y' : cur.type === 'hunt' ? 'r' : '')}${cur.diff ? tag('Difficulty ' + '★'.repeat(cur.diff), cur.diff >= 4 ? 'r' : '') : tag('Low risk', 'g')}</div>
+      ${fieldPreview(genTerrain(cur.seed, cur.type === 'scrap'))}
+      <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
+      <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>
+      <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>
+      <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}
+      <div class="row">${btn('take', cur.id, 'Take mission', 'go')}</div></div>`;
   }
-  return h + `</div><p>${btn('rest', '', 'Rest this week (pay wages, take no mission)')}</p>`;
+  return h + '</div>';
 }
 function army(c: Campaign): string {
   let h = `<p class="small dim">Every unit levels up from what it does in battle. Shooting grows from ranged damage, Melee from close combat, Toughness from taking hits, Reaction from fire avoided. Units can level up in the middle of a fight, and so can the enemy's.</p><h2>Aces and custom suits (${c.heroes.length}/${c.hq})</h2><div class="grid">`;
@@ -102,26 +116,46 @@ function army(c: Campaign): string {
   return h + '</table></div>';
 }
 function hangar(c: Campaign): string {
-  let h = '<div class="grid">';
-  for (const x of c.heroes) {
-    const p = x.pilot, su = x.suit, f = LINEAGES[su.lineage], sp = suitSpec(p, su), want = lineageOf(p.profile);
-    const slot = (s: Slot, n: string) => `<tr><td>${n}</td><td><select data-c="part" data-h="${x.id}" data-slot="${s}" style="width:100%">${partOptions(c, x, s).map(o => `<option value="${o.v}" ${o.v === (s === 'w1' ? `${su.parts.w1}:${su.parts.w1t}` : s === 'w2' ? (su.parts.w2 ? `${su.parts.w2}:${su.parts.w2t}` : '') : s === 'bp' ? su.parts.bp : String(su.parts[s])) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></td></tr>`;
-    h += `<div class="pan"><h2><i class="sw" style="background:${su.col}"></i> ${esc(p.name)}'s suit</h2><div>${tag(`${f.n} frame`)}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}${sp.ability && sp.abLvl ? tag(`${f.abName}${sp.abLvl > 1 ? ' II' : ''}`, 'g') : f.ability ? tag(`${f.abName} unlocks at Gen 2`) : ''}</div>
-      ${su.repair ? `<p class="bad small">Being rebuilt. Ready in ${su.repair} week${su.repair > 1 ? 's' : ''}.</p>` : ''}${su.pending ? `<p class="acc small">On order: ${LINEAGES[su.pending.lineage].n} Gen ${su.pending.gen}, ${su.pending.weeks} week${su.pending.weeks > 1 ? 's' : ''} to go.</p>` : ''}
-      <p class="small">HP ${sp.hp} · Armour ${sp.arm} · Mobility ${sp.mob} · Speed ${Math.round(sp.walk)}/${Math.round(sp.boost)} · Sight ${sp.sight}<br>Attack ${sp.attMod >= 0 ? '+' : ''}${sp.attMod} · Defence score ${Math.floor(p.stats.re) + sp.mob + sp.defMod}</p>
-      <div class="small">Weight ${sp.weight}/${sp.wl}${meter(sp.weight, sp.wl)}Generator ${sp.energy}/${sp.budget}${meter(sp.energy, sp.budget)}</div>
-      <p class="small ${sp.deficit ? 'bad' : 'dim'}">Needs Piloting ${sp.req}; ${esc(p.name.split(' ')[0])} has ${Math.floor(p.stats.pi)}.${sp.deficit ? ` Too much suit for this pilot: mobility −${sp.deficit}, speed −${sp.deficit * 7}%.` : ''}</p>
-      ${su.tunedFor !== p.id ? `<p class="bad small">Tuned for another pilot: −2 attack, −2 defence. ${btn('retune', x.id, `Retune — ${money(RETUNE_COST)}`)}</p>` : ''}
-      <table class="small">${slot('w1', 'Main weapon')}${slot('w2', 'Second weapon')}${slot('head', 'Head')}${slot('gen', 'Generator')}${slot('legs', 'Legs')}${slot('bp', 'Backpack')}</table>
-      ${su.parts.bp ? `<p class="small dim">${esc(BACKPACKS[su.parts.bp].d)}</p>` : ''}<div class="row">`;
-    if (su.gen < 3 && want !== su.lineage && want !== 'general') h += btn('refit', `${x.id}:${want}`, `Refit to ${LINEAGES[want].n} frame — ${money(REFIT_COST)}`, '', false, `${p.name} has been fighting like a ${LINEAGES[want].n} pilot`);
-    if (gen2Ready(x)) { const l = want === 'general' ? su.lineage : want; h += btn('gen2', `${x.id}:${l}`, `Upgrade to ${LINEAGES[l].n} Gen 2 — ${money(ECON.gen2)}`, 'go'); }
-    else if (su.gen === 1) h += `<span class="small dim">Gen 2 needs a Legend pilot or 3 triumphs (${p.triumphCount}/3).</span>`;
-    if (su.gen === 1) for (const k of Object.keys(c.inv).filter(k => k.startsWith('proto_'))) h += btn('proto', `${x.id}:${k.slice(6)}`, `Fit prototype: ${LINEAGES[k.slice(6) as Lineage].n} Gen 2`, 'go');
-    if (su.gen < 3 && !su.pending) for (const l of c.blueprints) h += btn('gen3', `${x.id}:${l}`, `Build flagship: ${LINEAGES[l].n} Gen 3 — ${money(ECON.gen3)}, ${ECON.gen3Weeks} weeks`, 'go', flagships(c) >= ECON.maxFlagships, flagships(c) >= ECON.maxFlagships ? `An army can keep ${ECON.maxFlagships} flagship suits` : `Needs Piloting ${LINEAGES[l].req + GEN[3].req}`);
-    h += '</div></div>';
-  }
-  return h + `</div><p class="small dim">Standard Mk I parts and weapons are free to swap. Better parts come from the shop, salvage and scrap runs. Changing frame returns fitted parts to the store.</p>`;
+  const x = c.heroes.find(q => q.id === S.hsel) ?? c.heroes[0];
+  if (!x) return '<p class="dim">No custom suits yet. A squad pilot who earns a promotion can be given one.</p>';
+  const p = x.pilot, su = x.suit, f = LINEAGES[su.lineage], sp = suitSpec(p, su), want = lineageOf(p.profile);
+  const info = (s: Slot, v: string): { n: string; wt: number; en: number; x: string } => {
+    if (s === 'w1' || s === 'w2') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const [id, t] = v.split(':'), d = WEAPONS[id]; return { n: d.n + (+t > 1 ? ' Mk ' + 'I'.repeat(+t) : ''), wt: d.wt, en: d.en, x: `DMG ${Math.round(d.dmg * WEAPON_TIER[+t]!.dmg)} · RNG ${d.rng}` }; }
+    if (s === 'bp') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const d = BACKPACKS[v]; return { n: d.n, wt: d.wt, en: d.en, x: d.d }; }
+    const t = +v, nm = { head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[s] + ' Mk ' + 'I'.repeat(t);
+    if (s === 'head') { const d = PARTS.head[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Aim +${d.acc} · Sight +${d.sight}` }; }
+    if (s === 'gen') { const d = PARTS.gen[t]!; return { n: nm, wt: d.wt, en: 0, x: `Output ${d.budget} · Armour +${d.arm}` }; }
+    const d = PARTS.legs[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Mobility +${d.mob} · Speed ×${d.spd}` };
+  };
+  const now = (s: Slot) => (s === 'w1' ? `${su.parts.w1}:${su.parts.w1t}` : s === 'w2' ? (su.parts.w2 ? `${su.parts.w2}:${su.parts.w2t}` : '') : s === 'bp' ? su.parts.bp || '' : String(su.parts[s]));
+  const pills = (i: { wt: number; en: number }) => `<span class="pills">${i.wt ? `<i>WT ${i.wt}</i>` : ''}${i.en ? `<i>EN ${i.en}</i>` : ''}</span>`;
+  const slot = (s: Slot, label: string) => {
+    const i = info(s, now(s)), open = S.slot === s;
+    let r = `<button class="slot ${open ? 'sel' : ''}" data-a="slot" data-v="${s}" aria-expanded="${open}" title="${label}: change part"><span class="ico">${SLOT_ICON[s]}</span><span class="nm">${esc(i.n)}</span>${pills(i)}</button>`;
+    if (open) r += `<div class="opts">${partOptions(c, x, s).map(o => { const q = info(s, o.v), on = o.v === now(s); return `<button class="opt ${on ? 'cur' : ''}" data-a="setpart" data-v="${x.id}|${s}|${o.v}"><span>${esc(o.label)}${on ? ' — fitted' : ''}${q.x ? `<small>${esc(q.x)}</small>` : ''}</span>${pills(q)}</button>`; }).join('')}</div>`;
+    return r;
+  };
+  const sr = (k: string, v: string | number, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  const gbar = (k: string, v: number, max: number) => `<div class="gb ${v > max ? 'over' : ''}"><div><span>${k}</span><b>${v} / ${max}</b></div>${meter(v, max)}</div>`;
+  const pic = sprite(`portrait-${su.lineage}-g${su.gen}`, `portrait-${su.lineage}`, 'portrait');
+  let work = '';
+  if (su.tunedFor !== p.id) work += btn('retune', x.id, `Retune — ${money(RETUNE_COST)}`, '', false, 'Tuned for another pilot: −2 attack, −2 defence');
+  if (su.gen < 3 && want !== su.lineage && want !== 'general') work += btn('refit', `${x.id}:${want}`, `Refit to ${LINEAGES[want].n} frame — ${money(REFIT_COST)}`, '', false, `${p.name} has been fighting like a ${LINEAGES[want].n} pilot`);
+  if (gen2Ready(x)) { const l = want === 'general' ? su.lineage : want; work += btn('gen2', `${x.id}:${l}`, `Upgrade to ${LINEAGES[l].n} Gen 2 — ${money(ECON.gen2)}`, 'go'); }
+  if (su.gen === 1) for (const k of Object.keys(c.inv).filter(k => k.startsWith('proto_'))) work += btn('proto', `${x.id}:${k.slice(6)}`, `Fit prototype: ${LINEAGES[k.slice(6) as Lineage].n} Gen 2`, 'go');
+  if (su.gen < 3 && !su.pending) for (const l of c.blueprints) work += btn('gen3', `${x.id}:${l}`, `Build flagship: ${LINEAGES[l].n} Gen 3 — ${money(ECON.gen3)}, ${ECON.gen3Weeks} weeks`, 'go', flagships(c) >= ECON.maxFlagships, flagships(c) >= ECON.maxFlagships ? `An army can keep ${ECON.maxFlagships} flagship suits` : `Needs Piloting ${LINEAGES[l].req + GEN[3].req}`);
+  return `<div class="scr-title">Suit settings<small>${S.slot ? 'Pick a part to fit.' : 'Pick a slot to change its part.'}</small></div>
+    ${c.heroes.length > 1 ? `<div class="row ms-pilots">${c.heroes.map(q => btn('hsel', q.id, `<i class="sw" style="background:${q.suit.col}"></i>${esc(q.pilot.name)}`, q === x ? 'on' : '')).join('')}</div>` : ''}
+    <div class="ms"><div class="ms-left"><div class="lbl">Weapon</div>${slot('w1', 'Main weapon')}${slot('w2', 'Second weapon')}<div class="lbl">Frame parts</div>${slot('head', 'Head')}${slot('gen', 'Generator')}${slot('legs', 'Legs')}<div class="lbl">Backpack</div>${slot('bp', 'Backpack')}
+      <p class="small dim">Mk I parts are free to swap. Better parts come from the shop, salvage and scrap runs.</p></div>
+    <div class="ms-mid"><div class="plate"><b>${esc(p.name)}</b><div>${tag(`${f.n} frame`)}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}</div></div>
+      <div class="stage">${pic ? `<img class="fig" src="${pic.src}" alt="${esc(f.n)} suit">` : suitFigure(su.col, S.slot, su.lineage, su.gen, { w2: !!su.parts.w2, bp: !!su.parts.bp })}<div class="plat"></div></div>
+      ${su.repair ? `<p class="bad small">Being rebuilt. Ready in ${su.repair} week${su.repair > 1 ? 's' : ''}.</p>` : ''}${su.pending ? `<p class="acc small">On order: ${LINEAGES[su.pending.lineage].n} Gen ${su.pending.gen}, ${su.pending.weeks} week${su.pending.weeks > 1 ? 's' : ''} to go.</p>` : ''}</div>
+    <div class="ms-right"><div class="lbl">Frame</div>${sr('Hit points', sp.hp)}${sr('Armour', sp.arm)}${sr('Mobility', sp.mob)}${sr('Speed walk / boost', `${Math.round(sp.walk)} / ${Math.round(sp.boost)}`)}${sr('Sight', sp.sight)}
+      <div class="lbl">Combat</div>${sr('Attack', (sp.attMod >= 0 ? '+' : '') + sp.attMod)}${sr('Defence score', Math.floor(p.stats.re) + sp.mob + sp.defMod)}${sr('Ability', sp.ability && sp.abLvl ? f.abName + (sp.abLvl > 1 ? ' II' : '') : f.ability ? `${f.abName} at Gen 2` : 'None', sp.abLvl ? 'good' : 'dim')}
+      <div class="lbl">Pilot fit</div>${sr(`Piloting needed / ${esc(p.name.split(' ')[0])} has`, `${sp.req} / ${Math.floor(p.stats.pi)}`, sp.deficit ? 'bad' : '')}${sp.deficit ? `<p class="bad small">Too much suit for this pilot: mobility −${sp.deficit}, speed −${sp.deficit * 7}%.</p>` : ''}${su.tunedFor !== p.id ? '<p class="bad small">Tuned for another pilot: −2 attack, −2 defence.</p>' : ''}
+      <div class="lbl">Load</div>${gbar('Weight', sp.weight, sp.wl)}${gbar('Generator output', sp.energy, sp.budget)}
+      <div class="lbl">Workshop</div>${work ? `<div class="row">${work}</div>` : ''}${su.gen === 1 && !gen2Ready(x) ? `<p class="small dim">Gen 2 needs a Legend pilot or 3 triumphs (${p.triumphCount}/3).</p>` : work ? '' : '<p class="small dim">Nothing to build for this suit right now.</p>'}</div></div>`;
 }
 function factory(c: Campaign): string {
   let h = `<h2>Mass-produced squads</h2><div class="grid">`;
@@ -207,7 +241,11 @@ function act(a: string, v: string) {
   else if (a === 'import') { let p: Campaign | null = null; try { p = parse(decodeURIComponent(escape(atob((document.getElementById('imp') as HTMLTextAreaElement).value.trim())))); } catch { p = null; } if (p) { S.c = p; save(p); S.screen = 'base'; } else return toast('That save code could not be read'); }
   else if (a === 'continue2') { S.report = null; S.screen = S.c ? 'base' : 'menu'; S.tab = 'missions'; }
   else if (!c) return;
-  else if (a === 'tab') { S.tab = v; const pg = root.querySelector('.page'); if (pg) pg.scrollTop = 0; }
+  else if (a === 'msel') S.msel = v;
+  else if (a === 'hsel') { S.hsel = v; S.slot = ''; }
+  else if (a === 'slot') S.slot = S.slot === v ? '' : v;
+  else if (a === 'setpart') { const [id, sl, val] = v.split('|'), hh = c.heroes.find(q => q.id === id); if (!hh) return; const e = setPart(c, hh, sl as Slot, val); if (e) return toast(e); S.slot = ''; save(c); }
+  else if (a === 'tab') { S.tab = v; S.slot = ''; const pg = root.querySelector('.page'); if (pg) pg.scrollTop = 0; }
   else if (a === 'tomenu') { save(c); S.screen = 'menu'; }
   else if (a === 'abandon') { wipe(); S.c = null; S.screen = 'menu'; }
   else if (a === 'copy') { const t = (document.getElementById('exp') as HTMLTextAreaElement); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Save code copied'), () => toast('Select the code and copy it by hand')); return; }
@@ -254,7 +292,6 @@ function change(el: HTMLSelectElement | HTMLInputElement) {
 }
 function render() {
   if (S.screen === 'battle') return;
-  document.documentElement.style.setProperty('--fac', FACTIONS[S.c && S.screen !== 'menu' ? S.c.faction : S.faction].col); // the accent is the player's faction colour
   const y = root.querySelector('.page')?.scrollTop ?? 0;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;

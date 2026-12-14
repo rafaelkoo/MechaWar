@@ -4,8 +4,9 @@ import { DT, H, LINEAGES, RULES, SHIP, W, clamp } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
 import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, maxRange, nAlive, orderAttack, orderLine, orderMove, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
 import { esc } from './dom';
+import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
-export interface BattleOpts { title: string; objective: string; colors: [{ col: string; dark: string }, { col: string; dark: string }]; onEnd: (r: BattleResult) => void; canRetreat: boolean }
+export interface BattleOpts { title: string; objective: string; colors: [{ col: string; dark: string }, { col: string; dark: string }]; onEnd: (r: BattleResult) => void; canRetreat: boolean; factions?: [number, number] }
 const STANCES: [Stance, string][] = [['advance', 'Advance'], ['hold', 'Hold the line'], ['fallback', 'Fall back'], ['protect', 'Protect the ship'], ['objective', 'Take the objective'], ['allout', 'All-out attack']];
 const fmt = (t: number) => `${(t / 60) | 0}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -57,13 +58,17 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     const T = G.terr, lw = 1 / cam.z;
     cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.fillStyle = '#0b0f14'; cx.fillRect(0, 0, VW, VH);
     LB = []; updM(); cx.setTransform(M.a * DPR, M.b * DPR, M.c * DPR, M.d * DPR, M.e * DPR, M.f * DPR);
-    cx.fillStyle = G.type === 'scrap' ? '#3d3a33' : '#36432b'; cx.fillRect(0, 0, W, H);
+    const gim = G.type === 'scrap' ? sprite('ground-junk', 'ground') : sprite('ground'), gp = gim && tile(cx, gim, SPRITE_LEN.groundTile);
+    cx.fillStyle = gp || (G.type === 'scrap' ? '#3d3a33' : '#36432b'); cx.fillRect(0, 0, W, H);
+    const round = (im: HTMLImageElement | null, c: number[]) => { if (im) cx.drawImage(im, c[0] - c[2], c[1] - c[2], c[2] * 2, c[2] * 2); return !!im; };
+    const sHill = sprite('hill'), sWater = sprite('water'), sForest = sprite('forest'), sTree = sprite('tree'), sBld = sprite('building');
     cx.strokeStyle = 'rgba(255,255,255,.04)'; cx.lineWidth = lw; cx.beginPath(); for (let x = 0; x <= W; x += 60) { cx.moveTo(x, 0); cx.lineTo(x, H); } for (let y = 0; y <= H; y += 60) { cx.moveTo(0, y); cx.lineTo(W, y); } cx.stroke();
-    for (const h of T.hills) { cx.fillStyle = '#5a5132'; ring(h[0], h[1], h[2]); cx.fill(); cx.strokeStyle = 'rgba(255,240,200,.18)'; ring(h[0], h[1], h[2] * 0.6); cx.stroke(); ring(h[0], h[1], h[2] * 0.3); cx.stroke(); }
-    for (const w of T.water) { cx.fillStyle = '#23476e'; ring(w[0], w[1], w[2]); cx.fill(); cx.strokeStyle = 'rgba(160,210,255,.25)'; cx.stroke(); }
-    for (const f of T.forests) { cx.fillStyle = '#22412a'; ring(f[0], f[1], f[2]); cx.fill(); }
-    cx.fillStyle = '#2e5a37'; for (const t of trees) { ring(t[0], t[1], t[2]); cx.fill(); }
-    for (const b of T.blds) { cx.fillStyle = '#5d6470'; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = '#9aa3af'; cx.strokeRect(b[0], b[1], b[2], b[3]); }
+    for (const h of T.hills) { if (round(sHill, h)) continue; cx.fillStyle = '#5a5132'; ring(h[0], h[1], h[2]); cx.fill(); cx.strokeStyle = 'rgba(255,240,200,.18)'; ring(h[0], h[1], h[2] * 0.6); cx.stroke(); ring(h[0], h[1], h[2] * 0.3); cx.stroke(); }
+    for (const w of T.water) { if (round(sWater, w)) continue; cx.fillStyle = '#23476e'; ring(w[0], w[1], w[2]); cx.fill(); cx.strokeStyle = 'rgba(160,210,255,.25)'; cx.stroke(); }
+    for (const f of T.forests) { if (round(sForest, f)) continue; cx.fillStyle = '#22412a'; ring(f[0], f[1], f[2]); cx.fill(); }
+    if (sTree && !sForest) for (const t of trees) cx.drawImage(sTree, t[0] - t[2] * 2, t[1] - t[2] * 2, t[2] * 4, t[2] * 4);
+    else if (!sForest) { cx.fillStyle = '#2e5a37'; for (const t of trees) { ring(t[0], t[1], t[2]); cx.fill(); } }
+    for (const b of T.blds) { if (sBld) { cx.drawImage(sBld, b[0], b[1], b[2], b[3]); continue; } cx.fillStyle = '#5d6470'; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = '#9aa3af'; cx.strokeRect(b[0], b[1], b[2], b[3]); }
     if (G.phase === 'deploy') { cx.fillStyle = 'rgba(250,204,21,.10)'; cx.strokeStyle = 'rgba(250,204,21,.7)'; cx.setLineDash([6 * lw, 6 * lw]); cx.fillRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.strokeRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.setLineDash([]); }
     for (const c of G.cps) {
       const col = c.owner === -1 ? '#e5e7eb' : o.colors[c.owner].col;
@@ -74,7 +79,9 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     const tick = performance.now();
     for (const p of G.piles) {
       if (p.taken) continue;
-      cx.fillStyle = '#8b7355'; cx.strokeStyle = '#2a2118'; cx.lineWidth = lw; cx.beginPath(); cx.moveTo(p.x, p.y - 5); cx.lineTo(p.x + 6, p.y + 1); cx.lineTo(p.x + 2, p.y + 5); cx.lineTo(p.x - 6, p.y + 3); cx.lineTo(p.x - 4, p.y - 3); cx.closePath(); cx.fill(); cx.stroke();
+      const sp = sprite('pile');
+      if (sp) drawSprite(cx, sp, p.x, p.y, 1, 0, SPRITE_LEN.pile);
+      else { cx.fillStyle = '#8b7355'; cx.strokeStyle = '#2a2118'; cx.lineWidth = lw; cx.beginPath(); cx.moveTo(p.x, p.y - 5); cx.lineTo(p.x + 6, p.y + 1); cx.lineTo(p.x + 2, p.y + 5); cx.lineTo(p.x - 6, p.y + 3); cx.lineTo(p.x - 4, p.y - 3); cx.closePath(); cx.fill(); cx.stroke(); }
       if (p.glint) { cx.strokeStyle = `rgba(253,224,71,${0.5 + 0.5 * Math.sin(tick / 200)})`; cx.lineWidth = 2 * lw; ring(p.x, p.y, 9 + 2 * Math.sin(tick / 300)); cx.stroke(); }
       if (p.prog > 0) bar(p.x, p.y, 22, p.prog, '#fde047', -12);
     }
@@ -85,27 +92,35 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       if (!alive(u) || u.state === 'docked') continue;
       if (u.side === 1 && !u.vis[0] && G.phase === 'fight') continue;
       if (u.side === 1 && G.phase === 'deploy' && u.type !== 'ship') continue;
-      const C = o.colors[u.side];
+      const C = o.colors[u.side], fac = `-f${(o.factions ?? [0, 1])[u.side]}`;
       if (u.type === 'ship') {
-        const fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 30, Wd = 13;
-        cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
-        cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12);
+        const fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 30, Wd = 13, sp = sprite('ship' + fac, 'ship');
+        if (sp) drawSprite(cx, sp, u.x, u.y, fx, fy, SPRITE_LEN.ship);
+        else { cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
+        cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12); }
         bar(u.x, u.y, 50, u.hp / u.max, '#4ade80', -32); lab(u.x, u.y, u.side ? 'ENEMY SHIP' : 'YOUR SHIP', '#e6edf3', -36);
       } else if (u.type === 'turret') {
-        cx.fillStyle = u.awake ? '#ef4444' : '#6b7280'; cx.fillRect(u.x - 4, u.y - 4, 8, 8); cx.strokeStyle = '#111'; cx.lineWidth = lw; cx.strokeRect(u.x - 4, u.y - 4, 8, 8);
+        const sp = sprite('turret');
+        if (sp) drawSprite(cx, sp, u.x, u.y, u.fx, u.fy, SPRITE_LEN.turret);
+        else { cx.fillStyle = u.awake ? '#ef4444' : '#6b7280'; cx.fillRect(u.x - 4, u.y - 4, 8, 8); cx.strokeStyle = '#111'; cx.lineWidth = lw; cx.strokeRect(u.x - 4, u.y - 4, 8, 8); }
         if (u.awake) bar(u.x, u.y, 18, u.hp / u.max, '#4ade80', -12);
       } else if (u.type === 'sq') {
         const fill = u.routing ? (blink ? '#9ca3af' : C.col) : C.col;
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 20); cx.stroke(); }
         if (u.elite) { cx.strokeStyle = C.col + '55'; cx.lineWidth = lw; ring(u.x, u.y, u.aura); cx.stroke(); }
-        for (const s of u.suits) if (!s.dead) suit(s.x, s.y, u.fx, u.fy, 3.2, fill, '#0b0f14');
+        const own = sprite(`suit-${u.kind}${fac}`), sp = own ?? sprite(`suit-${u.kind}`, 'suit');
+        if (sp) { cx.globalAlpha = u.routing && blink ? 0.45 : 1; for (const s of u.suits) if (!s.dead) { if (!own) { cx.strokeStyle = C.col; cx.lineWidth = 1.2 * lw; ring(s.x, s.y, SPRITE_LEN.suit * 0.42); cx.stroke(); } drawSprite(cx, sp, s.x, s.y, u.fx, u.fy, SPRITE_LEN.suit); } cx.globalAlpha = 1; }
+        else for (const s of u.suits) if (!s.dead) suit(s.x, s.y, u.fx, u.fy, 3.2, fill, '#0b0f14');
         bar(u.x, u.y, 24, nAlive(u) / 5, '#4ade80', -24); bar(u.x, u.y, 24, u.morale / 100, '#facc15', -20);
         const tag = u.routing ? 'ROUT' : u.hot ? 'HOT' : u.load.length >= u.cap && u.cap && G.piles.length ? 'FULL' : (u.elite ? '★' : '') + u.kind + '›'.repeat(u.sqRank);
         if (cam.z > fitZ * 0.9 || u.routing) lab(u.x, u.y, tag, u.routing ? '#fca5a5' : '#e6edf3', -27);
       } else {
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 11); cx.stroke(); }
         if (u.abOn || u.abT > 0) { cx.strokeStyle = '#93c5fd'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 8); cx.stroke(); }
-        suit(u.x, u.y, u.fx, u.fy, 5.5, u.col || '#fff', C.col);
+        const [lin, gen] = u.kind.split('-'), first = u.name.split(' ')[0];
+        const sp = sprite(`ace-${first}`, `hero-${lin}-${gen}${fac}`, `hero-${lin}-${gen}`, `hero-${lin}${fac}`, `hero-${lin}`, 'hero');
+        if (sp) { cx.strokeStyle = C.col; cx.lineWidth = 1.2 * lw; ring(u.x, u.y, SPRITE_LEN.hero * 0.45); cx.stroke(); drawSprite(cx, sp, u.x, u.y, u.fx, u.fy, SPRITE_LEN.hero); }
+        else suit(u.x, u.y, u.fx, u.fy, 5.5, u.col || '#fff', C.col);
         bar(u.x, u.y, 26, u.hp / u.max, '#4ade80', -20); bar(u.x, u.y, 26, u.maxF ? u.focus / u.maxF : 0, '#22d3ee', -16);
         lab(u.x, u.y, u.name.split(' ')[0] + (u.state === 'returning' ? ' ↩' : u.chase ? ' ⚔' : u.hot ? ' HOT' : ''), '#fde68a', -23);
       }

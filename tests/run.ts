@@ -80,3 +80,16 @@ import { beginReturn, resolvePrompt, startFight } from '../src/sim/battle';
   }
   console.log('emergency landings at 35% HP, low Focus:', tally2);
 }
+
+/* ---------- getting round buildings ---------- */
+import { orderMove } from '../src/sim/battle';
+{
+  const walls = { hills: [], forests: [], water: [], blds: [[440, 120, 30, 360], [600, 0, 24, 260], [600, 330, 24, 270]] as [number, number, number, number][] };
+  const G = createBattle({ seed: 9, terrain: walls, type: 'skirmish', skipDeploy: true, armies: [{ ship: true, heroes: [], squads: [{ ref: 'a', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1, x: 380, y: 300 }, { ref: 'h', name: 'H', variant: 'H', suits: 5, rank: 0, ai: false, aggr: 1, x: 380, y: 200 }] }, { ship: true, heroes: [], squads: [{ ref: 'e', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1, x: 900, y: 560 }] }] });
+  const mine = G.U.filter(u => u.side === 0 && u.type === 'sq');
+  orderMove(G, mine, 720, 295);
+  let n = 0; while (n++ < 20 * 90 && mine.some(u => Math.hypot(u.x - u.tx, u.y - u.ty) > 4)) step(G);
+  const left = mine.map(u => Math.round(Math.hypot(u.x - u.tx, u.y - u.ty)));
+  console.log('path round two walls:', left.every(d => d <= 4) ? `arrived in ${(n / 20).toFixed(0)} s` : `STUCK, still ${left} m away`);
+  if (!left.every(d => d <= 4)) throw new Error('units got stuck on buildings');
+}

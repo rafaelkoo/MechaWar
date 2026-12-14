@@ -26,6 +26,7 @@ npm run build    # type-check, then build the site into docs/
 - `src/sim/` — the battle simulation. No drawing, no DOM; runs headless.
 - `src/campaign/` — missions, economy, pilots, rivals, saving.
 - `src/ui/` — canvas battle view and the base screens. Art lives only here, so it can be replaced without touching the rules.
+- `src/assets/sprites/` — **drop art here.** File names and sizes are listed in its README. Missing sprites fall back to placeholder shapes.
 - `docs/` — the built site. Never edit by hand; run `npm run build`.
 
 Design notes and the specs behind the numbers are kept in the Claude project "Website Game" (`claude/mecha-war-*.md`).

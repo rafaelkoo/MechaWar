@@ -96,6 +96,10 @@ export const RANK_POINTS = [0, 0, 3, 3, 4, 5];
 export const SQUAD_RANK_XP = [100, 300, 700, 1200, 2000];
 export const SQUAD_RANK_NAMES = ['Recruits', 'Regulars', 'Veterans', 'Hardened', 'Crack', 'Elite guard'];
 export const PROMOTE_XP = 700;
+/** Commander levels: squad XP earned under this commander needed for level 1, 2 and 3. */
+export const CMD_XP = [300, 800, 1600];
+/** Road to Ace: a contract this many stars or more below the army's level gives only part of the progress. */
+export const EASY_GAP = 2, EASY_SHARE = 0.5;
 export const STAT_NAMES: Record<keyof Stats, string> = { re: 'Reaction', pi: 'Piloting', sh: 'Shooting', me: 'Melee', en: 'Endurance', co: 'Command' };
 export const STAT_KEYS = ['re', 'pi', 'sh', 'me', 'en', 'co'] as (keyof Stats)[];
 export const TRAITS: Record<string, string> = {

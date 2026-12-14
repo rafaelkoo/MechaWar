@@ -90,6 +90,11 @@ export const ZH: Record<string, string> = {
   "This squad's best pilot is its commander.": '這支小隊的最佳機師已是指揮官。', 'Promotion earned.': '已取得晉升資格。', 'Decide it on the Missions tab.': '請到「任務」分頁決定。',
   "The squad's best pilot earns a promotion at the full bar: a custom suit as an Ace, or command of the squad.": '進度條滿時，小隊的最佳機師會取得晉升資格：成為擁有專用機的王牌，或擔任小隊指揮官。',
   '~ ~ (# owned)': '~ ~（持有 #）', '~ (# owned)': '~（持有 #）',
+  'Half progress': '進度減半', 'Full progress': '全數計算', "This contract is well below your army's level, so it only counts half towards promotions.": '這份合約遠低於你部隊的水平，晉升進度只計一半。',
+  "This contract was well below your army's level: Road to Ace progress was halved": '這份合約遠低於你部隊的水平：王牌之路進度已減半',
+  'Cdr @': '指揮官 @', '~ level # / #': '指揮等級 # / #', 'Mostly veterans, led by a commander squad.': '以老兵為主，由一支指揮官小隊帶領。', 'Mostly recruits, led by a commander squad.': '以新兵為主，由一支指揮官小隊帶領。', 'To the next level': '距離下一級', 'Command reach': '指揮範圍', '# m': '# 米', 'Squad bonus': '小隊加成',
+  "A commander steadies units inside the command reach and learns from the squad's battles: each level widens the reach and adds 1 to a squad skill.": '指揮官能穩定指揮範圍內單位的士氣，並從小隊的戰鬥中成長：每升一級，範圍擴大，並為小隊一項技能加 1。',
+  'Cdr @ of @ reached command level #: wider command, +# ~': '@2 的指揮官 @1 升至指揮等級 #：指揮範圍擴大，~ +#',
   // ---- menu and header
   'Mecha War': 'Mecha War', 'Mercenary command': '傭兵指揮部', 'Lead a mercenary army of mobile suits.': '率領一支機動兵器傭兵團。',
   'Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.': '承接合約，以大規模會戰的方式作戰，把新兵培養成王牌，並按他們的戰鬥方式打造專用機。',

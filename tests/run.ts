@@ -172,3 +172,17 @@ import { endWeek } from '../src/campaign/postbattle';
   if (c.heroes.length || c.rivals.length || c.squads.length !== 7 || c.squads.some(s => s.rank !== 0 || s.elite || s.xp !== 0)) throw new Error('a new campaign should start with seven recruit squads and no aces');
   console.log(`level start: ${c.squads.length} recruit squads, ${c.heroes.length} aces, ${c.rivals.length} enemy aces`);
 }
+
+/* ---------- Road to Ace counts half on a contract far below the army's level; commanders grow ---------- */
+{
+  const c0 = newCampaign('Grind', 0, 606); genBoard(c0);
+  const m = c0.board.find(x => x.type !== 'scrap' && x.type !== 'story' && x.type !== 'hunt')!; m.diff = 1;
+  const setup = buildSetup(c0, m, { squads: c0.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
+  const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const res = result(G), alive = res.units.find(u => u.side === 0 && u.type === 'sq' && u.suits > 0)!;
+  const run = (rep: number, cmdXp: number | null) => { const c: typeof c0 = JSON.parse(JSON.stringify(c0)); c.rep = rep; const s = c.squads.find(q => q.id === alive.ref)!; if (cmdXp !== null) s.elite = { name: 'Vale', co: 5, xp: cmdXp }; applyResult(c, c.board.find(x => x.id === m.id)!, JSON.parse(JSON.stringify(res))); return s; };
+  const full = run(0, null).starXP, half = run(6, null).starXP, cmd = run(0, 299).elite!;
+  if (!(full > 0) || Math.abs(half - full / 2) > 0.01) throw new Error(`easy contracts should give half the Road to Ace progress: full ${full}, easy ${half}`);
+  if (cmd.lvl !== 1 || cmd.co !== 6 || cmd.gains?.length !== 1) throw new Error('a commander should gain a level, reach and one squad stat: ' + JSON.stringify(cmd));
+  console.log(`road to ace: +${full.toFixed(0)} at the army's level, +${half.toFixed(0)} on a contract far below it; commander level ${cmd.lvl}, reach ${cmd.co}, squad bonus ${cmd.gains}`);
+}

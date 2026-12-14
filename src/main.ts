@@ -1,16 +1,16 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
 import './ui/style.css';
-import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
-import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pursuit, Side, SquadDef, Stats, VarKey } from './core/types';
+import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
+import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
-import { Selection, TYPE_NAMES, buildSetup, genBoard } from './campaign/missions';
+import { Selection, TYPE_NAMES, buildSetup, genBoard, tooEasy } from './campaign/missions';
 import { Report, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
 import { esc, money } from './ui/dom';
-import { squadStats } from './core/levels';
+import { STAT_LABEL, squadStats } from './core/levels';
 
 import { SLOT_ICON, fieldPreview, missionSpot, suitFigure, theatre } from './ui/screens';
 import { getLang, initI18n, setNames, toggleLang } from './ui/i18n';
@@ -88,7 +88,7 @@ function missions(c: Campaign): string {
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
       <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>
       <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>
-      <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}
+      <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
       <div class="row">${btn('take', cur.id, 'Take mission', 'go')}</div></div>`;
   }
   return h + '</div>';
@@ -98,6 +98,8 @@ function army(c: Campaign): string {
   const hero = c.heroes.find(q => q.id === S.usel), sq = hero ? undefined : c.squads.find(q => q.id === S.usel) ?? (c.heroes.length ? undefined : c.squads[0]), x = hero ?? (sq ? undefined : c.heroes[0]);
   const list = `<div class="ulist"><div class="lbl">Aces and custom suits ${c.heroes.length}/${c.hq}</div>${c.heroes.map(q => `<button class="mrow ${q === x ? 'sel' : ''}" data-a="usel" data-v="${q.id}"><i>★</i><span>${esc(q.pilot.name)}${q.pilot.points > 0 ? ' •' : ''}</span><em>${rankName(q)}</em></button>`).join('')}
     <div class="lbl">Squads ${c.squads.length}/${ECON.maxSquads}</div>${c.squads.map(q => `<button class="mrow ${q === sq ? 'sel' : ''}" data-a="usel" data-v="${q.id}"><i>${q.variant}</i><span>${q.elite ? '★ ' : ''}${esc(q.name)}</span><em class="${q.suits < 5 ? 'bad' : ''}">${SQUAD_RANK_NAMES[q.rank]} · ${q.suits}/5</em></button>`).join('')}</div>`;
+  const cmd = (e: NonNullable<Squad['elite']>) => { const l = e.lvl ?? 0, nx = CMD_XP[l], pv = l ? CMD_XP[l - 1] : 0, g = e.gains ?? [];
+    return `<div class="lbl">Commander</div>${sr(`Cdr ${esc(e.name)}`, `Command level ${l} / ${CMD_XP.length}`)}${nx ? `${sr('To the next level', `${Math.floor(e.xp ?? 0)} / ${nx}`)}${meter((e.xp ?? 0) - pv, nx - pv)}` : ''}${sr('Command reach', `${RULES.auraBase + e.co * RULES.auraPer} m`)}${g.length ? sr('Squad bonus', g.map(k => '+1 ' + STAT_LABEL[k]).join(', ')) : ''}<p class="small dim">A commander steadies units inside the command reach and learns from the squad's battles: each level widens the reach and adds 1 to a squad skill.</p>`; };
   let d = '';
   if (x) {
     const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
@@ -115,7 +117,7 @@ function army(c: Campaign): string {
     const nx = SQUAD_RANK_XP[sq.rank], t = squadStats(sq.gains), g = c.gens[sq.variant], wage = Math.round((ECON.squadWage[sq.rank] * sq.suits) / 5) + (sq.elite ? ECON.eliteWage : 0);
     d = `<div class="plate left"><b>${esc(sq.name)} squad</b><div>${tag(VARIANTS[sq.variant].name)}${tag(`Gen ${g}`, g > 1 ? 'y' : '')}${tag(SQUAD_RANK_NAMES[sq.rank] + (sq.rank ? ' ' + '›'.repeat(sq.rank) : ''), sq.rank >= 3 ? 'g' : '')}${sq.elite ? tag(`★ Cdr ${sq.elite.name}`, 'y') : ''}</div></div>
       <div class="cols"><div><div class="lbl">Strength</div>${sr('Suits', `${sq.suits} / 5`, sq.suits < 5 ? 'bad' : '')}${meter(sq.suits, 5)}${sr('Experience', `${sq.xp}${nx ? ' / ' + nx : ''}`)}${nx ? meter(sq.xp - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0), nx - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0)) : ''}${sr('Kills', sq.kills)}${sr('Wage per week', money(wage))}
-        <div class="lbl">Road to Ace</div>${sq.elite ? `<p class="small dim">This squad's best pilot is its commander.</p>` : `${sr('Best pilot', `${Math.min(Math.floor(sq.starXP), PROMOTE_XP)} / ${PROMOTE_XP}`, sq.starXP >= PROMOTE_XP ? 'good' : '')}${meter(Math.min(sq.starXP, PROMOTE_XP), PROMOTE_XP)}<p class="small dim">${c.pending.some(q => q.squadId === sq.id) ? 'Promotion earned. Decide it on the Missions tab.' : 'The squad\'s best pilot earns a promotion at the full bar: a custom suit as an Ace, or command of the squad.'}</p>`}
+        <div class="lbl">Road to Ace</div>${sq.elite ? `<p class="small dim">This squad's best pilot is its commander.</p>${cmd(sq.elite)}` : `${sr('Best pilot', `${Math.min(Math.floor(sq.starXP), PROMOTE_XP)} / ${PROMOTE_XP}`, sq.starXP >= PROMOTE_XP ? 'good' : '')}${meter(Math.min(sq.starXP, PROMOTE_XP), PROMOTE_XP)}<p class="small dim">${c.pending.some(q => q.squadId === sq.id) ? 'Promotion earned. Decide it on the Missions tab.' : 'The squad\'s best pilot earns a promotion at the full bar: a custom suit as an Ace, or command of the squad.'}</p>`}
         <div class="lbl">Orders</div><div class="row">${btn('sqai', sq.id, sq.ai ? 'AI controls' : 'You control', sq.ai ? '' : 'on', false, 'Who gives this squad its orders in battle')}${sq.suits < 5 ? btn('refill', sq.id, `Refill — ${money(refillCost(sq, g))}`) : ''}${btn('disband', sq.id, 'Disband', 'warn')}</div></div>
       <div><div class="lbl">Skills learned in battle</div>${sr('Shooting', t.sh, t.sh > 3 ? 'acc' : '')}${sr('Melee', t.me, t.me > 3 ? 'acc' : '')}${sr('Reaction', t.re, t.re > 3 ? 'acc' : '')}${sr('Toughness', t.en, t.en > 3 ? 'acc' : '')}
         <p class="small dim">Three points per level, placed by what the squad did: ranged damage, close combat, fire avoided, hits taken.</p></div></div>`;

@@ -83,7 +83,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
 }
 const wi = (w: Weapon, n = 1, dmg = 1, att = 0, prec = 0): WInst => ({ w, ammo: w.ammo * n, max: w.ammo * n, carry: 0, dmg, att, prec });
 function mkSquad(G: Battle, side: Side, d: SquadDef, x: number, y: number): Unit {
-  const v = VARIANTS[d.variant], f = FRAMES[v.fr], g = MASS_GEN[d.gen ?? 1]!, st = squadStats(d.gains ?? typicalGains(d.variant, d.rank), g.st), base0 = f.hp * g.hp, hp = Math.round(base0 * (1 + TOUGH_HP * (st.en - 3 - g.st))), u = base(G, side, 'sq', d.name, x, y);
+  const v = VARIANTS[d.variant], f = FRAMES[v.fr], g = MASS_GEN[d.gen ?? 1]!, st = squadStats([...(d.gains ?? typicalGains(d.variant, d.rank)), ...(d.elite?.gains ?? [])], g.st), base0 = f.hp * g.hp, hp = Math.round(base0 * (1 + TOUGH_HP * (st.en - 3 - g.st))), u = base(G, side, 'sq', d.name, x, y);
   Object.assign(u, { role: v.role, ref: d.ref, kind: d.variant, sqRank: d.rank, gen: d.gen ?? 1, arm: f.arm + g.arm + (v.armB || 0), tier: f.tier + (v.armB ? 1 : 0), mob: f.mob, speed: f.walk, boost: f.walk,
     st, xp0: d.xp ?? 0, suitHp: base0, grow: d.grow ? { ...d.grow } : newGrow(), rank: d.elite ? 3 : Math.min(3, 1 + d.rank), sight: v.role === 'sniper' ? 120 : 80, repair: v.repair || 0, shield: !!v.shield,
     elite: !!d.elite, aura: d.elite ? RULES.auraBase + d.elite.co * RULES.auraPer : 0, ai: d.ai, aggr: d.aggr, cap: 3 });

@@ -1,8 +1,8 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
 import { COUNTER, H, RULES, SHIP, W, clamp } from '../core/config';
-import { losBlocked } from './terrain';
+import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
+import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, nAlive, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -18,6 +18,47 @@ function nearest(u: Unit, list: Unit[], maxD: number, bias?: (e: Unit) => number
   for (const e of list) { const d = effD(u, e); if (d > maxD) continue; const s = d + (bias ? bias(e) : 0); if (s < bs) { bs = s; b = e; } }
   return b;
 }
+/* ---------- shared picture of the fight, refreshed a few times a second ---------- */
+interface Picture { t: number; aimed: Map<number, number>; cx: [number, number]; cy: [number, number]; n: [number, number] }
+const pictures = new WeakMap<Battle, Picture>();
+function picture(G: Battle): Picture {
+  let p = pictures.get(G);
+  if (p && G.t - p.t < 0.2) return p;
+  p = { t: G.t, aimed: new Map(), cx: [0, 0], cy: [0, 0], n: [0, 0] };
+  for (const u of G.U) {
+    if ((u.type !== 'sq' && u.type !== 'hero') || !active(u)) continue;
+    if (u.target) p.aimed.set(u.target.id, (p.aimed.get(u.target.id) || 0) + 1);
+    if (u.type === 'sq' && u.role !== 'support' && u.role !== 'artillery' && u.role !== 'sniper') { p.cx[u.side] += u.x; p.cy[u.side] += u.y; p.n[u.side]++; }
+  }
+  for (const s of [0, 1] as Side[]) if (p.n[s]) { p.cx[s] /= p.n[s]; p.cy[s] /= p.n[s]; }
+  pictures.set(G, p); return p;
+}
+const strength = (e: Unit) => (e.type === 'sq' ? nAlive(e) / 5 : e.hp / e.max);
+/**
+ * Smart positioning for shooters: pick a place at the wanted range that has cover (forest), height (hill)
+ * and a clear line to the target, and keep it for a few seconds so the unit does not dither.
+ */
+function engage(G: Battle, u: Unit, t: Unit, want: number) {
+  if (!G.smart[u.side] || want <= 6) return approach(G, u, t, want);
+  const T = G.terr, reach = want + u.rad + t.rad, indirect = u.wp.some(x => x.w.indirect && x.ammo > 0), sp = u.spot;
+  if (!(sp && sp.tid === t.id && G.t < sp.until && hyp(sp.x - t.x, sp.y - t.y) <= reach + 6 && (indirect || !losBlocked(T, sp.x, sp.y, t.x, t.y)))) {
+    const base = Math.atan2(u.y - t.y, u.x - t.x), tHill = onHill(T, t.x, t.y); let bs = -1e9, bx = u.x, by = u.y;
+    for (const da of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) for (const k of [1, 0.8]) {
+      const x = t.x + Math.cos(base + da) * reach * k, y = t.y + Math.sin(base + da) * reach * k;
+      if (x < 10 || y < 10 || x > W - 10 || y > H - 10 || inBld(T, x, y, u.rad * 0.6 + 5)) continue;
+      let s = -Math.abs(da) * 8 - hyp(x - u.x, y - u.y) / 15 - (k < 1 ? 1 : 0);
+      if (inForest(T, x, y)) s += 6;
+      if (onHill(T, x, y) && !tHill) s += 5;
+      if (inWater(T, x, y)) s -= 8;
+      if (!indirect && losBlocked(T, x, y, t.x, t.y)) s -= 25;
+      if (s > bs) { bs = s; bx = x; by = y; }
+    }
+    u.spot = { x: bx, y: by, tid: t.id, until: G.t + 3 };
+  }
+  if (hyp(u.spot!.x - u.x, u.spot!.y - u.y) > 3) goTo(u, u.spot!.x, u.spot!.y); else { u.tx = u.x; u.ty = u.y; }
+  const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d;
+}
+
 /** Range this unit likes to fight at. */
 export function wantRange(u: Unit): number {
   const r = u.wp.filter(x => !x.w.melee && x.ammo > 0), m = maxRange(u);
@@ -54,6 +95,14 @@ function heroThink(G: Battle, u: Unit): boolean {
     if (u.abOn) useAbility(G, u);
     beginReturn(G, u, u.hp < u.max * 0.15 && slotsFree(G, u.side) <= 0);
     return true;
+  }
+  if (G.smart[u.side] && home) {
+    // Break off a duel that is being lost, and do not stay alone in the middle of the enemy.
+    const t = u.target;
+    if (t && t.type === 'hero' && targetable(t) && effD(u, t) < 70 && u.hp < u.max * 0.7 && u.hp / u.max + 0.25 < t.hp / t.max) { beginReturn(G, u); return true; }
+    let foes = 0, friends = 0;
+    for (const o of G.U) { if (o.type !== 'sq' || !active(o)) continue; const d = d2(u, o); if (o.side !== u.side && o.vis[u.side] && d < 60) foes++; else if (o.side === u.side && d < 90) friends++; }
+    if (foes >= 3 && !friends && !allout && !u.chase) { const p = picture(G); if (p.n[u.side]) { u.target = null; goTo(u, p.cx[u.side], p.cy[u.side]); return true; } }
   }
   // Abilities
   if (u.ability && u.abCd <= 0) {
@@ -110,7 +159,14 @@ export function think(G: Battle, u: Unit) {
     let n = 0, sx = 0, sy = 0; for (const o of G.U) if (o.side === u.side && o.type === 'sq' && active(o) && o.role !== 'support' && o.role !== 'artillery' && o.role !== 'sniper') { n++; sx += o.x; sy += o.y; }
     if (n) { ax = sx / n + (u.side ? -25 : 25); ay = sy / n + (u.id % 2 ? 60 : -60); leash = 130; }
   }
-  const cb = (e: Unit) => (e === u.target ? -25 : 0) + ((COUNTER[u.role] || []).includes(e.role) ? -40 : e.type === 'ship' ? 40 : 0) + (u.type === 'hero' && e.type === 'hero' ? (u.grudge.includes(e.ref) ? -400 : u.fear.includes(e.ref) ? 200 : -60) : 0);
+  const smart = G.smart[u.side], pic = smart ? picture(G) : null;
+  if (pic && leash > 1e8 && st === 'advance' && u.type === 'sq' && pic.n[u.side] > 1 && foe) {
+    // March together: nobody runs more than 45 m ahead of the main body while the enemy is still far off.
+    const dir = u.side ? -1 : 1, lead = (u.x - pic.cx[u.side]) * dir;
+    if (lead > 45 && !nearest(u, en, 200)) { ax = u.x; ay = u.y; }
+  }
+  const focus = (e: Unit) => (pic ? -30 * (1 - strength(e)) - 8 * Math.min(3, pic.aimed.get(e.id) || 0) : 0);
+  const cb = (e: Unit) => focus(e) + (e === u.target ? -25 : 0) + ((COUNTER[u.role] || []).includes(e.role) ? -40 : e.type === 'ship' ? 40 : 0) + (u.type === 'hero' && e.type === 'hero' ? (u.grudge.includes(e.ref) ? -400 : u.fear.includes(e.ref) ? 200 : -60) : 0);
   const R = maxRange(u), inLeash = (e: Unit) => leash > 1e8 || hyp(e.x - ax, e.y - ay) < leash + R;
   const pool = en.filter(inLeash);
   if (u.role === 'support') {
@@ -128,13 +184,18 @@ export function think(G: Battle, u: Unit) {
     const t = nearest(u, pool, R + 60, cb);
     if (!t) { u.target = null; goTo(u, ax, ay); return; }
     u.target = t; const ed = effD(u, t);
-    if (ed < 42) backOff(u, t, 40); else if (ed > R * 0.95 || (u.role === 'sniper' && losBlocked(G.terr, u.x, u.y, t.x, t.y))) approach(G, u, t, R * 0.85);
+    if (ed < 42) backOff(u, t, 40); else if (smart) engage(G, u, t, R * 0.85);
+    else if (ed > R * 0.95 || (u.role === 'sniper' && losBlocked(G.terr, u.x, u.y, t.x, t.y))) approach(G, u, t, R * 0.85);
     else { u.tx = u.x; u.ty = u.y; const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d; }
     return;
   }
   const aggro = (u.role === 'melee' || u.type === 'hero' ? 230 : 170) + (st === 'allout' ? 120 : 0);
   const t = nearest(u, pool, aggro, u.role === 'melee' ? e => (e.role === 'sniper' || e.role === 'artillery' ? -80 : cb(e)) : cb);
-  if (t) { u.target = t; approach(G, u, t, wantRange(u)); } else { u.target = null; goTo(u, ax, ay); }
+  if (!t) { u.target = null; goTo(u, ax, ay); return; }
+  u.target = t;
+  const busy = t.fireT && t.fireT !== u && t.fireT.side === u.side;
+  if (smart && u.role === 'melee' && busy && effD(u, t) > 25 && (t.type === 'sq' || t.type === 'hero')) goTo(u, t.x - t.fx * (t.rad + u.rad + 2), t.y - t.fy * (t.rad + u.rad + 2)); // come in from behind while it is shooting at someone else
+  else engage(G, u, t, wantRange(u));
 }
 
 /** Cards under the player's direct control only carry out the orders they were given. */

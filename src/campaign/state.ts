@@ -30,9 +30,9 @@ export function newSquad(c: Campaign, variant: VarKey, r: RNG): Squad {
 export const FACTION_COLS = ['#e0f2fe', '#bbf7d0', '#fef08a', '#fbcfe8', '#ddd6fe', '#fed7aa', '#99f6e4', '#f5f5f4'];
 export const RIVAL_COLS = ['#fb7185', '#c084fc', '#fbbf24', '#34d399', '#f472b6', '#a3e635', '#fdba74', '#67e8f9'];
 const RIVAL_SEEDS: { lineage: Lineage; stats: Stats }[] = [
-  { lineage: 'blade', stats: { re: 8, pi: 8, sh: 4, me: 8, en: 7, co: 3 } },
-  { lineage: 'marksman', stats: { re: 6, pi: 6, sh: 9, me: 4, en: 6, co: 3 } },
-  { lineage: 'fortress', stats: { re: 5, pi: 4, sh: 7, me: 5, en: 9, co: 5 } },
+  { lineage: 'blade', stats: { re: 9, pi: 8, sh: 5, me: 9, en: 8, co: 3 } },
+  { lineage: 'marksman', stats: { re: 8, pi: 7, sh: 9, me: 4, en: 7, co: 3 } },
+  { lineage: 'fortress', stats: { re: 6, pi: 5, sh: 9, me: 5, en: 9, co: 5 } },
 ];
 
 export function newCampaign(name: string, faction: Side, seed: number): Campaign {

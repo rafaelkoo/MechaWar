@@ -5,11 +5,11 @@ import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
 import { heroDef, newCampaign } from '../src/campaign/state';
 
-function skirmish(seed: number, verbose = false) {
+function skirmish(seed: number, verbose = false, smart: [boolean, boolean] = [true, true], aces = true) {
   const c = newCampaign('Test', 0, seed), r = new RNG(seed);
   const army = (side: number): ArmyDef => ({ ship: true, squads: (['M', 'A', 'H', 'A', 'M', 'S', 'T', 'B'] as VarKey[]).map((v, i): SquadDef => ({ ref: `${side}-${i}`, name: v, variant: v, suits: 5, rank: r.int(2), ai: true, aggr: 1 })),
-    heroes: [heroDef(side ? c.rivals[seed % 3] : { ...c.heroes[0], set: { ...c.heroes[0].set, ai: true } })] });
-  const G = createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [army(0), army(1)], cmdAI: [true, true], skipDeploy: true });
+    heroes: aces ? [heroDef(side ? c.rivals[seed % 3] : { ...c.heroes[0], set: { ...c.heroes[0].set, ai: true } })] : [] });
+  const G = createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [army(0), army(1)], cmdAI: [true, true], skipDeploy: true, smart });
   let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
   const res = result(G);
   if (verbose) console.log(seed, res.outcome, res.why, Math.round(G.t) + 's', G.U.filter(u => u.type === 'hero').map(u => `${u.name} hp${Math.round(u.hp)} f${Math.round(u.focus)} ${u.dead ? (u.kia ? 'KIA' : 'down') : u.state}`).join(' | '), 'kills', res.units.filter(u => u.type === 'hero').map(u => u.rec.kills.reduce((a, b) => a + b, 0) + '/' + Math.round(u.rec.total)).join(' '), 'duels', res.duels.length);
@@ -109,4 +109,20 @@ import { orderMove } from '../src/sim/battle';
   }
   for (const [ev, s] of Object.entries(stats)) console.log(`scrap (${ev}): banked ${s.banked}/${s.piles} over ${s.n} runs, direction changes per squad ${(s.flips / s.n).toFixed(1)}`);
   const t = stats.turrets; if (t && t.banked < t.piles * 0.6) console.log('SCRAP-AI-PROBLEM: turret missions bank too little');
+}
+
+/* ---------- is the smart AI actually better than the basic one? (same armies, no aces, both sides tried) ---------- */
+{
+  let smartWins = 0, basicWins = 0, draws = 0;
+  for (let s = 1; s <= 40; s++) for (const smartSide of [0, 1]) {
+    const r = skirmish(s * 104729, false, smartSide === 0 ? [true, false] : [false, true], false);
+    const w = r.outcome === 'win' ? 0 : r.outcome === 'lose' ? 1 : -1;
+    if (w < 0) draws++; else if (w === smartSide) smartWins++; else basicWins++;
+  }
+  console.log(`smart AI vs basic AI over 80 even battles: smart ${smartWins}, basic ${basicWins}, draws ${draws}`);
+}
+{
+  const t: Record<string, number> = {}, t2: Record<string, number> = {};
+  for (let s = 1; s <= 40; s++) { const r = skirmish(s * 15485863, false, [true, true], false); t[r.outcome] = (t[r.outcome] || 0) + 1; const q = skirmish(s * 15485863, false, [true, true], true); t2[q.outcome] = (t2[q.outcome] || 0) + 1; }
+  console.log('side balance, smart both, no aces:', JSON.stringify(t), '| with aces (Kai vs a rival):', JSON.stringify(t2));
 }

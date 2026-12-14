@@ -2,7 +2,7 @@
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
 import { ABILITY_CD, ASSIST, DT, FRAMES, H, KILL_XP, RNG, RULES, SHIP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, Weapon } from '../core/types';
-import { Terrain, inBld, inForest, inWater, losBlocked, onHill } from './terrain';
+import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
 
 export type UType = 'sq' | 'hero' | 'ship' | 'turret';
@@ -18,7 +18,7 @@ export interface Unit {
   rad: number; speed: number; boost: number; moving: boolean; wp: WInst[]; arm: number; tier: number; mob: number; st: Stats; rank: number;
   attMod: number; defMod: number; hp: number; max: number; suits: SuitRT[];
   morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean;
-  focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number;
+  focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number; wx: number; wy: number; wgx: number; wgy: number; wT: number;
   order: { k: 'attack'; t: Unit } | null; target: Unit | null; fireT: Unit | null; chase: { t: Unit; minD: number; minT: number } | null;
   ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean;
   firedT: number; underT: number; flankT: number; flankL: number; headT: number; backT: number; slowT: number; stunT: number; aiT: number; scanT: number;
@@ -70,7 +70,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     id: ++G.nid, side, type, name, role: '', ref: '', kind: '', sqRank: 0, x, y, fx: f, fy: 0, tx: x, ty: y, tfx: f, tfy: 0, ax: x, ay: y,
     rad: 10, speed: 0, boost: 0, moving: false, wp: [], arm: 0, tier: 1, mob: 0, st: { re: 3, pi: 3, sh: 3, me: 3, en: 3, co: 0 }, rank: 1,
     attMod: 0, defMod: 0, hp: 1, max: 1, suits: [], morale: 100, routing: false, routs: 0, rallyT: 0, gone: false, dead: false, kia: false, ejected: false, crashed: false, injured: false, eliteKia: false,
-    focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, order: null, target: null, fireT: null, chase: null,
+    focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, firedT: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
@@ -94,7 +94,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   for (const k of Object.keys(st) as (keyof Stats)[]) st[k] = Math.floor(st[k]);
   if ((d.tri.melee || 0) >= 3) st.me += 2;
   if ((d.tri.rifle || 0) >= 3 || (d.tri.sniper || 0) >= 3 || (d.tri.artillery || 0) >= 3) st.sh += 2;
-  Object.assign(u, { role: 'ace', ref: d.ref, rad: 3, arm: sp.arm, tier: sp.tier, mob: sp.mob, speed: sp.walk, boost: sp.boost, st, rank: d.rank, attMod: sp.attMod, defMod: sp.defMod,
+  Object.assign(u, { role: 'ace', ref: d.ref, kind: d.look, rad: 3, arm: sp.arm, tier: sp.tier, mob: sp.mob, speed: sp.walk, boost: sp.boost, st, rank: d.rank, attMod: sp.attMod, defMod: sp.defMod,
     max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield,
     ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
     rival: d.rival, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1 });
@@ -409,10 +409,16 @@ function move(G: Battle, u: Unit) {
   if (u.slowT > 0 || u.backT > 0) sp *= 0.7;
   if (u.hot) sp *= 0.5;
   if (inWater(G.terr, u.x, u.y)) sp *= 0.5; else if (inForest(G.terr, u.x, u.y)) sp *= 0.8;
+  const m = u.rad * 0.6 + 2;
+  u.moving = hyp(tx - u.x, ty - u.y) > 1.5;
+  if (u.moving && !u.routing && G.terr.blds.length) {
+    // Steer round buildings: re-plan a few times a second, or when the goal moves or the corner is reached.
+    if (G.t >= u.wT || hyp(u.wgx - tx, u.wgy - ty) > 12 || hyp(u.wx - u.x, u.wy - u.y) < 2.5) { [u.wx, u.wy] = waypoint(G.terr, u.x, u.y, tx, ty, m + 3); u.wgx = tx; u.wgy = ty; u.wT = G.t + 0.4; }
+    tx = u.wx; ty = u.wy;
+  }
   const dx = tx - u.x, dy = ty - u.y, d = hyp(dx, dy);
-  u.moving = d > 1.5;
-  if (u.moving) {
-    const st = Math.min(d, sp * DT), m = u.rad * 0.6 + 2; let nx = u.x + (dx / d) * st, ny = u.y + (dy / d) * st;
+  if (u.moving && d > 0.01) {
+    const st = Math.min(d, sp * DT); let nx = u.x + (dx / d) * st, ny = u.y + (dy / d) * st;
     if (inBld(G.terr, nx, ny, m)) { if (!inBld(G.terr, nx, u.y, m)) ny = u.y; else if (!inBld(G.terr, u.x, ny, m)) nx = u.x; else { nx = u.x; ny = u.y + (u.y < H / 2 ? -st : st); } }
     u.x = nx; u.y = ny; turn(u, dx / d, dy / d);
     if (boost) u.heat += RULES.boostHeat * DT;

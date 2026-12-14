@@ -70,7 +70,7 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
 export function heroDef(h: Hero): HeroDef {
   const p = h.pilot, sc = (k: string) => p.scars.filter(s => s.k === k);
   return { ref: h.id, name: p.name, rank: p.rank, stats: p.stats, spec: suitSpec(p, h.suit), traits: p.traits, adapted: sc('adapted').map(s => s.method as Method), grudge: sc('grudge').map(s => s.vs!), fear: sc('fear').map(s => s.vs!),
-    tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct };
+    tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct, look: `${h.suit.lineage}-g${h.suit.gen}` };
 }
 export const heroReady = (h: Hero) => h.status === 'active' && h.pilot.injured === 0 && h.suit.repair === 0;
 

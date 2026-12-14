@@ -65,7 +65,7 @@ export interface HeroSpec {
 export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: { name: string; co: number } | null; ai: boolean; aggr: number; x?: number; y?: number }
 export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
-  tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean;
+  tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;
   hpPct: number; x?: number; y?: number;
 }
 export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }

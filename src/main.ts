@@ -167,7 +167,7 @@ function report(r: Report): string {
 function fight(c: Campaign, m: Mission) {
   const setup = buildSetup(c, m, S.sel), G = createBattle(setup), mine = FACTIONS[c.faction], foe = FACTIONS[1 - c.faction];
   S.screen = 'battle'; root.innerHTML = '';
-  S.unmount = mountBattle(root, G, { title: m.name, objective: m.desc, colors: [mine, foe], canRetreat: true, onEnd: (res: BattleResult) => {
+  S.unmount = mountBattle(root, G, { title: m.name, objective: m.desc, colors: [mine, foe], factions: [c.faction, 1 - c.faction], canRetreat: true, onEnd: (res: BattleResult) => {
     S.unmount?.(); S.unmount = null;
     for (const u of G.U) { if (u.side !== 0) continue; const s = c.squads.find(q => q.id === u.ref), h = c.heroes.find(q => q.id === u.ref); if (s) { s.ai = u.ai; s.aggr = u.aggr; } if (h) { h.set.ai = u.ai; h.set.aggr = u.aggr; h.set.pursuit = u.pursuit; } }
     S.report = applyResult(c, m, res); save(c); S.mission = null; S.screen = 'report'; render();

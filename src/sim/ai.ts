@@ -1,12 +1,15 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
 import { COUNTER, H, SHIP, W, clamp } from '../core/config';
+import { losBlocked } from './terrain';
 import type { Side } from '../core/types';
 import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
 
 const hyp = Math.hypot;
-function approach(u: Unit, t: Unit, want: number) {
+/** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
+function approach(G: Battle, u: Unit, t: Unit, want: number) {
   const ed = effD(u, t), dx = u.x - t.x, dy = u.y - t.y, d = hyp(dx, dy) || 1;
-  if (ed > want + 2) { const r = want + u.rad + t.rad; goTo(u, t.x + (dx / d) * r, t.y + (dy / d) * r); } else { u.tx = u.x; u.ty = u.y; }
+  if (want > 6 && ed <= want + 2 && !u.wp.some(x => x.w.indirect && x.ammo > 0) && losBlocked(G.terr, u.x, u.y, t.x, t.y)) goTo(u, t.x, t.y);
+  else if (ed > want + 2) { const r = want + u.rad + t.rad; goTo(u, t.x + (dx / d) * r, t.y + (dy / d) * r); } else { u.tx = u.x; u.ty = u.y; }
   u.tfx = -dx / d; u.tfy = -dy / d;
 }
 function backOff(u: Unit, t: Unit, dist: number) { const dx = u.x - t.x, dy = u.y - t.y, d = hyp(dx, dy) || 1; goTo(u, u.x + (dx / d) * dist, u.y + (dy / d) * dist); u.tfx = -dx / d; u.tfy = -dy / d; }
@@ -111,7 +114,7 @@ export function think(G: Battle, u: Unit) {
       let dm = 0; for (const q of o.suits) if (!q.dead) dm += q.max - q.hp;
       const s = -dm + d2(u, o) * 0.5; if (s < fs) { fs = s; f = o; }
     }
-    if (!f) { const t = nearest(u, pool, 300); if (t) { u.target = t; approach(u, t, wantRange(u)); } else goTo(u, ax, ay); return; }
+    if (!f) { const t = nearest(u, pool, 300); if (t) { u.target = t; approach(G, u, t, wantRange(u)); } else goTo(u, ax, ay); return; }
     { const bx = home ? home.x : u.side ? W : 0, dx = bx - f.x, dy = (home ? home.y : H / 2) - f.y, d = hyp(dx, dy) || 1; goTo(u, f.x + (dx / d) * 25, f.y + (dy / d) * 25); }
     u.target = nearest(u, en, 40); return;
   }
@@ -119,13 +122,13 @@ export function think(G: Battle, u: Unit) {
     const t = nearest(u, pool, R + 60, cb);
     if (!t) { u.target = null; goTo(u, ax, ay); return; }
     u.target = t; const ed = effD(u, t);
-    if (ed < 42) backOff(u, t, 40); else if (ed > R * 0.95) approach(u, t, R * 0.85);
+    if (ed < 42) backOff(u, t, 40); else if (ed > R * 0.95 || (u.role === 'sniper' && losBlocked(G.terr, u.x, u.y, t.x, t.y))) approach(G, u, t, R * 0.85);
     else { u.tx = u.x; u.ty = u.y; const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d; }
     return;
   }
   const aggro = (u.role === 'melee' || u.type === 'hero' ? 230 : 170) + (st === 'allout' ? 120 : 0);
   const t = nearest(u, pool, aggro, u.role === 'melee' ? e => (e.role === 'sniper' || e.role === 'artillery' ? -80 : cb(e)) : cb);
-  if (t) { u.target = t; approach(u, t, wantRange(u)); } else { u.target = null; goTo(u, ax, ay); }
+  if (t) { u.target = t; approach(G, u, t, wantRange(u)); } else { u.target = null; goTo(u, ax, ay); }
 }
 
 /** Cards under the player's direct control only carry out the orders they were given. */
@@ -135,7 +138,7 @@ export function manual(G: Battle, u: Unit) {
   const o = u.order; if (!o) return;
   if (!targetable(o.t)) { u.order = null; u.target = null; u.tx = u.x; u.ty = u.y; return; }
   u.target = o.t;
-  if (o.t.vis[u.side]) approach(u, o.t, wantRange(u)); else goTo(u, o.t.x, o.t.y);
+  if (o.t.vis[u.side]) approach(G, u, o.t, wantRange(u)); else goTo(u, o.t.x, o.t.y);
 }
 
 /** Army-level decision for a side run by the AI: which stance fits the mission and the state of the fight. */

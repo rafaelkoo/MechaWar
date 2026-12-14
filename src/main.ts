@@ -1,6 +1,6 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
 import './ui/style.css';
-import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
+import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pursuit, Side, SquadDef, Stats, VarKey } from './core/types';
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard } from './campaign/missions';
@@ -41,7 +41,7 @@ function menu(): string {
   if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${FACTIONS[sv.faction].n}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
   else if (cur === 'new') d = `<div class="lbl">Commander</div><p><input id="cname" maxlength="30" placeholder="Commander name" value="Commander" style="width:100%"></p>
       <div class="lbl">Faction</div><div class="row">${FACTIONS.map((f, i) => btn('faction', String(i), `<i class="sw" style="background:${f.col}"></i> ${f.n}`, S.faction === i ? 'on' : '')).join('')}</div>
-      <p class="small dim">Both armies use the same suits for now. Your lead ace: ${FACTIONS[S.faction].lead}.</p>
+      <p class="small dim">Both armies use the same suits for now. Everyone starts as recruits. Aces, yours and the enemy's, rise from squads that fight well.</p>
       <div class="lbl">Difficulty</div><div class="row">${btn('easy', '0', 'Normal', S.easy ? '' : 'on')}${btn('easy', '1', 'Easier', S.easy ? 'on' : '', false, 'A quarter fewer enemy squads in every mission')}</div><p class="small dim">Easier means a quarter fewer enemy squads.</p><div class="row">${btn('new', '', 'Start', 'go')}</div>${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}`;
   else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div>`;
   else d = `<div class="lbl">Move a save</div><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea><div class="row">${btn('import', '', 'Load this save', 'go')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a save code')}</div>`}`;
@@ -115,6 +115,7 @@ function army(c: Campaign): string {
     const nx = SQUAD_RANK_XP[sq.rank], t = squadStats(sq.gains), g = c.gens[sq.variant], wage = Math.round((ECON.squadWage[sq.rank] * sq.suits) / 5) + (sq.elite ? ECON.eliteWage : 0);
     d = `<div class="plate left"><b>${esc(sq.name)} squad</b><div>${tag(VARIANTS[sq.variant].name)}${tag(`Gen ${g}`, g > 1 ? 'y' : '')}${tag(SQUAD_RANK_NAMES[sq.rank] + (sq.rank ? ' ' + '›'.repeat(sq.rank) : ''), sq.rank >= 3 ? 'g' : '')}${sq.elite ? tag(`★ Cdr ${sq.elite.name}`, 'y') : ''}</div></div>
       <div class="cols"><div><div class="lbl">Strength</div>${sr('Suits', `${sq.suits} / 5`, sq.suits < 5 ? 'bad' : '')}${meter(sq.suits, 5)}${sr('Experience', `${sq.xp}${nx ? ' / ' + nx : ''}`)}${nx ? meter(sq.xp - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0), nx - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0)) : ''}${sr('Kills', sq.kills)}${sr('Wage per week', money(wage))}
+        <div class="lbl">Road to Ace</div>${sq.elite ? `<p class="small dim">This squad's best pilot is its commander.</p>` : `${sr('Best pilot', `${Math.min(Math.floor(sq.starXP), PROMOTE_XP)} / ${PROMOTE_XP}`, sq.starXP >= PROMOTE_XP ? 'good' : '')}${meter(Math.min(sq.starXP, PROMOTE_XP), PROMOTE_XP)}<p class="small dim">${c.pending.some(q => q.squadId === sq.id) ? 'Promotion earned. Decide it on the Missions tab.' : 'The squad\'s best pilot earns a promotion at the full bar: a custom suit as an Ace, or command of the squad.'}</p>`}
         <div class="lbl">Orders</div><div class="row">${btn('sqai', sq.id, sq.ai ? 'AI controls' : 'You control', sq.ai ? '' : 'on', false, 'Who gives this squad its orders in battle')}${sq.suits < 5 ? btn('refill', sq.id, `Refill — ${money(refillCost(sq, g))}`) : ''}${btn('disband', sq.id, 'Disband', 'warn')}</div></div>
       <div><div class="lbl">Skills learned in battle</div>${sr('Shooting', t.sh, t.sh > 3 ? 'acc' : '')}${sr('Melee', t.me, t.me > 3 ? 'acc' : '')}${sr('Reaction', t.re, t.re > 3 ? 'acc' : '')}${sr('Toughness', t.en, t.en > 3 ? 'acc' : '')}
         <p class="small dim">Three points per level, placed by what the squad did: ranged damage, close combat, fire avoided, hits taken.</p></div></div>`;
@@ -155,7 +156,7 @@ function hangar(c: Campaign): string {
     <div class="ms"><div class="ms-left"><div class="lbl">Weapon</div>${slot('w1', 'Main weapon')}${slot('w2', 'Second weapon')}<div class="lbl">Frame parts</div>${slot('head', 'Head')}${slot('gen', 'Generator')}${slot('legs', 'Legs')}<div class="lbl">Backpack</div>${slot('bp', 'Backpack')}
       <p class="small dim">Mk I parts are free to swap. Better parts come from the shop, salvage and scrap runs.</p></div>
     <div class="ms-mid"><div class="plate"><b>${esc(p.name)}</b><div>${tag(`${f.n} frame`)}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}</div></div>
-      <div class="stage">${pic ? `<img class="fig" src="${pic.src}" alt="${esc(f.n)} suit">` : suitFigure(su.col, S.slot, su.lineage, su.gen, { w2: !!su.parts.w2, bp: !!su.parts.bp })}<div class="plat"></div></div>
+      <div class="stage">${pic ? `<img class="fig" src="${pic.src}" alt="${esc(f.n)} suit">` : suitFigure(su.col, S.slot, su.lineage, su.gen, { w1: su.parts.w1, w1t: su.parts.w1t, w2: su.parts.w2 || '', w2t: su.parts.w2t, bp: su.parts.bp || '', head: su.parts.head, gen: su.parts.gen, legs: su.parts.legs })}<div class="plat"></div></div>
       ${su.repair ? `<p class="bad small">Being rebuilt. Ready in ${su.repair} week${su.repair > 1 ? 's' : ''}.</p>` : ''}${su.pending ? `<p class="acc small">On order: ${LINEAGES[su.pending.lineage].n} Gen ${su.pending.gen}, ${su.pending.weeks} week${su.pending.weeks > 1 ? 's' : ''} to go.</p>` : ''}</div>
     <div class="ms-right"><div class="lbl">Frame</div>${sr('Hit points', sp.hp)}${sr('Armour', sp.arm)}${sr('Mobility', sp.mob)}${sr('Speed walk / boost', `${Math.round(sp.walk)} / ${Math.round(sp.boost)}`)}${sr('Sight', sp.sight)}
       <div class="lbl">Combat</div>${sr('Attack', (sp.attMod >= 0 ? '+' : '') + sp.attMod)}${sr('Defence score', Math.floor(p.stats.re) + sp.mob + sp.defMod)}${sr('Ability', sp.ability && sp.abLvl ? f.abName + (sp.abLvl > 1 ? ' II' : '') : f.ability ? `${f.abName} at Gen 2` : 'None', sp.abLvl ? 'good' : 'dim')}
@@ -244,7 +245,7 @@ function fight(c: Campaign, m: Mission) {
   } });
 }
 function skirmish() {
-  const seed = (Math.random() * 2 ** 31) | 0, c = newCampaign('Skirmish', 0, seed), r = new RNG(seed);
+  const seed = (Math.random() * 2 ** 31) | 0, c = newCampaign('Skirmish', 0, seed, true), r = new RNG(seed);
   const armyOf = (side: number): ArmyDef => ({ ship: true, squads: (['M', 'A', 'H', 'A', 'M', 'S', 'T', 'B'] as VarKey[]).map((v, i): SquadDef => ({ ref: `${side}-${i}`, name: VARIANTS[v].name, variant: v, suits: 5, rank: r.int(2), ai: side === 1, aggr: 1, elite: i === 3 ? { name: 'Cdr', co: 5 } : null })),
     heroes: [heroDef(side ? c.rivals[r.int(3)] : c.heroes[0])] });
   const G = createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [armyOf(0), armyOf(1)], fx: true });

@@ -6,7 +6,7 @@ import { genTerrain } from '../src/sim/terrain';
 import { heroDef, newCampaign } from '../src/campaign/state';
 
 function skirmish(seed: number, verbose = false, smart: [boolean, boolean] = [true, true], aces = true) {
-  const c = newCampaign('Test', 0, seed), r = new RNG(seed);
+  const c = newCampaign('Test', 0, seed, true), r = new RNG(seed);
   const army = (side: number): ArmyDef => ({ ship: true, squads: (['M', 'A', 'H', 'A', 'M', 'S', 'T', 'B'] as VarKey[]).map((v, i): SquadDef => ({ ref: `${side}-${i}`, name: v, variant: v, suits: 5, rank: r.int(2), ai: true, aggr: 1 })),
     heroes: aces ? [heroDef(side ? c.rivals[seed % 3] : { ...c.heroes[0], set: { ...c.heroes[0].set, ai: true } })] : [] });
   const G = createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [army(0), army(1)], cmdAI: [true, true], skipDeploy: true, smart });
@@ -34,7 +34,7 @@ function campaign(seed: number, weeks: number, verbose: boolean) {
     for (const s of c.squads) if (s.suits < 5) refill(c, s);
     for (const p of [...c.pending]) if (promote(c, p, p.path === 'ace' ? 'new' : 'elite')) { if (upgradeHQ(c) || promote(c, p, 'new')) promote(c, p, 'stay'); }
     for (const h of c.heroes) { while (h.pilot.points > 0) if (spendPoint(h, STAT_KEYS[(h.pilot.points + w) % 5])) break; if (gen2Ready(h) && c.funds > 40000) upgradeGen2(c, h, lineageOf(h.pilot.profile), false); }
-    if (c.bpOffer && c.funds > 200000) { const l = c.bpOffer; buyBlueprint(c); buildGen3(c, c.heroes[0], l); }
+    if (c.bpOffer && c.funds > 200000 && c.heroes[0]) { const l = c.bpOffer; buyBlueprint(c); buildGen3(c, c.heroes[0], l); }
     while (c.funds > 25000 && c.squads.length < 14) buySquad(c, (['A', 'M', 'H', 'S', 'B', 'T'] as const)[c.squads.length % 6]);
     const strength = c.squads.reduce((n, s) => n + s.suits, 0);
     const pick = c.board.filter(m => m.type !== 'scrap' && m.squads.length * 5 <= strength * 1.15).sort((a, b) => b.pay - a.pay)[0] ?? c.board.find(m => m.type === 'scrap')!;
@@ -61,7 +61,7 @@ console.log('campaign cpu', Date.now() - t1, 'ms');
 /* ---------- pursuit prompt, chase and landings ---------- */
 import { beginReturn, resolvePrompt, startFight } from '../src/sim/battle';
 {
-  const c = newCampaign('P', 0, 5), mk = (h: typeof c.heroes[0], ai: boolean) => ({ ...heroDef(h), ai, pursuit: (ai ? 'judge' : 'ask') as 'ask' | 'judge' });
+  const c = newCampaign('P', 0, 5, true), mk = (h: typeof c.heroes[0], ai: boolean) => ({ ...heroDef(h), ai, pursuit: (ai ? 'judge' : 'ask') as 'ask' | 'judge' });
   const G = createBattle({ seed: 5, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', armies: [{ ship: true, squads: [], heroes: [{ ...mk(c.heroes[0], false), x: 400, y: 300 }] }, { ship: true, squads: [], heroes: [{ ...mk(c.rivals[1], true), x: 430, y: 300 }] }] });
   startFight(G);
   const me = G.U.find(u => u.type === 'hero' && u.side === 0)!, foe = G.U.find(u => u.type === 'hero' && u.side === 1)!;
@@ -164,4 +164,11 @@ import { endWeek } from '../src/campaign/postbattle';
   while (!G.over && n++ < 20 * 40) { step(G); if (me.passN && Math.sign(foe.x - me.x) === -side0) crossed = true; }
   if (!me.passN || !me.passHitN || !crossed) throw new Error(`dash-through did not happen: runs ${me.passN}, strikes ${me.passHitN}, crossed ${crossed}`);
   console.log(`dash-through: ${me.passN} runs, ${me.passHitN} strikes in ${Math.round(G.t)} s, came out the far side: ${crossed}`);
+}
+
+/* ---------- a new campaign starts level: no aces on either side, every squad a recruit squad ---------- */
+{
+  const c = newCampaign('Level', 0, 77);
+  if (c.heroes.length || c.rivals.length || c.squads.length !== 7 || c.squads.some(s => s.rank !== 0 || s.elite || s.xp !== 0)) throw new Error('a new campaign should start with seven recruit squads and no aces');
+  console.log(`level start: ${c.squads.length} recruit squads, ${c.heroes.length} aces, ${c.rivals.length} enemy aces`);
 }

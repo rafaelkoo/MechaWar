@@ -43,19 +43,43 @@ export function fieldPreview(T: Terrain): string {
     ${c('fh', T.hills)}${c('fh', T.hills.map(h => [h[0], h[1], h[2] * 0.55]))}${c('fw', T.water)}${c('ff', T.forests)}${T.blds.map(b => `<rect class="fb" x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}"/>`).join('')}
     <path class="fs own" d="M40 ${H / 2 - 16}h54l14 16l-14 16h-54z"/><path class="fs foe" d="M${W - 40} ${H / 2 - 16}h-54l-14 16l14 16h54z"/></svg>`;
 }
-/** Placeholder suit figure, front view. `hl` is the slot to light up; `fit` says which optional parts are mounted. A `portrait-*` sprite replaces it. */
-export function suitFigure(col: string, hl: string, lineage: string, gen: number, fit: { w2: boolean; bp: boolean }): string {
+/** What is fitted, so the figure can show it. */
+export interface Fit { w1: string; w1t: number; w2: string; w2t: number; bp: string; head: number; gen: number; legs: number }
+// Hand weapons, drawn for the hand on the viewer's left (grip near x 25, y 158). The other hand mirrors them. `bm` = beam, `ht` = heated edge.
+const WEAPON_ART: Record<string, string> = {
+  rifle: '<path d="M22 84h6v24h-6z"/><path d="M19 108h12v68h-12z"/><path d="M31 120h5v20h-5z"/><path d="M21 176h8v20h-8z"/>',
+  mg: '<path d="M23 104h4v22h-4z"/><path d="M18 126h14v46h-14z"/><path d="M32 140h9v18h-9z"/><path d="M21 172h8v12h-8z"/>',
+  gat: '<path d="M16 96h5v54h-5z"/><path d="M22.5 92h5v58h-5z"/><path d="M29 96h5v54h-5z"/><path d="M14 150h22v36h-22z"/><path d="M36 160h9v24h-9z"/>',
+  bazooka: '<path d="M11 56h26v10h-26z"/><path d="M14 66h20v122h-20z"/><path d="M12 188h24v8h-24z"/><path d="M34 138h7v22h-7z"/>',
+  snp: '<path d="M23 36h4v84h-4z"/><path d="M21 30h8v8h-8z"/><path d="M20 120h10v58h-10z"/><path d="M30 106h5v42h-5z"/><path d="M21 178h8v26h-8z"/>',
+  art: '<path d="M15 42h20v14h-20z"/><path d="M18 56h14v76h-14z"/><path d="M12 132h26v54h-26z"/><path d="M16 186h18v10h-18z"/>',
+  saber: '<path class="bm" d="M23 150l1-100h2l1 100z"/><path d="M21 150h8v6h-8z"/><path d="M22 156h6v16h-6z"/>',
+  axe: '<path d="M23 66h4v128h-4z"/><path class="ht" d="M23 72l-19-8l-4 30l23 6z"/><path d="M27 76h6v18h-6z"/>',
+};
+/** Placeholder suit figure, front view. It shows what is fitted: each weapon type, each backpack and the part marks look different. `hl` is the slot to light up. A `portrait-*` sprite replaces it. */
+export function suitFigure(col: string, hl: string, lineage: string, gen: number, fit: Fit): string {
   const sx = lineage === 'fortress' ? 1.14 : lineage === 'raider' || lineage === 'blade' ? 0.94 : 1, k = (s: string) => (hl === s ? ' hl' : '');
+  const marks = (t: number, y: number) => Array.from({ length: Math.max(0, t - 1) }, (_, i) => `<path class="mk2" d="M19 ${y + i * 7}h12v3h-12z"/>`).join('');
+  const weapon = (id: string, t: number, slot: string, right: boolean) => (id && WEAPON_ART[id] ? `<g class="pt p3${k(slot)}" ${right ? 'transform="translate(200 0) scale(-1 1)"' : ''}>${WEAPON_ART[id]}${marks(t, 160)}</g>` : '');
+  const bp: Record<string, string> = {
+    thr: '<path d="M54 36h24v52h-24z"/><path d="M122 36h24v52h-24z"/><path d="M56 88h20l-4 16h-12z"/><path d="M124 88h20l-4 16h-12z"/><path class="bm" d="M61 104h10l-5 14z"/><path class="bm" d="M129 104h10l-5 14z"/>',
+    mis: '<path d="M50 22h30v40h-30z"/><path d="M120 22h30v40h-30z"/><path class="ht" d="M54 22l5-10l5 10z"/><path class="ht" d="M66 22l5-10l5 10z"/><path class="ht" d="M124 22l5-10l5 10z"/><path class="ht" d="M136 22l5-10l5 10z"/>',
+    rep: '<path d="M56 40h22v46h-22z"/><path d="M122 40h22v46h-22z"/><path class="bm" d="M129 52h8v8h8v6h-8v8h-8v-8h-8v-6h8z" transform="translate(2 0) scale(.78) translate(36 16)"/>',
+    shd: '<path d="M58 40h20v48h-20z"/><path d="M122 40h20v48h-20z"/>',
+  };
+  const shield = fit.bp === 'shd' ? `<g class="pt p3${k('bp')}"><path d="M146 92l40-6l4 84l-22 30l-22-26z"/><path class="mk2" d="M160 106h14v52h-14z"/></g>` : '';
+  const head = `<path d="M86 30h28l4 18l-8 12h-20l-8-12z"/><path class="vis" d="M88 40h24v5h-24z"/>${fit.head >= 2 ? '<path d="M116 12h4v30h-4z"/>' : ''}${fit.head >= 3 ? '<path d="M80 18h4v24h-4z"/><path class="vis" d="M92 49h16v3h-16z"/>' : ''}`;
+  const legs = `<path d="M72 140h24l-2 50h-24z"/><path d="M68 192h28l2 44h-36z"/><path d="M104 140h24l2 50h-24z"/><path d="M104 192h28l6 44h-36z"/>${fit.legs >= 2 ? '<path d="M62 196l-8 6v22l8 4z"/><path d="M138 196l8 6v22l-8 4z"/>' : ''}${fit.legs >= 3 ? '<path class="bm" d="M54 224h8l-3 12z"/><path class="bm" d="M138 224h8l-5 12z"/>' : ''}`;
+  const core = `<path d="M100 82l14 8v16l-14 8l-14-8v-16z"/>${fit.gen >= 2 ? '<path class="vis" d="M100 89l8 4.5v9l-8 4.5l-8-4.5v-9z"/>' : ''}${fit.gen >= 3 ? '<path d="M100 94l4 2v4l-4 2l-4-2v-4z"/>' : ''}`;
   return `<svg class="fig" viewBox="0 0 200 250" style="--suit:${col}" role="img" aria-label="Suit figure"><g transform="translate(100 0) scale(${sx} 1) translate(-100 0)">
-    <g class="pt p2${k('bp')}${fit.bp ? '' : ' off'}"><path d="M58 40h20v48h-20z"/><path d="M122 40h20v48h-20z"/><path d="M60 88h16l-3 12h-10z"/><path d="M124 88h16l-3 12h-10z"/></g>
-    <g class="pt${k('legs')}"><path d="M72 140h24l-2 50h-24z"/><path d="M68 192h28l2 44h-36z"/><path d="M104 140h24l2 50h-24z"/><path d="M104 192h28l6 44h-36z"/></g>
+    <g class="pt p2${k('bp')}${fit.bp ? '' : ' off'}">${bp[fit.bp] ?? '<path d="M58 40h20v48h-20z"/><path d="M122 40h20v48h-20z"/>'}</g>
+    <g class="pt${k('legs')}">${legs}</g>
     <g class="pt p2"><path d="M38 60l26-2l-2 34l-26-4z"/><path d="M162 60l-26-2l2 34l26-4z"/>${gen >= 2 ? '<path d="M38 60l-10-14l18 10z"/><path d="M162 60l10-14l-18 10z"/>' : ''}${gen >= 3 ? '<path d="M36 74l-12-4l12 14z"/><path d="M164 74l12-4l-12 14z"/>' : ''}</g>
     <g class="pt"><path d="M40 92l18 2l-2 34h-14z"/><path d="M38 130h20v40h-18z"/><path d="M160 92l-18 2l2 34h14z"/><path d="M162 130h-20v40h18z"/></g>
     <g class="pt"><path d="M66 62h68l6 38l-18 38h-44l-18-38z"/></g>
-    <g class="pt p3${k('gen')}"><path d="M100 82l14 8v16l-14 8l-14-8v-16z"/></g>
-    <g class="pt${k('head')}"><path d="M86 30h28l4 18l-8 12h-20l-8-12z"/><path class="vis" d="M88 40h24v5h-24z"/></g>
-    <g class="pt p3${k('w1')}"><path d="M20 112h10v104h-10z"/><path d="M16 150h18v16h-18z"/><path d="M22 96h6v16h-6z"/></g>
-    ${fit.w2 ? `<g class="pt p3${k('w2')}"><path d="M168 56l6 0l-2 116h-3z"/><path d="M164 172h13v6h-13z"/></g>` : ''}</g></svg>`;
+    <g class="pt p3${k('gen')}">${core}</g>
+    <g class="pt${k('head')}">${head}</g>
+    ${weapon(fit.w1, fit.w1t, 'w1', false)}${weapon(fit.w2, fit.w2t, 'w2', true)}${shield}</g></svg>`;
 }
 const ic = (d: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
 export const SLOT_ICON: Record<string, string> = {

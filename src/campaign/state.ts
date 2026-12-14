@@ -36,17 +36,23 @@ const RIVAL_SEEDS: { lineage: Lineage; stats: Stats }[] = [
   { lineage: 'fortress', stats: { re: 6, pi: 5, sh: 9, me: 5, en: 9, co: 5 } },
 ];
 
-export function newCampaign(name: string, faction: Side, seed: number): Campaign {
+/**
+ * A new campaign. Everyone starts level: seven recruit squads, no aces on either side. Aces — yours and the enemy's — rise from squads that fight well.
+ * `withAces` is for the quick battle and the tests only: it adds a ready-made lead ace, a commander squad and three enemy aces.
+ */
+export function newCampaign(name: string, faction: Side, seed: number, withAces = false): Campaign {
   const c: Campaign = {
     v: 1, seed, rng: seed, name: name.slice(0, 30) || 'Commander', faction, week: 1, funds: ECON.start, hq: 2, squads: [], heroes: [], rivals: [], inv: { spare: 2 }, shop: [], board: [],
     blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false,
   };
   roll(c, r => {
     for (const v of ['A', 'A', 'M', 'H', 'S', 'T', 'A'] as VarKey[]) c.squads.push(newSquad(c, v, r));
-    c.squads[6].elite = { name: pilotName(r), co: 5 }; c.squads[6].rank = 1; c.squads[6].xp = 100; c.squads[6].gains = typicalGains('A', 1);
-    c.heroes.push(newHero(c, FACTIONS[faction].lead, 4, { re: 8, pi: 7, sh: 8, me: 6, en: 7, co: 4 }, 'general', FACTIONS[faction].leadCol, false));
-    const other = FACTIONS[1 - faction];
-    RIVAL_SEEDS.forEach((s, i) => c.rivals.push(newHero(c, i === 0 ? other.lead : pilotName(r), 4, s.stats, s.lineage, RIVAL_COLS[i], true)));
+    if (withAces) {
+          c.squads[6].elite = { name: pilotName(r), co: 5 }; c.squads[6].rank = 1; c.squads[6].xp = 100; c.squads[6].gains = typicalGains('A', 1);
+      c.heroes.push(newHero(c, FACTIONS[faction].lead, 4, { re: 8, pi: 7, sh: 8, me: 6, en: 7, co: 4 }, 'general', FACTIONS[faction].leadCol, false));
+      const other = FACTIONS[1 - faction];
+      RIVAL_SEEDS.forEach((s, i) => c.rivals.push(newHero(c, i === 0 ? other.lead : pilotName(r), 4, s.stats, s.lineage, RIVAL_COLS[i], true)));
+    }
   });
   return c;
 }

@@ -56,3 +56,11 @@ When a suit sprite has no `-f` version, a small ring in the army's colour is dra
 
 ## Not replaceable yet
 Shots, explosions, health bars, selection rings, capture points and all the menu / base screens are still drawn by code (`src/ui/battle.ts`, `src/ui/style.css`).
+
+
+## Hangar portrait (optional)
+
+The Hangar shows the suit from the **front**, standing. Until art exists it draws a block figure.
+
+- `portrait-<frame>-g<gen>.png` (e.g. `portrait-blade-g2.png`), or `portrait-<frame>.png`, or one `portrait.png` for every suit.
+- Front view, transparent background, about 400 × 500 px, feet near the bottom edge.

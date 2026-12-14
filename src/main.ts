@@ -13,6 +13,7 @@ import { esc, money } from './ui/dom';
 import { squadStats } from './core/levels';
 
 import { SLOT_ICON, fieldPreview, missionSpot, suitFigure, theatre } from './ui/screens';
+import { getLang, initI18n, setNames, toggleLang } from './ui/i18n';
 import { sprite } from './ui/sprites';
 const root = document.getElementById('app')!;
 /* Light / dark: follows the system until the player picks one; the choice is remembered in this browser. */
@@ -20,6 +21,8 @@ const themeNow = () => document.documentElement.dataset.theme || (matchMedia('(p
 try { const t = localStorage.getItem('mechawar.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch { /* no storage: follow the system */ }
 function flipTheme() { const t = themeNow() === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('mechawar.theme', t); } catch { /* not remembered */ } }
 const themeBtn = () => `<button data-a="theme" data-v="" title="Switch between light and dark">${themeNow() === 'dark' ? 'Light' : 'Dark'}</button>`;
+const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh' ? 'en' : 'zh-Hant'}" title="Switch language">${getLang() === 'zh' ? 'EN' : '中文'}</button>`;
+initI18n(root);
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report';
 const S = { c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
   toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, msel: '', hsel: '', slot: '', usel: '', fsel: 'build' };
@@ -33,7 +36,7 @@ function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(()
 /* ---------- menu ---------- */
 function menu(): string {
   const sv = load();
-  return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${themeBtn()}</div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
+  return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${langBtn()}${themeBtn()}</div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
   <div class="grid">
     ${sv ? `<div class="pan"><h2>Continue</h2><p>${esc(sv.name)} — ${FACTIONS[sv.faction].n}<br>Week ${sv.week}, funds ${money(sv.funds)}</p>${btn('continue', '', 'Continue campaign', 'go')}</div>` : ''}
     <div class="pan"><h2>New campaign</h2><p><input id="cname" maxlength="30" placeholder="Commander name" value="Commander" style="width:100%"></p>
@@ -195,7 +198,7 @@ function log(c: Campaign): string {
 }
 function base(c: Campaign): string {
   const f = FACTIONS[c.faction], body = ({ missions, army, hangar, factory, rivals, log } as Record<string, (c: Campaign) => string>)[S.tab](c);
-  return `<div class="page"><div class="bar-top"><div class="hdr"><b>${esc(c.name)}</b><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span>${themeBtn()}</div>
+  return `<div class="page"><div class="bar-top"><div class="hdr"><b>${esc(c.name)}</b><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span>${langBtn()}${themeBtn()}</div>
     <div class="tabs">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div></div>${body}</div>`;
 }
 function brief(c: Campaign, m: Mission): string {
@@ -245,6 +248,7 @@ function skirmish() {
 function act(a: string, v: string) {
   const c = S.c;
   if (a === 'theme') flipTheme();
+  else if (a === 'lang') toggleLang();
   else if (a === 'continue') { S.c = load(); if (S.c) { if (!S.c.board.length) genBoard(S.c); S.screen = 'base'; } }
   else if (a === 'faction') S.faction = +v as Side;
   else if (a === 'easy' && S.screen === 'menu') S.easy = v === '1';
@@ -308,6 +312,7 @@ function change(el: HTMLSelectElement | HTMLInputElement) {
 }
 function render() {
   if (S.screen === 'battle') return;
+  if (S.c) setNames([...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name)]);
   const y = root.querySelector('.page')?.scrollTop ?? 0;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;

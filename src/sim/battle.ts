@@ -444,7 +444,7 @@ function engagedBy(G: Battle, a: Unit): boolean {
   return false;
 }
 /** How many targets a unit's lock-on weapons work on at once: half the pilot's Reaction rounded up, plus what the frame adds. */
-export const locks = (a: Unit) => (a.type === 'hero' ? Math.min(RULES.lockMax, Math.floor((Math.floor(a.st.re) + 1) / 2) + a.lockB) : 1);
+export const locks = (a: Unit) => (a.type === 'hero' ? Math.min(RULES.lockMax, Math.floor((Math.floor(a.st.re) + 1) / 2) + a.lockB) + (a.odT > 0 && a.swp ? OVERDRIVE.top.locks : 0) : 1);
 /** Nearest visible enemies a lock-on weapon can reach, the unit's own target first. */
 function lockTargets(G: Battle, a: Unit, x: WInst, n: number): Unit[] {
   const out: [number, Unit][] = [];
@@ -457,7 +457,7 @@ function lockTargets(G: Battle, a: Unit, x: WInst, n: number): Unit[] {
  */
 function fireLock(G: Battle, a: Unit, x: WInst) {
   const w = x.w; if (x.ammo <= 0 || (a.jamT > 0 && x === a.wp[0])) return;
-  x.carry = Math.min(1, x.carry + w.rof * (a.hot ? 0.5 : 1) * (a.odT > 0 ? OVERDRIVE.rof : 1) * DT); if (x.carry < 1) return;
+  x.carry = Math.min(1, x.carry + w.rof * (a.hot ? 0.5 : 1) * odRof(a) * DT); if (x.carry < 1) return;
   const ts = lockTargets(G, a, x, locks(a)); if (!ts.length) return;
   let n = ts.length;
   if (w.focus) { const cost = w.focus * (a.lockB > 0 ? RULES.lockFrame : 1); n = Math.max(1, Math.min(n, 1 + Math.floor(Math.max(0, a.focus - a.maxF * RULES.lockKeep) / cost))); a.focus -= (n - 1) * cost; } // a Multi-lock frame's own lock computer halves the strain
@@ -479,7 +479,7 @@ function fire(G: Battle, a: Unit) {
     if (a.jamT > 0 && x === a.wp[0]) continue; // main weapon jammed by a support squad
     if (melee ? !w.melee : w.melee || !inRange(G, a, x, t, ed)) continue;
     if ((w.still && a.moving) || x.ammo <= 0) continue;
-    x.carry += n * w.rof * (a.hot ? 0.5 : 1) * (a.odT > 0 ? OVERDRIVE.rof : 1) * DT;
+    x.carry += n * w.rof * (a.hot ? 0.5 : 1) * odRof(a) * DT;
     let k = 0;
     while (x.carry >= 1 && k < 25 && x.ammo > 0) {
       x.carry--; k++; x.ammo--;
@@ -691,10 +691,12 @@ function heroTick(G: Battle, h: Unit) {
 }
 
 /* ---------- hero abilities ---------- */
+/** How much faster weapons fire under overdrive: Gen 10 (the suits that carry the sweep beam) runs it at full power. */
+const odRof = (a: Unit) => (a.odT > 0 ? (a.swp ? OVERDRIVE.top.rof : OVERDRIVE.rof) : 1);
 /** Overdrive (Gen 7 and later): far faster, firing faster and hard to hit for a few seconds, then the pilot's Focus is spent. */
 export function useOverdrive(G: Battle, h: Unit): boolean {
   if (!h.od || h.odCd > 0 || h.odT > 0 || h.odX > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
-  h.odT = OVERDRIVE.t; h.odCd = OVERDRIVE.cd; h.heat = 0; h.hot = false; h.firedT = 5;
+  h.odT = h.swp ? OVERDRIVE.top.t : OVERDRIVE.t; h.odCd = OVERDRIVE.cd; h.heat = 0; h.hot = false; h.firedT = 5;
   fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE', ttl: 1.4, col: '#f472b6' }); return true;
 }
 /** Resonance field (Gen 10): once a battle, nothing fired from range hits a friendly unit near the suit, and nearby enemies cannot fire. */

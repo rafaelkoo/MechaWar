@@ -100,7 +100,9 @@ export const GEN_MAX = GEN.length - 1;
  * then for `after` seconds the suit is spent: attack −xAtt, defence −xDef, speed ×xSpeed. Once per `cd` seconds, counted from the start.
  */
 /** Overdrive (Gen 7): for `t` s speed ×speed, rate of fire ×rof, defence +def, no heat; then Focus drops to `focus` of its pool and speed is ×xSpeed for `after` s. */
-export const OVERDRIVE = { gen: 7, t: 10, cd: 60, speed: 1.8, rof: 1.5, def: 4, after: 6, xSpeed: 0.8, focus: 0.3 };
+export const OVERDRIVE = { gen: 7, t: 10, cd: 60, speed: 1.8, rof: 1.5, def: 4, after: 6, xSpeed: 0.8, focus: 0.3,
+  /** Gen 10 runs it at full power: longer, weapons fire `rof` × as fast instead, and lock-on weapons hold `locks` more targets (above the usual limit). */
+  top: { gen: 10, t: 15, rof: 3, locks: 6 } };
 /** Neural link (Gen 8, always on): attack and defence +1 above `steps[0]` of the Focus pool, +2 above `steps[1]`. */
 export const NEURAL = { gen: 8, steps: [0.5, 0.8] };
 /** Awakening (Gen 9): once a battle, on its own when the suit falls below `hp` of its health: Focus refilled, attack +att and defence +def for `t` s. */

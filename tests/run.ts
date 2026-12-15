@@ -447,7 +447,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   u.rec.minHp = 0.1; Object.assign(U(mate.id), { kia: true, destroyed: true }); U(mate.id).rec.part = true; Object.assign(U(foe.id), { destroyed: true }); U(foe.id).rec.part = true; U(foe.id).rec.minHp = 0;
   const pts = me.pilot.points, fs = Object.values(foe.pilot.stats).reduce((a, b) => a + Math.floor(b), 0);
   const rep = applyResult(c, m, res), got = me.pilot.points - pts;
-  if (got < 4 || me.pilot.feats?.acekill !== 1 || me.pilot.feats?.brink !== 1 || me.pilot.feats?.kills !== 1 || me.pilot.feats?.awaken !== 1) throw new Error(`Kai should hold four deeds and their points: +${got}, ${JSON.stringify(me.pilot.feats)}`);
+  if (got < 6 || me.pilot.feats?.acekill !== 1 || me.pilot.feats?.brink !== 1 || me.pilot.feats?.kills !== RULES.killFeats.filter(k => k <= 30).length || me.pilot.feats?.awaken !== 1) throw new Error(`Kai should hold four deeds and their points: +${got}, ${JSON.stringify(me.pilot.feats)}`);
   if (c.heroes.includes(mate)) throw new Error('the killed ace should be gone');
   if (foe.pilot.feats?.brink !== 1 || Object.values(foe.pilot.stats).reduce((a, b) => a + Math.floor(b), 0) <= fs) throw new Error('an enemy ace shot down alive should also grow from it');
   for (let i = 0; i < 3; i++) { const r2 = JSON.parse(JSON.stringify(res)); r2.units = r2.units.filter((x: { ref: string }) => x.ref !== mate.id); const cc = JSON.parse(JSON.stringify(c)); const h2 = cc.heroes[0], p0 = h2.pilot.points; applyResult(cc, cc.board.find((x: { id: string }) => x.id === m.id) ?? m, r2); if (h2.pilot.points - p0 < 2) throw new Error('deeds should stack: the same deed in a later battle pays again'); }

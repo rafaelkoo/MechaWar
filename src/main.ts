@@ -433,7 +433,7 @@ function brief(c: Campaign, m: Mission): string {
 }
 const LEAD_TIP = 'Main character\nThe pilot whose life this run follows.\nThey can be killed in any battle, like anyone else.\nIf they are, someone close to them takes up the fight and inherits a version of their talents.';
 const FEAT_TIP: Record<string, string> = {
-  acekill: 'Shot down a named enemy ace.', brink: 'Ended a battle below 20% suit health, or was shot down and lived.', kills: 'Reached 25, 50, 100, 200 or 400 suits destroyed over a career.',
+  acekill: 'Shot down a named enemy ace.', brink: 'Ended a battle below 20% suit health, or was shot down and lived.', kills: `Reached ${RULES.killFeats.slice(0, -1).join(', ')} or ${RULES.killFeats[RULES.killFeats.length - 1]} suits destroyed over a career.`,
   awaken: 'Was on the field when a friendly ace was killed, and lived.', shield: 'Drew 1,500 or more damage away from the unit it was guarding in one battle.',
 };
 /** A pilot's deeds as tags: each one gave a free stat point every time it happened. */

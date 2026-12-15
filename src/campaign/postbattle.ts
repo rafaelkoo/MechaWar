@@ -1,7 +1,7 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
 import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
-import { genBoard, tooEasy } from './missions';
+import { frontSwing, genBoard, tooEasy } from './missions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
 import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec } from './state';
 
@@ -303,6 +303,10 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   c.funds = Math.max(ECON.debtFloor, c.funds + delta); rep.net += delta; // the backers absorb losses beyond the debt limit
   if (m.type !== 'scrap') c.rep = Math.max(0, c.rep + (win ? 1 : -1));
   if (m.story && win) { c.storyDone = m.story; if (m.story >= ECON.storyWeeks.length) c.won = true; }
+  // The front: winning pushes the enemy back, losing or walking away lets them advance. The week's own advance is added when the week turns.
+  const sw = frontSwing(m), f0 = c.front ?? ECON.frontStart, move = win ? -sw.win : res.outcome === 'draw' ? 0 : sw.lose;
+  c.front = clamp(f0 + move, 0, 100);
+  if (c.front <= 0 && !c.over) { c.over = 'won'; c.won = true; } // pushed off the map: nothing is left for the week's advance to start from
   c.board = c.board.filter(x => x.id !== m.id && (x.type === 'story'));
   // The war record: what this battle adds to it. Blood is what you destroyed and who you killed; Mercy is what you captured and who you let go.
   if (m.type !== 'scrap') {
@@ -316,6 +320,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     if (tf.length) { R.met++; war.push('The third force broke into this battle'); }
     if (hunted) { R.hunted += hunted; war.push(`You shot down ${hunted} of its aces. It will come for you more often`); }
   }
+  if (m.type !== 'scrap') sec('The front').push(`The enemy held ${f0.toFixed(1)}% of the world. This contract ${move < 0 ? `pushed them back ${(-move).toFixed(1)}` : move > 0 ? `let them advance ${move.toFixed(1)}` : 'changed nothing'}, and the week brought them ${(c.over ? 0 : ECON.frontDrift).toFixed(1)}. They now hold ${clamp(c.front + (c.over ? 0 : ECON.frontDrift), 0, 100).toFixed(1)}%`);
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
   endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));
@@ -350,6 +355,8 @@ export function endWeek(c: Campaign, rep?: Report, flew: string[] = []) {
   if (c.funds < 0) { give(c, 'spare', ECON.debtSpares); lines.push(`In debt: your backers sent ${ECON.debtSpares} crates of spare suit parts`); }
   if (c.funds < 0 && c.squads.filter(s => s.suits > 0).length < 4 && c.squads.length < ECON.maxSquads) roll(c, r => { const s = newSquad(c, 'A', r); c.squads.push(s); lines.push(`Out of money: your backers lent you ${s.name}, an Assault squad`); });
   c.log.push({ week: c.week, lines, net: rep ? rep.net : -paid }); if (c.log.length > 60) c.log.shift();
+  // The front moves every week, mission or not. At 100 the enemy holds the world and the war is lost; at 0 it is won.
+  if (!c.over) { c.front = clamp((c.front ?? ECON.frontStart) + ECON.frontDrift, 0, 100); if (c.front >= 100) { c.over = 'lost'; lines.push('The enemy holds the whole world. The war is lost'); } else if (c.front <= 0) { c.over = 'won'; c.won = true; lines.push('The enemy holds nothing. The war is won'); } }
   c.week++;
   // The third force: from this week a small group with machines far better than either army's starts breaking into battles and attacking both sides.
   if (c.week >= ECON.thirdWeek && !c.rivals.some(h => h.third)) roll(c, r => { for (let i = 0; i < ECON.thirdStart; i++) { const h = thirdAce(c, r); h.history.push(`Week ${c.week}: first seen with the third force`); c.rivals.push(h); } c.log[c.log.length - 1]?.lines.push('A third force has appeared. It says it will end the war by attacking both armies, and its machines are far better than anything in the field'); });

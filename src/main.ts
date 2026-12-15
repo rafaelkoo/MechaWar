@@ -3,7 +3,7 @@ import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
-import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, storyNote, tooEasy } from './campaign/missions';
+import { Selection, TYPE_NAMES, buildSetup, frontSwing, genBoard, lastStory, storyNote, tooEasy } from './campaign/missions';
 import { FEATS, Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
@@ -76,6 +76,12 @@ function storyBox(c: Campaign, m: Mission): string {
   const t = storyNote(c, m); if (!t) return '';
   return `<div class="lbl">The story so far</div><p class="small">${esc(t)}</p>${lastStory(m) && c.lead && !c.lead.fell ? `<div class="pan note alert"><b>Warning: ${esc(c.lead.name)} can be killed in this contract.</b> The main character's protection ends on the last line.</div>` : ''}`;
 }
+/** The front: how much of the world the enemy holds, and what moves it. Two numbers and a bar, so it never depends on colour alone. */
+function frontBar(c: Campaign): string {
+  const f = c.front ?? ECON.frontStart;
+  return `<div class="pan front"><div class="sr"><span>The front</span><b>Enemy holds ${f.toFixed(1)}% · Your faction holds ${(100 - f).toFixed(1)}%</b></div><div class="frontbar" role="img" aria-label="Enemy ${f.toFixed(1)} percent"><i style="width:${f}%"></i></div>
+    <p class="small dim">At 100% the war is lost, at 0% it is won. The enemy advances ${ECON.frontDrift.toFixed(1)} every week, mission or not. Contracts you win push them back.</p></div>`;
+}
 /** A third force is expected in this battle: say so before the player commits. */
 function thirdAlert(c: Campaign, m: Mission): string {
   const tf = (m.third ?? []).map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)); if (!tf.length) return '';
@@ -136,13 +142,15 @@ function missions(c: Campaign): string {
       <p class="small dim">An Ace also needs a custom suit (${money(NEW_SUIT_COST)} once) and keeps ${Math.round(ECON.killShare[4] * 100)}% of their kill bounties. An Ace is paid only for the missions they fly: ${money(ECON.heroWage[4])} each, ${money(ECON.heroWage[5])} as a Legend. An Ace left at the base costs nothing. The war budget pays squads only, never Aces or commanders.</p></div></div>`;
   }
   if (short.length) h += `<div class="pan note"><b>${short.length} squad${short.length > 1 ? 's are' : ' is'} under strength.</b> ${c.inv.spare ? `${c.inv.spare} spare suit parts in store. ` : ''}${btn('refillall', '', `Refill all — up to ${money(cost)}`)}${c.funds < cost ? ` <span class="small dim">Replacement suits can be bought on credit, down to ${money(ECON.debtFloor)}.</span>` : ''}</div>`;
-  if (c.won) h += `<div class="pan note"><b>The war is won.</b> You can keep taking contracts for as long as you like.</div>`;
+  if (c.over === 'lost') h += `<div class="pan note alert"><b>The war is lost.</b> The enemy holds the whole world and there are no contracts left to take. Start a new campaign from the main menu (Log, Save and settings).</div>`;
+  else if (c.won) h += `<div class="pan note"><b>The war is won.</b> You can keep taking contracts for as long as you like.</div>`;
+  h += frontBar(c);
   const cur = c.board.find(m => m.id === S.msel) ?? c.board[0], spots = new Map(c.board.map(m => [m.id, missionSpot(c.seed, m.seed)]));
   const kv = (k: string, v: string, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
   h += `<div class="scr-title">Missions<small>One mission per week. Wages and upkeep this week: ${money(w.wages + w.upkeep)}. War budget from your faction: ${money(w.budget)}. Aces are paid only for the missions they fly.</small></div><div class="mi"><div class="mi-map">
     ${theatre(c.seed, c.board.map((m, i) => ({ id: m.id, x: spots.get(m.id)!.x, y: spots.get(m.id)!.y, label: String(i + 1).padStart(2, '0'), sel: m === cur })))}
     <div class="mi-list">${c.board.map((m, i) => `<button class="mrow ${m === cur ? 'sel' : ''}" data-a="msel" data-v="${m.id}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(m.name)}</span><em>${m.diff ? '★'.repeat(m.diff) : 'Low risk'}</em></button>`).join('')}</div>
-    <div class="mi-foot">${btn('rest', '', 'Rest this week', '', false, 'Pay wages, take no mission')}</div></div>`;
+    <div class="mi-foot">${btn('rest', '', 'Rest this week', '', c.over === 'lost', c.over === 'lost' ? 'The war is lost' : 'Pay wages, take no mission')}</div></div>`;
   if (cur) {
     const sp = spots.get(cur.id)!;
     h += `<div class="pan mi-det"><div class="lbl">Mission ${String(c.board.indexOf(cur) + 1).padStart(2, '0')}</div><h2>${esc(cur.name)}</h2>
@@ -151,8 +159,9 @@ function missions(c: Campaign): string {
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
       <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>${storyBox(c, cur)}
       <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}${thirdAlert(c, cur)}
+      ${cur.type === 'scrap' ? '' : `<div class="lbl">The front</div>${kv('If you win', `Enemy pushed back ${frontSwing(cur).win.toFixed(1)}`, 'good')}${kv('If you lose or retreat', `Enemy advances ${frontSwing(cur).lose.toFixed(1)}`, 'bad')}`}
       <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
-      <div class="row">${btn('take', cur.id, 'Take mission', 'go')}</div></div>`;
+      <div class="row">${btn('take', cur.id, 'Take mission', 'go', c.over === 'lost', c.over === 'lost' ? 'The war is lost' : '')}</div></div>`;
   }
   return h + '</div>';
 }

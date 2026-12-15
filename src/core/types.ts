@@ -70,6 +70,8 @@ export interface Campaign {
   lead?: { id: string; name: string; since: number; fell?: number };
   /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
   record?: { blood: number; mercy: number; met: number; hunted: number };
+  /** The front: the share of the world the enemy holds, 0 to 100. At 100 the war is lost, at 0 it is won. `over` is set when either happens. */
+  front?: number; over?: 'won' | 'lost';
 }
 
 /* ---------- battle setup / result ---------- */

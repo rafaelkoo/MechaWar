@@ -239,3 +239,6 @@ textarea{width:100%;min-height:60px;font:11px/1.3 ui-monospace,monospace}
 /* captured suits: three choices per row; the buttons drop under the name and wrap when the row is narrow */
 .lrow.cap{flex-wrap:wrap}.lrow.cap .row{flex:1 1 auto;justify-content:flex-end;min-width:0}
 @media (max-width:640px){.lrow.cap .row{flex:1 1 100%;justify-content:stretch}.lrow.cap .row button{flex:1 1 100%}}
+
+/* the front: the enemy's share of the world as a bar, enemy from the left */
+.pan.front{margin-bottom:10px}.frontbar{height:10px;background:color-mix(in srgb,var(--acc) 45%,transparent);margin:5px 0;position:relative}.frontbar i{display:block;height:100%;background:var(--bad);border-right:2px solid var(--sheet)}

@@ -22,7 +22,7 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 
 /* ---------- auto-played campaigns ---------- */
 import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN, thirdAce } from '../src/campaign/postbattle';
-import { buildSetup, contractPay, genBoard, lastStory, leadSafe, storyNote } from '../src/campaign/missions';
+import { buildSetup, contractPay, genBoard, lastStory, leadSafe, storyNote, frontSwing } from '../src/campaign/missions';
 import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
 import { ECON, STAT_KEYS } from '../src/core/config';
@@ -568,4 +568,23 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   for (let w = 0; w < ECON.gen3Weeks; w++) endWeek(c);
   if (c.heroes.filter(h => h.suit.gen === 3).length !== 4) throw new Error('all four should be flagship suits once built');
   console.log(`flagships: third and fourth Gen 3 suits built for ${ECON.gen3} each with the blueprint owned; refused without the blueprint or the money`);
+}
+
+/* ---------- the front: the enemy's share of the world. Weeks let it rise, won contracts push it back, 100 loses the war ---------- */
+{
+  const c = newCampaign('Front', 0, 2727); genBoard(c);
+  if (c.front !== ECON.frontStart) throw new Error('a campaign should start with the front at its starting share');
+  endWeek(c); if (Math.abs(c.front! - (ECON.frontStart + ECON.frontDrift)) > 1e-9) throw new Error('a week without a contract should let the enemy advance by the weekly drift');
+  const m = c.board.find(x => x.type !== 'scrap' && x.diff === 1)!, sw = frontSwing(m), setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true;
+  const base = result(createBattle(setup));
+  const play = (out: 'win' | 'lose' | 'retreat') => { const cc: typeof c = JSON.parse(JSON.stringify(c)), r: typeof base = JSON.parse(JSON.stringify(base)); r.outcome = out; const f = cc.front!; const rep = applyResult(cc, cc.board.find(x => x.id === m.id)!, r); return { d: cc.front! - f, rep }; };
+  const w = play('win'), l = play('lose'), q = play('retreat');
+  if (Math.abs(w.d - (ECON.frontDrift - sw.win)) > 1e-9 || Math.abs(l.d - (ECON.frontDrift + sw.lose)) > 1e-9 || Math.abs(q.d - l.d) > 1e-9) throw new Error(`a won contract should push the front back and a lost or abandoned one let it rise: ${w.d} ${l.d} ${q.d}`);
+  if (!w.rep.sections.some(s => s.h === 'The front')) throw new Error('the debrief should say what happened to the front');
+  if (frontSwing(c.board.find(x => x.type === 'scrap')!).win !== 0 || !(frontSwing({ ...m, diff: 5 }).win > frontSwing({ ...m, diff: 2 }).win)) throw new Error('salvage runs should not move the front, and more stars should push it further');
+  const lost: typeof c = JSON.parse(JSON.stringify(c)); lost.front = 99.5; endWeek(lost); if (lost.over !== 'lost' || lost.front !== 100) throw new Error('at 100 the war should be lost');
+  const won: typeof c = JSON.parse(JSON.stringify(c)); won.front = 0.5; const mw = won.board.find(x => x.id === m.id)!, rw: typeof base = JSON.parse(JSON.stringify(base)); rw.outcome = 'win'; mw.diff = 5; applyResult(won, mw, rw);
+  if (won.over !== 'won' || !won.won) throw new Error('at 0 the war should be won');
+  parse(JSON.stringify(lost));
+  console.log(`front: starts at ${ECON.frontStart}%, +${ECON.frontDrift} a week; a won 1★ contract moved it ${w.d.toFixed(1)} in its week, a lost one +${l.d.toFixed(1)}; 5★ pushes back ${frontSwing({ ...m, diff: 5 }).win}; lost at 100, won at 0`);
 }

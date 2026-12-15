@@ -57,8 +57,18 @@ export interface Mission {
 }
 export interface ShopItem { id: string; price: number }
 /** An offer waiting for the player: a squad's best pilot earned a promotion, or (`join`) someone from the other side asks to fly for you. */
-export interface Promotion { squadId: string; name: string; path: 'ace' | 'elite'; lineage: Lineage; join?: { rel: string; unit: string; week: number } }
+export interface Promotion { squadId: string; name: string; path: 'ace' | 'elite'; lineage: Lineage; join?: { rel: string; unit: string; week: number }; lead?: boolean }
 export interface WeekLog { week: number; lines: string[]; net: number }
+/**
+ * The main character. `id` is their ace's id, or '' while they are still an ordinary pilot in the squad `squad`.
+ * `nature` decides what a loss does to them, `mood` is the feeling they carry into the next missions, `bonds` counts the missions flown with each friend
+ * (`lost` is the week that friend died), `story` is their life as the campaign wrote it, `end` is set when it is over.
+ */
+export interface Lead {
+  id: string; name: string; since: number; fell?: number; squad?: string; nature?: string; talent?: string;
+  bonds?: Record<string, { name: string; n: number; lost?: number }>; mood?: { k: string; left: number }; story?: { w: number; t: string }[];
+  n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
+}
 export interface Campaign {
   v: number; seed: number; rng: number; name: string; faction: Side; week: number; funds: number; hq: number;
   squads: Squad[]; heroes: Hero[]; rivals: Hero[]; inv: Record<string, number>; shop: ShopItem[]; board: Mission[];
@@ -67,7 +77,7 @@ export interface Campaign {
   /** Enemy suits taken after won battles and not yet dealt with, by `variant:generation`; and how many of each the lab has studied so far. */
   captured?: Record<string, number>; study?: Record<string, number>;
   /** The main character: one ace the player names. Cannot be killed before the last story contract. `fell` is the week they died. */
-  lead?: { id: string; name: string; since: number; fell?: number };
+  lead?: Lead;
   /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
   record?: { blood: number; mercy: number; met: number; hunted: number };
   /** The front: the share of the world the enemy holds, 0 to 100. At 100 the war is lost, at 0 it is won. `over` is set when either happens. */
@@ -88,6 +98,8 @@ export interface HeroDef {
   hpPct: number; xp?: number; grow?: Stats; x?: number; y?: number;
   /** The main character in a contract where they cannot die: a shot that would have killed them leaves them alive in the wreck. */
   lead?: boolean;
+  /** Added to the roll that decides whether a pilot gets out of a destroyed suit alive (the main character in the last story contract). */
+  fate?: number;
 }
 export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }
 export interface Rec {

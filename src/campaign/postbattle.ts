@@ -2,6 +2,7 @@
 import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { frontSwing, genBoard, tooEasy } from './missions';
+import { lifeAfter, lifeBefore, lifeWeek, tell } from './life';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
 import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec } from './state';
 
@@ -136,6 +137,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const roadShare = tooEasy(c, m) ? EASY_SHARE : 1; // worked out before the win record changes
   if (roadShare < 1) army.push('This contract was well below your army\'s level: Road to Ace progress was halved');
   let bounty = 0, shares = 0, repairs = 0, enemyDown = 0;
+  const snap = lifeBefore(c);
   const fx = recordEffects(c); // the war record as it stood going into this battle
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
@@ -153,7 +155,8 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         rep.units!.push(line); if (early) line.notes.push('Withdrew early: half XP'); else if (u.withdrew) line.notes.push('Called back on its last suits');
         s.kills += sum(u.rec.kills); s.suits = u.suits + back;
         s.xp = Math.round((s.xp + gain) * (1 - (0.6 * lost) / 5));
-        if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare; s.starKill += u.rec.killXP * roadShare; }
+        const mine = !!c.lead && !c.lead.id && c.lead.squad === s.id, fast = mine && c.lead!.talent === 'quick' ? ECON.quick : 1; // the main character is this squad's pilot on the Road to Ace
+        if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare * fast; s.starKill += u.rec.killXP * roadShare * fast; }
         if (s.elite && u.suits > 0) { // the commander learns from the squad's battles
           const e = s.elite; e.xp = (e.xp ?? 0) + gain; e.lvl ??= 0; e.gains ??= [];
           while (e.lvl < CMD_XP.length && e.xp >= CMD_XP[e.lvl]) {
@@ -170,9 +173,9 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         s.rank = rank; s.gains.length = Math.min(s.gains.length, rank * SQUAD_POINTS);
         line.lv1 = s.rank; if (s.rank > before) line.ups = got.slice(0, (s.rank - before) * SQUAD_POINTS); else if (s.rank < before) line.notes.push('Lost a level to green replacements');
         if (s.elite && u.suits === 0) { if (u.eliteKia) { c.memorial.push(`${s.elite.name}, commander of ${s.name} — week ${c.week}`); line.notes.push(`${s.elite.name}, commander of ${s.name}, was killed`); s.elite = null; } else line.notes.push(`${s.elite.name} ejected and will lead ${s.name} again`); }
-        if (u.suits > 0 && s.starXP >= PROMOTE_XP && !s.elite && !c.pending.some(p => p.squadId === s.id)) {
-          const path = s.starKill / s.starXP >= 0.6 ? 'ace' : 'elite', name = pilotName(r);
-          c.pending.push({ squadId: s.id, name, path, lineage: VAR_LINEAGE[s.variant] }); pilots.push(`${name} of ${s.name} squad has earned a promotion — decide it at the base`);
+        if (u.suits > 0 && s.starXP >= PROMOTE_XP && (!s.elite || mine) && !c.pending.some(p => p.squadId === s.id)) {
+          const path = mine || s.starKill / s.starXP >= 0.6 ? 'ace' : 'elite', name = mine ? c.lead!.name : pilotName(r);
+          c.pending.push({ squadId: s.id, name, path, lineage: VAR_LINEAGE[s.variant], ...(mine ? { lead: true } : {}) }); pilots.push(`${name} of ${s.name} squad has earned a promotion — decide it at the base`);
         }
         continue;
       }
@@ -183,7 +186,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = u.injured;
       rankUp(p, pilots, false, u.rank, u.ups); line.lv1 = p.rank; line.ups = [...u.ups];
       const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[0] - (u.kia ? 1 : 0));
-      if (ft.length) { const n = award(p, ft); p.points += n; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
+      if (ft.length) { const n = award(p, ft) + (c.lead?.id === h.id && c.lead.talent === 'survivor' && ft.some(f => f[0] === 'brink') ? 1 : 0); p.points += n; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
       const value = suitSpec(p, h.suit).value;
       if (u.kia) {
         // A dead ace is not replaced: the custom suit is lost with its pilot and the Headquarters place is free again. Aces only come from squads (or, later, recruiting).
@@ -323,6 +326,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   if (m.type !== 'scrap') sec('The front').push(`The enemy held ${f0.toFixed(1)}% of the world. This contract ${move < 0 ? `pushed them back ${(-move).toFixed(1)}` : move > 0 ? `let them advance ${move.toFixed(1)}` : 'changed nothing'}, and the week brought them ${(c.over ? 0 : ECON.frontDrift).toFixed(1)}. They now hold ${clamp(c.front + (c.over ? 0 : ECON.frontDrift), 0, 100).toFixed(1)}%`);
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
+  lifeAfter(c, m, res, snap);
   endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));
   return rep;
 }
@@ -349,7 +353,7 @@ export function endWeek(c: Campaign, rep?: Report, flew: string[] = []) {
     if (h.pilot.injured > 0) h.pilot.injured--;
     if (h.suit.repair > 0) h.suit.repair--;
     const p = h.suit.pending;
-    if (p && --p.weeks <= 0) { h.suit.lineage = p.lineage; h.suit.gen = p.gen; h.suit.pending = null; h.suit.tunedFor = h.pilot.id; lines.push(`${h.pilot.name}'s ${LINEAGES[p.lineage].n} Gen ${p.gen} suit is ready`); }
+    if (p && --p.weeks <= 0) { h.suit.lineage = p.lineage; h.suit.gen = p.gen; h.suit.pending = null; h.suit.tunedFor = h.pilot.id; lines.push(`${h.pilot.name}'s ${LINEAGES[p.lineage].n} Gen ${p.gen} suit is ready`); if (c.lead?.id === h.id) tell(c, `Their suit was rebuilt as a ${LINEAGES[p.lineage].n} Gen ${p.gen}`); }
   }
   if (c.research && --c.research.weeks <= 0) { c.gens[c.research.variant] = c.research.gen; lines.push(`Research finished: every ${VARIANTS[c.research.variant].name} squad now fields Gen ${c.research.gen} suits`); c.research = null; }
   if (c.funds < 0) { give(c, 'spare', ECON.debtSpares); lines.push(`In debt: your backers sent ${ECON.debtSpares} crates of spare suit parts`); }
@@ -357,6 +361,7 @@ export function endWeek(c: Campaign, rep?: Report, flew: string[] = []) {
   c.log.push({ week: c.week, lines, net: rep ? rep.net : -paid }); if (c.log.length > 60) c.log.shift();
   // The front moves every week, mission or not. At 100 the enemy holds the world and the war is lost; at 0 it is won.
   if (!c.over) { c.front = clamp((c.front ?? ECON.frontStart) + ECON.frontDrift, 0, 100); if (c.front >= 100) { c.over = 'lost'; lines.push('The enemy holds the whole world. The war is lost'); } else if (c.front <= 0) { c.over = 'won'; c.won = true; lines.push('The enemy holds nothing. The war is won'); } }
+  lifeWeek(c);
   c.week++;
   // The third force: from this week a small group with machines far better than either army's starts breaking into battles and attacking both sides.
   if (c.week >= ECON.thirdWeek && !c.rivals.some(h => h.third)) roll(c, r => { for (let i = 0; i < ECON.thirdStart; i++) { const h = thirdAce(c, r); h.history.push(`Week ${c.week}: first seen with the third force`); c.rivals.push(h); } c.log[c.log.length - 1]?.lines.push('A third force has appeared. It says it will end the war by attacking both armies, and its machines are far better than anything in the field'); });

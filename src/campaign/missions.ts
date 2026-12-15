@@ -5,6 +5,7 @@ import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
 import { heroDef, heroReady, nid, recordEffects, roll } from './state';
 import { typicalGains } from '../core/levels';
+import { leadFate, leadMods } from './life';
 import { SQUAD_RANK_XP } from '../core/config';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
@@ -116,7 +117,7 @@ const STORY: Record<'blood' | 'mercy' | 'even', string>[] = [
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
   const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
-    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map(h => ({ ...heroDef(h), lead: leadSafe(c, m) && h.id === c.lead!.id })) }; // Headquarters sets how many aces can fly in one mission
+    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map(h => { const d = heroDef(h); if (h.id !== c.lead?.id) return d; const md = leadMods(c); return { ...d, spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, lead: leadSafe(c, m), fate: lastStory(m) ? leadFate(c) : 0 }; }) }; // Headquarters sets how many aces can fly in one mission
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
   const foe: ArmyDef = { ship: m.type !== 'scrap', squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(heroDef) };
   const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],

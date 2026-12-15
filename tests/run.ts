@@ -131,7 +131,7 @@ import { orderGuard, orderMove } from '../src/sim/battle';
 /* ---------- single-unit withdraw, research ---------- */
 import { orderWithdraw } from '../src/sim/battle';
 import { startResearch } from '../src/campaign/actions';
-import { endWeek } from '../src/campaign/postbattle';
+import { endWeek, weeklyCost } from '../src/campaign/postbattle';
 {
   const G = createBattle({ seed: 3, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', skipDeploy: true, armies: [{ ship: true, heroes: [], squads: [{ ref: 'a', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1 }, { ref: 'b', name: 'B', variant: 'H', suits: 5, rank: 0, ai: false, aggr: 1, gen: 3 }] }, { ship: true, heroes: [], squads: [{ ref: 'e', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1 }] }] });
   const a = G.U.find(u => u.ref === 'a')!, b = G.U.find(u => u.ref === 'b')!; orderWithdraw(G, [a]);
@@ -328,4 +328,14 @@ import { endWeek } from '../src/campaign/postbattle';
   const pr = { dmg: { melee: 0, rifle: 300, sniper: 0, artillery: 500 }, flank: 0, total: 800, dodged: 0, shotAt: 0, taken: 0, weak: 0, hits: 10, battles: 3, lowHp: 0, heroKills: 0, lock: 400 };
   if (lineageOf(pr) !== 'multilock' || lineageOf({ ...pr, lock: 0 }) === 'multilock') throw new Error('a pilot who does much of the damage with lock-on weapons should be offered the Multi-lock frame');
   console.log(`lock-on: locks ${gen.locks} on a general frame and ${ml.locks} on a Multi-lock frame at Reaction 7; squads hit in 10 s: rifle ${rifle.hit}, launcher ${gen.hit}, Multi-lock launcher ${ml.hit}; Focus spent ${gen.spent.toFixed(0)}; drone rack needs a Mk II generator and is sold from week 10`);
+}
+
+/* ---------- the faction's war budget pays the squads' own wages; commanders and aces stay the player's cost ---------- */
+{
+  const c = newCampaign('Budget', 0, 6060, true), w = weeklyCost(c);
+  const squads = c.squads.reduce((n, s) => n + Math.round((ECON.squadWage[s.rank] * s.suits) / 5), 0), own = c.squads.filter(s => s.elite).length * ECON.eliteWage + c.heroes.reduce((n, h) => n + ECON.heroWage[h.pilot.rank], 0);
+  if (w.budget !== squads || w.wages !== squads + own || !(own > 0)) throw new Error(`the war budget should equal the squads' own wages: budget ${w.budget}, squads ${squads}, wages ${w.wages}`);
+  const before = c.funds; endWeek(c);
+  if (before - c.funds !== own + ECON.upkeep) throw new Error(`a week should cost the player only commanders, aces and upkeep: paid ${before - c.funds}, expected ${own + ECON.upkeep}`);
+  console.log(`war budget: wages ${w.wages}, of which the faction pays ${w.budget}; the player paid ${before - c.funds} for the week (commanders, aces, upkeep)`);
 }

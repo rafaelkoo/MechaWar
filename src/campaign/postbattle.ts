@@ -129,13 +129,16 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = u.injured;
       rankUp(p, pilots, false, u.rank, u.ups); line.lv1 = p.rank; line.ups = [...u.ups];
       const value = suitSpec(p, h.suit).value;
+      if (u.kia) {
+        // A dead ace is not replaced: the custom suit is lost with its pilot and the Headquarters place is free again. Aces only come from squads (or, later, recruiting).
+        c.memorial.push(`${p.name}, ${RANK_NAMES[p.rank]} — ${p.kills} kills — week ${c.week}`);
+        c.heroes = c.heroes.filter(q => q !== h);
+        pilots.push(`${p.name} was killed in action. The ${LINEAGES[h.suit.lineage].n} suit was lost with its pilot`);
+        continue;
+      }
       if (u.destroyed) { h.suit.repair = 1; h.suit.hpPct = 1; repairs += Math.round(value * 0.5); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }
       else { repairs += Math.round((1 - u.hpPct) * value * 0.3); h.suit.hpPct = 1; }
-      if (u.kia) {
-        c.memorial.push(`${p.name}, ${RANK_NAMES[p.rank]} — ${p.kills} kills — week ${c.week}`);
-        h.pilot = newPilot(c, pilotName(r), 1, { re: 3, pi: 3, sh: 3, me: 3, en: 3, co: 1 }); h.pilot.path = null;
-        pilots.push(`${p.name} was killed in action. ${h.pilot.name}, a recruit, takes over the suit (tuned to its old pilot: −2 attack, −2 defence)`);
-      } else if (u.injured) { p.injured = 1; pilots.push(`${p.name} is injured and misses the next mission`); }
+      if (u.injured) { p.injured = 1; pilots.push(`${p.name} is injured and misses the next mission`); }
     }
     // Enemy aces: they grow, get hurt, die or come back changed.
     for (const u of res.units.filter(x => x.side === 1 && x.type === 'hero')) {

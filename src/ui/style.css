@@ -79,7 +79,7 @@ label{display:inline-flex;gap:6px;align-items:center}
   clip-path:polygon(0 0,calc(100% - var(--cut) + .6px) 0,100% calc(var(--cut) - .6px),100% 100%,calc(var(--cut) - .6px) 100%,0 calc(100% - var(--cut) + .6px))}
 .pan::after,.box::after,.bt .info::after{content:"";position:absolute;left:0;top:0;width:30px;height:2px;background:var(--acc)}
 .pan{padding:11px 13px 12px}
-.pan.note{--b:var(--warn);margin-bottom:10px}.pan.note::after{width:3px;height:100%;background:var(--warn)}
+.pan.note{--b:var(--warn);margin-bottom:10px}.pan.alert{margin:8px 0 2px;font-size:13px}.pan.note .cost{max-width:520px;margin-top:6px}.pan.alert b{color:var(--warn)}.pan.note::after{width:3px;height:100%;background:var(--warn)}
 .sw{display:inline-block;width:9px;height:9px;outline:1px solid var(--dim);outline-offset:1px;margin-right:7px;vertical-align:baseline}
 .tag{--c:var(--dim);display:inline-block;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;padding:1px 10px;margin:1px 2px 1px 0;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
 .tag.r{--c:var(--bad)}.tag.g{--c:var(--good)}.tag.y{--c:var(--warn)}

@@ -154,7 +154,8 @@ function updVis(G: Battle) {
     if (u.type === 'ship') continue;
     const o = (1 - u.side) as Side; u.vis[u.side] = true;
     if (!targetable(u)) { u.vis[o] = false; continue; }
-    const hid = u.type !== 'turret' && inForest(T, u.x, u.y) && u.firedT <= 0; let v = false;
+    const hid = u.type !== 'turret' && inForest(T, u.x, u.y) && u.firedT <= 0; let v = u.firedT > 0 && u.type !== 'turret'; // muzzle flash: whoever has just fired can be seen, however far away
+    if (v) { u.vis[o] = true; continue; }
     for (const w of G.U) {
       if (w.side !== o || !targetable(w)) continue;
       const d = d2(u, w), hill = w.type !== 'ship' && onHill(T, w.x, w.y);

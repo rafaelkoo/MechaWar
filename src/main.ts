@@ -51,6 +51,12 @@ const scarTip = (q: Pilot['scars'][number]) => q.k === 'adapted' ? `Adapted vs $
   : `Fears ${q.vsName}\n−3 attack and −3 defence within 60 m of this pilot.\nWill not chase them and pulls back sooner.`;
 const scarTags = (p: Pilot, fear: string, other: string) => p.scars.map(q => tagT(q.k === 'adapted' ? `Adapted vs ${METHOD_NAMES[q.method!]}` : q.k === 'augmented' ? 'Augmented' : `${q.k === 'grudge' ? 'Grudge:' : 'Fears'} ${q.vsName}`, scarTip(q), q.k === 'fear' ? fear : other)).join('');
 const triumphTags = (p: Pilot) => (Object.keys(p.triumphs) as Method[]).map(m => tagT(`${TRIUMPH_STEP[p.triumphs[m]!]} ${METHOD_NAMES[m]}`, triumphTip(m, p.triumphs[m]!), 'y')).join('');
+/** A warning when the enemy in a contract fields newer suits than the player's squads (all of them, or just the ones picked to go). */
+function genAlert(c: Campaign, m: Mission, ids?: string[]): string {
+  const eg = Math.max(1, ...m.squads.map(q => q.gen ?? 1)); if (eg < 2) return '';
+  const behind = [...new Set(c.squads.filter(q => q.suits > 0 && (!ids || ids.includes(q.id)) && c.gens[q.variant] < eg).map(q => q.variant))]; if (!behind.length) return '';
+  return `<div class="pan note alert"><b>Warning: the enemy fields Gen ${eg} suits.</b> Your ${behind.map(v => VARIANTS[v].name).join(', ')} squads are still Gen ${Math.min(...behind.map(v => c.gens[v]))}, so they will be outgunned. Research newer suits in the Factory first, or take a contract with fewer stars.</div>`;
+}
 const meter = (v: number, max: number) => `<div class="meter ${v > max ? 'over' : ''}"><i style="width:${Math.min(100, (v / max) * 100)}%"></i></div>`;
 const rankName = (h: Hero) => (h.pilot.rank === 4 && h.pilot.path === 'elite' ? 'Elite' : RANK_NAMES[h.pilot.rank]);
 function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(() => { if (S.toast === s) { S.toast = ''; render(); } }, 3200); }
@@ -88,11 +94,13 @@ function missions(c: Campaign): string {
   const w = weeklyCost(c), short = c.squads.filter(s => s.suits < 5), cost = short.reduce((a, s) => a + refillCost(s, c.gens[s.variant]), 0);
   let h = '';
   for (const [i, p] of c.pending.entries()) {
-    const sq = c.squads.find(s => s.id === p.squadId), orphans = c.heroes.filter(x => x.pilot.rank < 4);
+    const sq = c.squads.find(s => s.id === p.squadId), orphans = c.heroes.filter(x => x.pilot.rank < 4), wk = weeklyCost(c), bill = wk.wages + wk.upkeep;
     h += `<div class="pan note"><h2>Promotion: ${esc(p.name)}</h2><p>${esc(p.name)} of ${esc(sq?.name ?? '?')} squad has fought well enough to become ${p.path === 'ace' ? 'an Ace' : 'an Elite'}. Their style suits a <b>${LINEAGES[p.lineage].n}</b> frame.</p><div class="row">
       ${btn('promote', `${i}:new`, `New custom suit — ${money(NEW_SUIT_COST)}`, '', c.heroes.length >= c.hq, c.heroes.length >= c.hq ? `Headquarters level ${c.hq} supports ${c.hq} custom suits. Upgrade it in Factory & shop.` : '')}
       ${orphans.map(o => btn('promote', `${i}:${o.id}`, `Take over ${esc(o.pilot.name)}'s suit`)).join('')}
-      ${btn('promote', `${i}:elite`, 'Make squad commander', '', !!sq?.elite, sq?.elite ? 'This squad already has a commander' : 'Commander squads steady nearby units')}${btn('promote', `${i}:stay`, 'Not now')}</div></div>`;
+      ${btn('promote', `${i}:elite`, 'Make squad commander', '', !!sq?.elite, sq?.elite ? 'This squad already has a commander' : 'Commander squads steady nearby units')}${btn('promote', `${i}:stay`, 'Not now')}</div>
+      <div class="cost"><div class="lbl">What it costs each week</div><div class="sr"><span>Weekly bill now</span><b>${money(bill)}</b></div><div class="sr"><span>As an Ace</span><b>${money(bill + ECON.heroWage[4])} a week (+${money(ECON.heroWage[4])})</b></div><div class="sr"><span>As squad commander</span><b>${money(bill + ECON.eliteWage)} a week (+${money(ECON.eliteWage)})</b></div>
+      <p class="small dim">An Ace also needs a custom suit (${money(NEW_SUIT_COST)} once) and keeps ${Math.round(ECON.killShare[4] * 100)}% of their kill bounties. The wage rises to ${money(ECON.heroWage[5])} a week as a Legend.</p></div></div>`;
   }
   if (short.length) h += `<div class="pan note"><b>${short.length} squad${short.length > 1 ? 's are' : ' is'} under strength.</b> ${c.inv.spare ? `${c.inv.spare} spare suit parts in store. ` : ''}${btn('refillall', '', `Refill all — up to ${money(cost)}`)}${c.funds < cost ? ` <span class="small dim">Replacement suits can be bought on credit, down to ${money(ECON.debtFloor)}.</span>` : ''}</div>`;
   if (c.won) h += `<div class="pan note"><b>The war is won.</b> You can keep taking contracts for as long as you like.</div>`;
@@ -109,7 +117,7 @@ function missions(c: Campaign): string {
       ${fieldPreview(genTerrain(cur.seed, cur.type === 'scrap'))}
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
       <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>
-      <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>
+      <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}
       <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
       <div class="row">${btn('take', cur.id, 'Take mission', 'go')}</div></div>`;
   }
@@ -244,7 +252,7 @@ function brief(c: Campaign, m: Mission): string {
       <p class="small dim">Control (AI or you) can be changed per card during the battle.</p></div>
     <div class="pan det"><div class="lbl">${TYPE_NAMES[m.type]}</div><h2>${esc(m.name)}</h2><div>${m.diff ? tag('Difficulty ' + '★'.repeat(m.diff), m.diff >= 4 ? 'r' : '') : tag('Low risk', 'g')}${m.pay ? tag(`Pays ${money(m.pay)}`, 'g') : ''}</div>
       ${fieldPreview(genTerrain(m.seed, m.type === 'scrap')).replace('class="field"', 'class="field big"')}<p class="small dim">Your ship starts on the left, the enemy on the right.</p>
-      <div class="lbl">Objective</div><p>${esc(m.desc)}</p><div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>
+      <div class="lbl">Objective</div><p>${esc(m.desc)}</p><div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
 }
 /** One row of the debrief's army table: suits left as pips (or an ace's suit health as a bar), the level change, what was learned, kills. */

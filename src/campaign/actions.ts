@@ -106,3 +106,26 @@ export function promote(c: Campaign, p: Promotion, choice: string): string {
   if (h.suit.tunedFor !== old) h.suit.tunedFor = h.pilot.id; else h.suit.tunedFor = h.pilot.id;
   s.xp = Math.round(s.xp * 0.85); return done();
 }
+
+/* ---------- captured enemy suits: sell them, keep them as spare parts, or let the lab copy a newer generation ---------- */
+export const capKey = (k: string) => { const [v, g] = k.split(':'); return { v: v as VarKey, gen: +g }; };
+export const capValue = (k: string) => { const { v, gen } = capKey(k); return Math.round((VARIANTS[v].price / 5) * (1 + ECON.genRefill * (gen - 1)) * ECON.capSell); };
+const takeCap = (c: Campaign, k: string, n: number) => { c.captured![k] -= n; if (c.captured![k] <= 0) delete c.captured![k]; };
+export function sellCaptured(c: Campaign, k: string): string { const n = c.captured?.[k] ?? 0; if (!n) return 'Nothing of that kind is held'; c.funds += n * capValue(k); takeCap(c, k, n); return ''; }
+export function spareCaptured(c: Campaign, k: string): string { const n = c.captured?.[k] ?? 0; if (!n) return 'Nothing of that kind is held'; give(c, 'spare', n); takeCap(c, k, n); return ''; }
+/** Why the lab cannot use this kind of captured suit, or '' when it can. */
+export function studyBlock(c: Campaign, k: string): string {
+  const { v, gen } = capKey(k);
+  if (gen < 2) return 'Gen 1 suits teach the lab nothing';
+  if (c.gens[v] >= gen) return `Your ${VARIANTS[v].name} squads already field Gen ${gen}`;
+  if (c.gens[v] < gen - 1) return `Your ${VARIANTS[v].name} squads need Gen ${gen - 1} first`;
+  return '';
+}
+/** The lab takes captured suits apart: after enough of one kind, every squad of that type moves up to that generation at no research cost. */
+export function studyCaptured(c: Campaign, k: string): string {
+  const n = c.captured?.[k] ?? 0, e = n ? studyBlock(c, k) : 'Nothing of that kind is held'; if (e) return e;
+  const { v, gen } = capKey(k); c.study ??= {};
+  const use = Math.min(n, ECON.capStudy - (c.study[k] ?? 0)); c.study[k] = (c.study[k] ?? 0) + use; takeCap(c, k, use);
+  if (c.study[k] >= ECON.capStudy) { c.gens[v] = gen; delete c.study[k]; if (c.research && c.research.variant === v && c.research.gen <= gen) c.research = null; }
+  return '';
+}

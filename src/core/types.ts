@@ -55,6 +55,8 @@ export interface Campaign {
   squads: Squad[]; heroes: Hero[]; rivals: Hero[]; inv: Record<string, number>; shop: ShopItem[]; board: Mission[];
   blueprints: Lineage[]; bpOffer: Lineage | null; pending: Promotion[]; log: WeekLog[]; memorial: string[];
   scrapStreak: number; scrapArea: number; pity: number; protos: number; storyDone: number; nid: number; won: boolean; rep: number; gens: Record<VarKey, number>; research: { variant: VarKey; gen: number; weeks: number } | null; easy: boolean;
+  /** Enemy suits taken after won battles and not yet dealt with, by `variant:generation`; and how many of each the lab has studied so far. */
+  captured?: Record<string, number>; study?: Record<string, number>;
 }
 
 /* ---------- battle setup / result ---------- */
@@ -77,10 +79,10 @@ export interface Rec {
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
-  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; rank: number; ups: (keyof Stats)[]; grow: Stats;
+  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; gone?: boolean; morale?: number; gen?: number; rank: number; ups: (keyof Stats)[]; grow: Stats;
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {
   outcome: 'win' | 'lose' | 'retreat' | 'draw'; why: string; t: number; units: UnitResult[]; duels: Duel[]; banked: Loot[];
-  score: [number, number]; shipLost: [boolean, boolean];
+  score: [number, number]; shipLost: [boolean, boolean]; shipHp?: [number, number];
 }

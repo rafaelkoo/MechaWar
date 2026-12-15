@@ -1,14 +1,14 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
 import './ui/style.css';
-import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
+import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
-import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { swarmRoster, swarmSetup } from './campaign/swarm';
 import { GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
+import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -344,13 +344,23 @@ function hangar(c: Campaign): string {
 function factory(c: Campaign): string {
   const blurb: Record<VarKey, string> = { A: 'Machine guns and knives. The all-rounder.', M: 'Heat axes and shields. Closes in and hunts snipers and artillery.', H: 'Gatlings and thick armour. Holds the front.', S: 'Long rifles. Fragile, deadly to heavies, must stand still to fire.', B: 'Indirect cannon fire. Breaks groups and wears down aces.', T: 'Repairs nearby suits and restores ace Focus. Jams enemy legs and weapons, and fires flash shells that blind whoever is near, your own units included.' };
   const inv = Object.keys(c.inv), full = c.squads.length >= ECON.maxSquads;
-  const secs: [string, string, string][] = [['build', 'Build squads', `${c.squads.length}/${ECON.maxSquads}`], ['research', 'Research', c.research ? `${c.research.weeks} wk left` : 'Labs free'], ['shop', 'Parts shop', `${c.shop.length} in stock`], ['store', 'Store', `${inv.length} kinds`], ['hq', 'Headquarters & blueprints', `Level ${c.hq}`]];
+  const secs: [string, string, string][] = [['build', 'Build squads', `${c.squads.length}/${ECON.maxSquads}`], ['research', 'Research', c.research ? `${c.research.weeks} wk left` : 'Labs free'], ['shop', 'Parts shop', `${c.shop.length} in stock`], ['store', 'Store', `${inv.length} kinds`], ['ship', 'Mothership', SHIP_KEYS.map(k => c.ship?.[k] ?? 1).join('/')], ['hq', 'Headquarters & blueprints', `Level ${c.hq}`]];
   const cur = secs.some(q => q[0] === S.fsel) ? S.fsel : 'build';
   const lrow = (name: string, sub: string, right: string) => `<div class="lrow"><div><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}</div><div class="row">${right}</div></div>`;
   let d = '';
   if (cur === 'build') d = `<div class="lbl">Mass-produced squads</div>${VAR_KEYS.map(v => lrow(`${VARIANTS[v].name} squad`, blurb[v] + (c.gens[v] > 1 ? ` Built as Gen ${c.gens[v]}.` : ''), btn('buysq', v, `Build — ${money(VARIANTS[v].price)}`, '', full, full ? 'Your army is at its squad limit' : ''))).join('')}`;
   else if (cur === 'research') d = `<div class="lbl">Mass-produced generations</div><p class="small dim">A new generation upgrades every squad of that type at once. Gen 2: HP +20%, armour +1, damage +10%. Gen 3: HP +40%, armour +2, damage +20%, pilot skill +1. Replacement suits cost ${ECON.genRefill * 100}% more per generation. One project at a time.</p>${c.research ? `<p class="acc">In the labs: ${VARIANTS[c.research.variant].name} Gen ${c.research.gen}, ${c.research.weeks} week${c.research.weeks > 1 ? 's' : ''} to go.</p>` : ''}
     ${VAR_KEYS.map(v => { const g = c.gens[v], n = g + 1; return lrow(VARIANTS[v].name, `Now Gen ${g}`, n > 3 ? '<span class="dim small">Top generation</span>' : btn('research', v, `Research Gen ${n} — ${money(ECON.researchCost[n])}, ${ECON.researchWeeks[n]} weeks`, '', !!c.research, c.research ? 'The labs are busy' : '')); }).join('')}`;
+  else if (cur === 'ship') {
+    const P = SHIP_PARTS, mk = (n: number) => `Mk ${'I'.repeat(n)}`, sp = shipOf(c);
+    const what: Record<ShipKey, (n: number) => string> = {
+      hull: n => `${P.hull[n]!.hp.toLocaleString()} health, armour ${P.hull[n]!.arm}`, guns: n => `${P.guns[n]!.dmg} damage a shot, reach ${P.guns[n]!.rng} m`,
+      beam: n => `${P.beam[n]!.dmg} to every suit in a line ${P.beam[n]!.width} m wide and ${P.beam[n]!.range} m long, every ${P.beam[n]!.cd} s`, engine: n => `${P.engine[n]!.speed} m/s`, hangar: n => `${P.hangar[n]!.slots} aces can land at once`,
+    };
+    d = `<div class="lbl">Mothership</div><p class="small">In battle the mothership can be selected and moved (slowly), and fires its main cannon along the line where it hits the most enemy suits. Your own units in that line are hurt too. If it is sunk the battle is lost and the repairs cost ${money(shipRepair(c))}.</p>
+      ${SHIP_KEYS.map(k => { const lv = c.ship?.[k] ?? 1, top = lv >= 3, price = top ? 0 : P[k][lv + 1]!.price, poor = c.funds < price; return lrow(`${SHIP_NAMES[k]} ${mk(lv)}`, `${what[k](lv)}${top ? '' : ` · next: ${what[k](lv + 1)}`}`, top ? '<span class="dim small">Best there is</span>' : btn('shippart', k, `${mk(lv + 1)} — ${money(price)}`, '', poor, poor ? `That costs ${money(price)}. You have ${money(c.funds)}.` : '')); }).join('')}
+      <p class="small dim">Upkeep ${money(shipUpkeep(c))} a week: every Mk above the first adds ${money(SHIP_RULES.upkeep)}. Speed ${sp.speed} m/s.</p>`;
+  }
   else if (cur === 'shop') d = `<div class="lbl">This week's stock</div>${c.shop.map(q => lrow(esc(itemName(q.id)), '', `<b class="price">${money(itemPrice(q.id))}</b>${btn('buy', q.id, 'Buy')}`)).join('') || '<p class="dim">Sold out until next week.</p>'}<p class="small dim">Parts are fitted in the Hangar.</p>`;
   else if (cur === 'store') d = `${capturedPanel(c)}<div class="lbl">In store</div>${inv.map(k => lrow(esc(itemName(k)), `×${c.inv[k]} owned`, btn('sell', k, `Sell one — ${money(itemPrice(k) * ECON.sell)}`))).join('') || '<p class="dim">Empty.</p>'}`;
   else d = `<div class="lbl">Headquarters</div><p>Level ${c.hq}: ${c.hq} ${c.hq > 1 ? 'aces' : 'ace'} can fly in one mission. You can keep as many aces as you like. ${c.hq < ECON.hqMax ? btn('hq', '', `Upgrade — ${money(hqCost(c))}`) : 'Top level.'}</p><div class="lbl">Flagship blueprints</div><p>${c.blueprints.length ? `Owned: ${c.blueprints.map(l => tag(LINEAGES[l].n + ' Gen 3', 'y')).join('')}<br>` : ''}
@@ -516,7 +526,7 @@ type SwarmBest = { won: boolean; t: number; wave: number };
 function swarmBest(): SwarmBest | null { try { const b = JSON.parse(localStorage.getItem(SWARMKEY) ?? 'null'); return b && typeof b.t === 'number' ? b : null; } catch { return null; } }
 const fmtT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function swarmFight() {
-  const seed = (Math.random() * 2 ** 31) | 0, { setup, aces } = swarmSetup(legacy(), seed); if (!aces.length) return;
+  const seed = (Math.random() * 2 ** 31) | 0, { setup, aces } = swarmSetup(legacy(), seed, loadMeta().up); if (!aces.length) return;
   const G = createBattle(setup);
   S.screen = 'battle'; root.innerHTML = '';
   S.unmount = mountBattle(root, G, { title: 'The Swarm', objective: `Destroy ${SWARM.openAt} swarm suits to open the core, then keep an ace there for ${SWARM.need} seconds.`, colors: [FACTIONS[0], { col: '#cbd5e1', dark: '#475569' }], canRetreat: true, onEnd: res => {
@@ -594,6 +604,7 @@ function act(a: string, v: string) {
     else if (a === 'disband') e = disband(c, v);
     else if (a === 'sqai' && s) s.ai = !s.ai;
     else if (a === 'buysq') e = buySquad(c, v as VarKey);
+    else if (a === 'shippart') e = buyShipPart(c, v as ShipKey);
     else if (a === 'buy') e = buyItem(c, v);
     else if (a === 'sell') sellItem(c, v);
     else if (a === 'capsell') e = sellCaptured(c, v);

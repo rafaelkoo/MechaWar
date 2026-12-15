@@ -96,6 +96,8 @@ export interface Campaign {
   scrapStreak: number; scrapArea: number; pity: number; protos: number; storyDone: number; nid: number; won: boolean; rep: number; gens: Record<VarKey, number>; research: { variant: VarKey; gen: number; weeks: number } | null; easy: boolean;
   /** The war level this campaign is fought at: 0 is the ordinary war. See WAR in config. */
   war?: number;
+  /** The mothership's parts, Mk 1 to 3 each. */
+  ship?: Record<import('./config').ShipKey, number>;
   /** Enemy suits taken after won battles and not yet dealt with, by `variant:generation`; and how many of each the lab has studied so far. */
   captured?: Record<string, number>; study?: Record<string, number>;
   /** The main character: one ace the player names. Cannot be killed before the last story contract. `fell` is the week they died. */
@@ -135,7 +137,7 @@ export interface HeroDef {
   /** Added to the roll that decides whether a pilot gets out of a destroyed suit alive (the main character in the last story contract). */
   fate?: number;
 }
-export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }
+export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][]; /** The mothership's parts, as a spec; without it the ship is the standard one. */ shipSpec?: import('./config').ShipSpec }
 export interface Rec {
   kills: number[]; killXP: number; assistXP: number; taken: number; dmg: Record<Method, number>; flank: number; total: number;
   hits: number; weak: number; dodged: number; shotAt: number; minHp: number; lost: number; heroKills: string[]; part: boolean; jams?: number; lock?: number; guarded?: number;

@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS } from '../core/config';
+import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
 import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -47,6 +47,7 @@ export function newCampaign(name: string, faction: Side, seed: number, withAces 
     blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false, run: { done: 0, len: ECON.runLen + 2 * (meta.len ?? 0), won: 0 }, meta: { ...meta }, record: { blood: 0, mercy: 0, met: 0, hunted: 0 }, captured: {}, study: {}, war: Math.max(0, Math.min(WAR.max, Math.floor(war) || 0)),
   };
   c.funds += 10000 * (meta.funds ?? 0);
+  c.ship = startShip(meta);
   if (meta.gen) for (const k of Object.keys(c.gens) as VarKey[]) c.gens[k] = Math.min(3, 1 + meta.gen);
   roll(c, r => {
     for (const v of ['A', 'A', 'M', 'H', 'S', 'T', 'A'] as VarKey[]) c.squads.push(newSquad(c, v, r));
@@ -147,13 +148,21 @@ export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothin
 export function parse(s: string): Campaign | null {
   try {
     const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
-    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.run ??= { done: 0, len: ECON.runLen, won: 0 }; c.meta ??= {}; c.war ??= 0; if (typeof c.final !== 'boolean') delete c.final; if (c.lead) c.lead.talents ??= c.lead.talent ? { [c.lead.talent]: 1 } : {}; // saves from older builds
+    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.run ??= { done: 0, len: ECON.runLen, won: 0 }; c.meta ??= {}; c.war ??= 0; c.ship ??= startShip(c.meta); if (typeof c.final !== 'boolean') delete c.final; if (c.lead) c.lead.talents ??= c.lead.talent ? { [c.lead.talent]: 1 } : {}; // saves from older builds
     for (const q of c.squads) { q.gains ??= typicalGains(q.variant, q.rank); q.grow ??= newGrow(); }
     for (const h of [...c.heroes, ...c.rivals]) h.pilot.grow ??= newGrow();
     return c;
   } catch { return null; }
 }
 
+/** The mothership a campaign starts with: every part Mk 1, one Mk higher for each level of the Shipyard upgrade bought between runs. */
+export function startShip(meta: Record<string, number> = {}): Record<ShipKey, number> { const lv = 1 + (meta.yard ?? 0), o = {} as Record<ShipKey, number>; for (const k of SHIP_KEYS) o[k] = Math.min(3, lv); return o; }
+/** The whole mothership's parts as a spec for battle. */
+export const shipOf = (c: Campaign) => shipSpecOf(c.ship ?? startShip(c.meta));
+/** Mothership upkeep a week: the standard amount, more for every Mk above the first. */
+export const shipUpkeep = (c: Campaign) => ECON.upkeep + SHIP_RULES.upkeep * SHIP_KEYS.reduce((n, k) => n + Math.max(0, (c.ship?.[k] ?? 1) - 1), 0);
+/** What a sunk mothership costs to repair: a base sum and a share of what its parts are worth. */
+export const shipRepair = (c: Campaign) => Math.round((SHIP_RULES.repairBase + SHIP_RULES.repairShare * SHIP_KEYS.reduce((n, k) => { let v = 0; for (let m = 2; m <= (c.ship?.[k] ?? 1); m++) v += SHIP_PARTS[k][m]!.price; return n + v; }, 0)) / 500) * 500;
 /** How high a pilot's stat can go: 10, or 12 for a Legend, plus what was bought between runs for your own pilots. */
 export const statCap = (p: Pilot, c?: Campaign) => (p.rank >= 5 ? 12 : 10) + (c?.meta?.cap ?? 0);
 

@@ -3,7 +3,7 @@
 import { setNames, tr } from './i18n';
 import { DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN, SWARM, SWEEP, INFECT } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
-import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural } from '../sim/battle';
+import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip } from '../sim/battle';
 import { esc } from './dom';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
@@ -23,7 +23,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     <div class="deploy"><b>Deployment.</b> Select units and click inside the marked zone to place them. Aces can wait inside the ship. <button data-b="start" class="go">Start battle</button></div>
     <div class="info"></div><div class="log"></div><div class="prompt hidden"></div><div class="cards"></div>
     <div class="ov help hidden"><div class="box"><h2>${esc(o.title)}</h2><p>${esc(o.objective)}</p>
-      <h3>PC</h3><ul><li>Left click a unit or its card to select; drag to box-select; Shift adds.</li><li>Right click ground = move; right click enemy = attack; <b>right-drag</b> = formation line.</li><li>Space pause · R return to ship · F ability · G limiter release (Gen 6) · H overdrive (Gen 7) · J resonance field (Gen 10) · K sweep beam (Gen 10) · Q/E rotate · T tilt · wheel zoom · WASD pan · Ctrl+1–9 save group.</li></ul>
+      <h3>PC</h3><ul><li>Left click a unit or its card to select; drag to box-select; Shift adds.</li><li>Right click ground = move; right click enemy = attack; <b>right-drag</b> = formation line.</li><li>Space pause · R return to ship · F ability · C main cannon · G limiter release (Gen 6) · H overdrive (Gen 7) · J resonance field (Gen 10) · K sweep beam (Gen 10) · Q/E rotate · T tilt · wheel zoom · WASD pan · Ctrl+1–9 save group.</li></ul>
       <h3>Phone</h3><ul><li>Tap a unit or card to select; tap ground = move; tap enemy = attack.</li><li><b>Long-press then drag</b> = formation line. One finger pans, two fingers zoom and rotate.</li></ul>
       <h3>How it works</h3><ul><li>Each card is either under your orders or run by the AI. AI cards follow the army order in the top bar.</li><li>Aces dodge using <b>Focus</b>. When it runs low, send them back to the ship to rest (${SHIP.rest} s). An emergency landing is instant but can damage or wreck the suit.</li><li>Squads break and run when morale hits zero. Hits from the side and rear hurt more and scare them faster.</li><li>Units within ${SHIP.resupply} m of your ship rearm.</li><li>Units level up during the fight from what they do: ranged damage raises Shooting, close combat Melee, taking hits Toughness, avoided fire Reaction. The enemy's units do the same.</li><li>Melee squads and blade aces dash through the enemy: they run out the far side, striking everything they cross, then turn and come again. A dashing unit is harder to shoot.</li><li>Squads cannot shoot through a friendly squad in the way (artillery fires over; a squad on a hill fires over those below). Spread your line.</li><li>A suit with a Heavy shield can guard an ally: select it, press Guard, then pick the ally (or right click the ally). It stands in the line of fire and the shield takes the shots until it breaks. Weak-point hits go past a shield.</li><li>Support squads repair nearby suits and work on the nearest enemy every few seconds: jammed legs slow it, a jammed weapon stops its main gun, a flash shell lowers its aim. A flash blinds your own units too if they stand where it lands.</li><li>Two ways to take spoils. Destroy the enemy mothership while its squads are still fighting and every squad left on the field surrenders its suits to you. Destroy every enemy suit instead and the mothership surrenders and is sold. The less damage it has taken, the more it sells for.</li><li>The third force (drawn in magenta) belongs to neither army. When it breaks into a battle its aces attack whoever is nearest, yours or the enemy's, and the enemy fights them too. They leave when badly hurt. You can order attacks on them like on any enemy.</li></ul>
       <button data-b="closehelp" class="go">Close</button></div></div>
@@ -45,7 +45,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   /* ----- camera ----- */
   function resize() { DPR = window.devicePixelRatio || 1; VW = root.clientWidth || innerWidth; VH = root.clientHeight || innerHeight; cv.width = VW * DPR; cv.height = VH * DPR; fit(); }
   function fit() { const top = q('.top').offsetHeight + 4, bot = q('.cards').offsetHeight + 4; SY = top + (VH - top - bot) / 2; port = VH - top - bot > VW * 1.2; fitZ = (port ? Math.min(VW / H, (VH - top - bot) / W) : Math.min(VW / W, (VH - top - bot) / H)) * 0.98; cam.z = clamp(cam.z, fitZ * 0.6, fitZ * 6); }
-  function resetView() { fit(); cam.z = fitZ; cam.cx = W / 2; cam.cy = H / 2; cam.rot = port ? -Math.PI / 2 : 0; cam.tilt = 1; sync(); }
+  /** Your side is always nearest you: on the right of a wide screen, at the bottom of a tall one. */
+  function resetView() { fit(); cam.z = fitZ; cam.cx = W / 2; cam.cy = H / 2; cam.rot = port ? -Math.PI / 2 : Math.PI; cam.tilt = 1; sync(); }
   function updM() { M = new DOMMatrix().translate(VW / 2, SY).scale(1, cam.tilt).rotate((cam.rot * 180) / Math.PI).scale(cam.z).translate(-cam.cx, -cam.cy); MI = M.inverse(); }
   const toW = (sx: number, sy: number) => { updM(); const p = MI.transformPoint(new DOMPoint(sx, sy)); return { x: p.x, y: p.y }; };
   const toS = (x: number, y: number) => { const p = M.transformPoint(new DOMPoint(x, y)); return { x: p.x, y: p.y }; };
@@ -191,6 +192,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   function place(l: Unit[], pts: { u: Unit; x: number; y: number }[]) { for (const p of pts) { p.u.x = p.u.tx = p.u.ax = inZone(p.x); p.u.y = p.u.ty = p.u.ay = clamp(p.y, 20, H - 20); for (const s of p.u.suits) { s.x = p.u.x; s.y = p.u.y; } } void l; }
   const take = (L: Unit[]) => { if (G.phase === 'fight') for (const u of L) u.ai = false; }; // giving an order takes the card off the AI
   function doMove(w: { x: number; y: number }) {
+    const sh = [...sel].find(u => u.type === 'ship'); if (sh && G.phase === 'fight') { moveShip(G, sh, w.x, w.y); return; }
     const L = selList(); if (!L.length) return; take(L);
     if (G.phase === 'deploy') { let cx0 = 0, cy0 = 0; for (const u of L) { cx0 += u.x; cy0 += u.y; } cx0 /= L.length; cy0 /= L.length; place(L, L.map(u => ({ u, x: w.x + clamp(u.x - cx0, -70, 70), y: w.y + (u.y - cy0) }))); }
     else orderMove(G, L, w.x, w.y);
@@ -228,14 +230,14 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     const g = gest; gest = null; const w = toW(g.x, g.y), rad = g.touch ? 10 / cam.z : 3 / cam.z, u = unitAt(w, rad);
     const canGuard = (w: Unit | null): w is Unit => !!w && w.side === 0 && w.type !== 'ship' && G.phase === 'fight' && selList().some(s => s.shieldMax > 0 && s !== w);
     if (guardPick && (g.k === 'lclick' || g.k === 'tap')) { if (canGuard(u)) { take(selList()); orderGuard(G, selList(), u); } guardPick = false; }
-    else if (g.k === 'lclick') { if (u && u.side === 0 && u.type !== 'ship') { if (g.add) sel.has(u) ? sel.delete(u) : sel.add(u); else { sel.clear(); sel.add(u); } } else if (!u && !g.add) sel.clear(); }
+    else if (g.k === 'lclick') { if (u && u.side === 0 && u.type === 'ship' && G.phase === 'fight') { sel.clear(); sel.add(u); } else if (u && u.side === 0 && u.type !== 'ship') { if (g.add) sel.has(u) ? sel.delete(u) : sel.add(u); else { sel.clear(); sel.add(u); } } else if (!u && !g.add) sel.clear(); }
     else if (g.k === 'box') {
       const x0 = Math.min(g.sx, g.x), x1 = Math.max(g.sx, g.x), y0 = Math.min(g.sy, g.y), y1 = Math.max(g.sy, g.y); if (!g.add) sel.clear(); updM();
       for (const m of mineAll()) { if (!active(m)) continue; const p = toS(m.x, m.y); if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) sel.add(m); }
       if (boxMode) boxMode = false;
     } else if (g.k === 'order') { if (g.drag) doLine(toW(g.sx, g.sy), w); else if (u && u.side !== 0 && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else if (canGuard(u) && !sel.has(u)) (take(selList()), orderGuard(G, selList(), u)); else doMove(w); }
     else if (g.k === 'tap') {
-      if (u && u.side === 0 && u.type !== 'ship') { if (sel.size === 1 && sel.has(u)) sel.clear(); else { sel.clear(); sel.add(u); } }
+      if (u && u.side === 0 && (u.type !== 'ship' || G.phase === 'fight')) { if (sel.size === 1 && sel.has(u)) sel.clear(); else { sel.clear(); sel.add(u); } }
       else if (u && u.side !== 0 && selList().length && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else if (selList().length) doMove(w);
     }
     sync();
@@ -245,7 +247,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   window.addEventListener('keydown', e => {
     const t = e.target as HTMLElement; if (t.tagName === 'SELECT' || t.tagName === 'INPUT' || (t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'))) return;
     const k = e.key.toLowerCase(); keys.add(k);
-    if (e.key === ' ') { e.preventDefault(); togglePause(); } else if (k === 'r') doReturn(false); else if (k === 'f') { for (const u of selList()) if (u.type === 'hero') useAbility(G, u); } else if (k === 'g') { for (const u of selList()) if (u.type === 'hero') useLimiter(G, u); } else if (k === 'h') { for (const u of selList()) if (u.type === 'hero') useOverdrive(G, u); } else if (k === 'j') { for (const u of selList()) if (u.type === 'hero') useResonance(G, u); } else if (k === 'k') { for (const u of selList()) if (u.type === 'hero') useSweep(G, u); }
+    if (e.key === ' ') { e.preventDefault(); togglePause(); } else if (k === 'r') doReturn(false); else if (k === 'f') { for (const u of selList()) if (u.type === 'hero') useAbility(G, u); } else if (k === 'c') { const s = ship(G, 0); if (s) fireBeam(G, s); } else if (k === 'g') { for (const u of selList()) if (u.type === 'hero') useLimiter(G, u); } else if (k === 'h') { for (const u of selList()) if (u.type === 'hero') useOverdrive(G, u); } else if (k === 'j') { for (const u of selList()) if (u.type === 'hero') useResonance(G, u); } else if (k === 'k') { for (const u of selList()) if (u.type === 'hero') useSweep(G, u); }
     else if (k === 't') cam.tilt = cam.tilt === 1 ? 0.6 : 1; else if (e.key === 'Escape') sel.clear();
     else if (/^[1-9]$/.test(e.key)) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); groups[e.key] = [...sel]; } else if (groups[e.key]) { sel.clear(); for (const u of groups[e.key]) if (active(u)) sel.add(u); } }
     sync();
@@ -297,7 +299,11 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (G.swarm) extra = ` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${SWARM.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
     q('.stat').textContent = `${fmt(G.t)} · Your ship ${pct(s0)}${G.type === 'scrap' || G.swarm ? '' : ' · Enemy ship ' + pct(s1)}${extra}`;
     const L = [...sel].filter(alive); let h = '';
-    if (L.length === 1) {
+    if (L.length === 1 && L[0].type === 'ship') {
+      const u = L[0], b = u.beam;
+      h = `<b>${esc(u.name)}</b><br>Health ${Math.ceil(u.hp)}/${u.max} · Armour ${u.arm} · Speed ${u.speed} m/s · Hangar ${u.slots}<br>${u.moving ? 'Under way' : 'Holding position'}${u.ai ? ' · AI fires the cannon' : ''}
+        <div class="row"><button data-b="beam" ${!b || u.bmCd > 0 ? 'disabled' : ''} title="${b ? `${b.dmg} to every suit in a line ${b.width} m wide and ${b.range} m long, aimed where it hits the most enemy suits. Your own units in the line are hurt too. Key C.` : 'This mothership has no main cannon. Fit one in the Factory.'}">${!b ? 'No main cannon' : u.bmCd > 0 ? `Main cannon ${Math.ceil(u.bmCd)}s` : 'Main cannon'}</button><button data-b="shipai" class="${u.ai ? 'on' : ''}" title="With AI on, the ship fires its cannon by itself when the line is worth it">${u.ai ? 'AI fires' : 'You fire'}</button></div><p class="small dim">Right click (or tap) the ground to move the ship.</p>`;
+    } else if (L.length === 1) {
       const u = L[0], ammo = u.wp.map(x => `${esc(x.w.n)}${isFinite(x.max) ? ` ${Math.ceil(x.ammo)}/${x.max}` : ''}`).join(' · ');
       if (u.type === 'hero') {
         h = `<b>★ ${esc(u.name)}</b>${u.nl || u.aw ? `<br>${[...(u.nl ? [`<span>Neural link +${neural(u)}</span>`] : []), ...(u.aw ? [`<span>${u.awT > 0 ? `Awakened ${Math.ceil(u.awT)}s` : u.awUsed ? 'Awakening used' : `Awakening below ${Math.round(AWAKEN.hp * 100)}%`}</span>`] : [])].join(' · ')}` : ''}${u.inf > 0 ? `<br><b>Infection ${Math.floor(u.inf)}%</b>` : ''}<br>HP ${Math.ceil(u.hp)}/${u.max} · Focus ${Math.floor(u.focus)}/${u.maxF} · Heat ${Math.round(u.heat)}${u.shieldMax ? ` · Shield ${Math.ceil(u.shieldHp)}/${u.shieldMax}` : ''}${u.wp.some(x => x.w.lock) ? ` · Target locks ${locks(u)}` : ''}<br>Reaction ${u.st.re} · Shooting ${u.st.sh} · Melee ${u.st.me} · Piloting ${u.st.pi}<br>Defence score ${u.st.re + u.mob + u.defMod - focusPen(u)}${focusPen(u) ? ` (Focus −${focusPen(u)})` : ''}<br>${ammo}<div class="row">`;
@@ -317,8 +323,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       } else h = `<b>${u.elite ? '★ ' : ''}${esc(u.name)} squad</b> (${esc(u.role)})${u.inf > 0 ? `<br><b>Infection ${Math.floor(u.inf)}%</b>` : ''}<br>Suits ${nAlive(u)}/5 · Morale ${Math.round(u.morale)} · Heat ${Math.round(u.heat)}<br>Shooting ${u.st.sh} · Melee ${u.st.me} · Reaction ${u.st.re} · Toughness ${u.st.en} · Armour ${u.arm}${u.auraOn ? ' · in commander aura' : ''}<br>${ammo}${u.load.length ? `<br>Carrying ${u.load.length}/${u.cap} salvage` : ''}`;
     } else if (L.length > 1) h = `<b>${L.length} units selected</b>`;
     if (G.swarm && L.length === 1 && L[0].type === 'sq' && L[0].side === 0 && G.phase === 'fight') { const u = L[0]; h += `<div class="row"><button data-b="boom" class="warn" ${u.inf < INFECT.selfAt ? 'disabled' : ''} title="${u.inf < INFECT.selfAt ? `Possible once infection reaches ${INFECT.selfAt}%.` : `The squad is lost and takes every enemy within ${INFECT.blastR} m with it.`}">Self-destruct</button></div>`; }
-    if (L.length && G.phase === 'fight') h += `<div class="row"><button data-b="withdraw" title="Leave the battle by your map edge. The unit keeps its suits and earns half XP.">${L.every(u => u.withdraw) ? 'Withdrawing…' : 'Withdraw from battle'}</button></div>`;
-    if (L.length) h += `<div class="row"><button data-b="ai" class="${L.every(u => u.ai) ? 'on' : ''}">${L.every(u => u.ai) ? 'AI controls' : 'You control'}</button><button data-b="aggr" title="How long this unit stays in a losing fight. A Careful squad down to two suits pulls out when a shield suit under AI control can cover it.">${['Careful', 'Normal', 'Reckless'][L[0].aggr]}</button></div>`;
+    if (L.length && G.phase === 'fight' && L.every(u => u.type !== 'ship')) h += `<div class="row"><button data-b="withdraw" title="Leave the battle by your map edge. The unit keeps its suits and earns half XP.">${L.every(u => u.withdraw) ? 'Withdrawing…' : 'Withdraw from battle'}</button></div>`;
+    if (L.length && L.every(u => u.type !== 'ship')) h += `<div class="row"><button data-b="ai" class="${L.every(u => u.ai) ? 'on' : ''}">${L.every(u => u.ai) ? 'AI controls' : 'You control'}</button><button data-b="aggr" title="How long this unit stays in a losing fight. A Careful squad down to two suits pulls out when a shield suit under AI control can cover it.">${['Careful', 'Normal', 'Reckless'][L[0].aggr]}</button></div>`;
     const info = q('.info'); if (info.dataset.h !== h) { info.innerHTML = h; info.dataset.h = h; }
     q('.log').innerHTML = G.msgs.filter(m => G.t - m.t < 9).slice(-5).map(m => `<div>${esc(m.s)}</div>`).join('');
     const p = G.prompts[0], pr = q('.prompt');
@@ -351,7 +357,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     else if (b === 'launch' && one) { if (G.phase === 'deploy') one.held = false, one.state = 'idle'; else launch(G, one); }
     else if (b === 'hold' && one) { one.held = true; one.state = 'docked'; }
     else if (b === 'withdraw') orderWithdraw(G, L);
-    else if (b === 'ret') doReturn(false); else if (b === 'emer') doReturn(true); else if (b === 'abil' && one) useAbility(G, one); else if (b === 'lim' && one) useLimiter(G, one); else if (b === 'od' && one) useOverdrive(G, one); else if (b === 'swp' && one) useSweep(G, one); else if (b === 'cut' && one) cutAway(G, one); else if (b === 'boom' && one) selfDestruct(G, one); else if (b === 'rs' && one) useResonance(G, one);
+    else if (b === 'ret') doReturn(false); else if (b === 'emer') doReturn(true); else if (b === 'abil' && one) useAbility(G, one); else if (b === 'lim' && one) useLimiter(G, one); else if (b === 'beam' && one) fireBeam(G, one); else if (b === 'shipai' && one) one.ai = !one.ai; else if (b === 'od' && one) useOverdrive(G, one); else if (b === 'swp' && one) useSweep(G, one); else if (b === 'cut' && one) cutAway(G, one); else if (b === 'boom' && one) selfDestruct(G, one); else if (b === 'rs' && one) useResonance(G, one);
     else if (b === 'ai') { const on = !L.every(u => u.ai); for (const u of L) { u.ai = on; if (!on) { u.tx = u.x; u.ty = u.y; u.order = null; u.target = null; } } }
     else if (b === 'aggr') { const v = (one.aggr + 1) % 3; for (const u of L) u.aggr = v; }
     else if (b === 'guard' && one) { if (one.guard) { orderGuard(G, [one], null); guardPick = false; } else guardPick = !guardPick; }

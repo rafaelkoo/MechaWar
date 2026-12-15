@@ -1,10 +1,10 @@
 // The swarm battle (main menu): every ace ever kept between runs flies again, in the suit they had then,
 // with a fixed army of veteran squads, against endless waves. Nothing here touches the campaign save.
-import { GEN_MAX, RNG, SWARM, VARIANTS } from '../core/config';
+import { GEN_MAX, RNG, SWARM, VARIANTS, shipSpecOf } from '../core/config';
 import type { ArmyDef, HeroDef, Life, PilotSnap, SquadDef, Stats, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain } from '../sim/terrain';
-import { heroDef, newCampaign, newHero, suitSpec } from './state';
+import { heroDef, newCampaign, newHero, startShip, suitSpec } from './state';
 import { typicalGains } from '../core/levels';
 import { SQUAD_RANK_XP } from '../core/config';
 
@@ -33,12 +33,12 @@ export function swarmHero(a: SwarmAce, i: number): HeroDef {
   return { ...heroDef(h), ref: `ace${i}` };
 }
 /** The swarm battle. `breaker` is the ace the AI sends into the core: the latest main character, or the first ace. */
-export function swarmSetup(lives: Life[], seed: number): { setup: BattleSetup; aces: SwarmAce[] } {
+export function swarmSetup(lives: Life[], seed: number, meta: Record<string, number> = {}): { setup: BattleSetup; aces: SwarmAce[] } {
   const aces = swarmRoster(lives), r = new RNG(seed), heroes = aces.map(swarmHero);
   const squads: SquadDef[] = [];
   for (const [v, n] of Object.entries(SWARM.army) as [VarKey, number][]) for (let i = 0; i < n; i++)
     squads.push({ ref: `s${squads.length}`, name: `${VARIANTS[v].name} ${i + 1}`, variant: v, suits: 5, rank: SWARM.rank, gen: SWARM.gen, xp: SQUAD_RANK_XP[SWARM.rank - 1], gains: typicalGains(v, SWARM.rank), ai: true, aggr: 1, elite: i === 0 && v === 'A' ? { name: 'Commander', co: 5 } : null });
-  const mine: ArmyDef = { ship: true, squads, heroes }, foe: ArmyDef = { ship: true, squads: [], heroes: [] };
+  const mine: ArmyDef = { ship: true, shipSpec: shipSpecOf(startShip(meta)), squads, heroes }, foe: ArmyDef = { ship: true, squads: [], heroes: [] };
   const setup: BattleSetup = { seed, terrain: genTerrain(seed, false, SWARM.w), type: 'swarm', armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true], stance: ['protect', 'allout'], swarm: { breaker: heroes[0]?.ref ?? '' } };
   void r;
   return { setup, aces };

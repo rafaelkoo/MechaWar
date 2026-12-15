@@ -1,8 +1,8 @@
 // Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
-import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX } from '../core/config';
+import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
 import { NATURES, Nature, leadPromoted, tell } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
-import { gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
+import { gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec, startShip } from './state';
 
 const pay = (c: Campaign, n: number) => (c.funds >= n ? ((c.funds -= n), '') : `Not enough funds (needs ${n.toLocaleString()})`);
 export const refillCost = (s: Squad, gen = 1) => Math.round((5 - s.suits) * (VARIANTS[s.variant].price / 5) * (1 + ECON.genRefill * (gen - 1)));
@@ -198,4 +198,9 @@ export function studyCaptured(c: Campaign, k: string): string {
   const use = Math.min(n, ECON.capStudy - (c.study[k] ?? 0)); c.study[k] = (c.study[k] ?? 0) + use; takeCap(c, k, use);
   if (c.study[k] >= ECON.capStudy) { c.gens[v] = gen; delete c.study[k]; if (c.research && c.research.variant === v && c.research.gen <= gen) c.research = null; }
   return '';
+}
+/** Fit the next Mk of a mothership part. */
+export function buyShipPart(c: Campaign, k: ShipKey): string {
+  const lv = c.ship?.[k] ?? 1; if (lv >= 3) return 'That part is at its best already';
+  const e = pay(c, SHIP_PARTS[k][lv + 1]!.price); if (!e) { c.ship = { ...(c.ship ?? startShip(c.meta)), [k]: lv + 1 }; } return e;
 }

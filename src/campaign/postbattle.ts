@@ -5,7 +5,7 @@ import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
-import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit } from './state';
+import { RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
 export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
@@ -315,12 +315,12 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       for (const id of ids) { give(c, id); got.push(`${itemName(id)} was added to the store`); }
     } else cash();
   }
-  if (res.shipLost[0]) rep.money.push(['Mothership repairs', -ECON.shipRepair]);
+  const sunk = res.shipLost[0] ? shipRepair(c) : 0; if (sunk) rep.money.push(['Mothership repairs', -sunk]);
   if (pay) rep.money.unshift([win ? 'Contract pay' : 'Retreat fee', pay]);
   if (bounty) rep.money.push(['Kill bounties', bounty]);
   if (shares) rep.money.push(["Pilots' kill shares", -shares]);
   if (repairs) rep.money.push(['Suit repairs', -repairs]);
-  const delta = pay + bounty + prize + bonus - shares - repairs - (res.shipLost[0] ? ECON.shipRepair : 0);
+  const delta = pay + bounty + prize + bonus - shares - repairs - sunk;
   c.funds = Math.max(ECON.debtFloor, c.funds + delta); rep.net += delta; // the backers absorb losses beyond the debt limit
   if (m.type !== 'scrap') c.rep = Math.max(0, c.rep + (win ? 1 : -1));
   if (m.story && win && !m.final) c.storyDone = m.story;
@@ -359,7 +359,7 @@ export const aceWage = (h: Hero, c?: Campaign) => Math.round(ECON.heroWage[h.pil
  */
 export const weeklyCost = (c: Campaign, flew: string[] = []) => {
   const squads = sum(c.squads.map(s => Math.round((ECON.squadWage[s.rank] * s.suits) / 5)));
-  return { wages: squads + sum(c.squads.map(s => (s.elite ? ECON.eliteWage : 0))), aces: sum(c.heroes.filter(h => flew.includes(h.id)).map(h => aceWage(h, c))), upkeep: ECON.upkeep, budget: Math.round(squads * ECON.budget) };
+  return { wages: squads + sum(c.squads.map(s => (s.elite ? ECON.eliteWage : 0))), aces: sum(c.heroes.filter(h => flew.includes(h.id)).map(h => aceWage(h, c))), upkeep: shipUpkeep(c), budget: Math.round(squads * ECON.budget) };
 };
 /** Wages, upkeep, timers, a fresh board and shop. Also the safety net when the money runs out. */
 export function endWeek(c: Campaign, rep?: Report, flew: string[] = []) {

@@ -1,5 +1,5 @@
 // The weekly mission board, and turning a mission into a battle.
-import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W , EASY_GAP } from '../core/config';
+import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W, WAR, EASY_GAP } from '../core/config';
 import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
@@ -22,13 +22,15 @@ const TYPE_DESC: Record<MType, string> = {
   story: 'A decisive battle. Winning it moves the war forward.', skirmish: '',
 };
 
-function enemySquads(r: RNG, diff: number, week: number, mul = 1): EnemySquadPlan[] {
-  const n = Math.min(18, Math.round(([3, 5, 7, 9, 12, 15][diff] + (diff >= 4 ? Math.floor(week / 6) : 0)) * mul)), out: EnemySquadPlan[] = [];
+/** The enemy force of a contract. A war level (`war`) adds squads and suit generations on top of what the stars and the week give. */
+function enemySquads(r: RNG, diff: number, week: number, mul = 1, war = 0): EnemySquadPlan[] {
+  const n = Math.min(war ? 20 : 18, Math.round(([3, 5, 7, 9, 12, 15][diff] + (diff >= 4 ? Math.floor(week / 6) : 0)) * mul * (1 + WAR.count * war))), out: EnemySquadPlan[] = [];
   const bag: VarKey[] = ['A', 'A', 'A', 'A', 'M', 'M', 'M', 'H', 'H', 'S', 'S', 'B', 'T', 'T'];
   for (let i = 0; i < n; i++) out.push({ variant: i < 2 ? 'A' : r.pick(bag), rank: Math.max(0, Math.min(5, Math.round(diff / 2 - 1 + r.next() * 1.4 + (diff >= 4 ? week / 14 : 0)))) });
-  const gen = 1 + (week >= 8 && diff >= 4 ? 1 : 0) + (week >= 14 && diff >= 4 ? 1 : 0); // the enemy only escalates over the weeks from 4 stars up: 1 to 3 stars are the same fight all campaign
+  const gen = Math.min(3, 1 + (week >= 8 && diff >= 4 ? 1 : 0) + (week >= 14 && diff >= 4 ? 1 : 0) + WAR.sqGen[war]); // in the ordinary war the enemy only escalates over the weeks from 4 stars up: 1 to 3 stars are the same fight all campaign
   for (const o of out) o.gen = gen;
   if (diff >= 2 && out.length) out[0].elite = true;
+  if (war >= 2 && diff >= 3 && out.length > 4) out[1].elite = true;
   return out;
 }
 function scrapLoot(c: Campaign, r: RNG): Loot[] {
@@ -57,9 +59,10 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
     const e = r.next(); m.event = e < 0.6 ? 'none' : e < 0.85 ? 'scavengers' : e < 0.95 ? 'ambush' : 'turrets';
     return m;
   }
-  m.squads = enemySquads(r, diff, c.week, type === 'hold' ? 1.3 : type === 'story' ? 1.2 : 1);
+  const war = c.war ?? 0;
+  m.squads = enemySquads(r, diff, c.week, type === 'hold' ? 1.3 : type === 'story' ? 1.2 : 1, war);
   m.pay = contractPay(type, m.squads);
-  const ready = c.rivals.filter(h => heroReady(h) && !h.third), max = type === 'story' ? 3 : diff >= 4 ? 2 : 1, p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
+  const ready = c.rivals.filter(h => heroReady(h) && !h.third), max = (type === 'story' ? 3 : diff >= 4 ? 2 : 1) + WAR.perMission[war], p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
   for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(h.avenges ? Math.min(1, p * 2) : p))) m.rivals.push(h.id); // an avenger comes looking for you
   // The third force breaks into other people's battles: one ace, two on the big contracts. It is announced, so the player can plan for it.
   const tf = c.rivals.filter(h => h.third && heroReady(h));
@@ -72,6 +75,8 @@ export const armyLevel = (c: Campaign) => Math.min(4, 1 + Math.floor(c.rep / 2))
 /** True when a contract is far enough below the army's level that it only gives part of the Road to Ace progress. Story missions and rival hunts always count in full. */
 export const tooEasy = (c: Campaign, m: Mission) => m.type !== 'story' && m.type !== 'hunt' && m.diff <= armyLevel(c) - EASY_GAP;
 /** What a contract's reward is worth: it follows the stars. 1 and 2 stars common, 3 rare, 4 and 5 legendary. */
+/** The stars a contract shows: its own, plus the war level. */
+export const stars = (c: Campaign, m: Mission) => (m.diff ? m.diff + (c.war ?? 0) : 0);
 export const lootTier = (m: Mission) => (m.diff <= 2 ? 0 : m.diff === 3 ? 1 : 2);
 /**
  * Every contract but a salvage run and the final battle shows a reward before it is taken: funds, a rare part, or a talent for the main character.

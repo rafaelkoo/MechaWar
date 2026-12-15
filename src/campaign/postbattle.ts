@@ -5,7 +5,7 @@ import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
-import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec } from './state';
+import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
 export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
@@ -92,6 +92,7 @@ export function thirdAce(c: Campaign, r: RNG, name = ''): Hero {
   const h = newHero(c, name, 5, { re: 10 + r.int(2), pi: Math.max(f.req + 3, 9 + r.int(2)), sh: blade ? 6 : 10 + r.int(2), me: blade ? 11 : 7 + r.int(2), en: 10 + r.int(2), co: 5 }, lin, '#e879f9', true);
   h.third = true; h.suit.gen = 3; Object.assign(h.suit.parts, { head: 3, gen: 3, legs: 3, w1t: 3, w2t: 3 });
   h.pilot.stats.pi = Math.min(12, Math.max(h.pilot.stats.pi, suitSpec(h.pilot, h.suit).req)); // they can fly what they are given
+  warKit(c, h, r);
   return h;
 }
 export const KIN = ['brother', 'sister', 'son', 'daughter', 'childhood friend', 'old wingmate'];
@@ -103,6 +104,7 @@ export function kinAce(c: Campaign, variant: VarKey, rel: string, name: string, 
   if (killer) h.pilot.scars.push({ k: 'grudge', vs: killer.id, vsName: killer.pilot.name });
   h.avenges = { name: '', unit: VARIANTS[variant].name, rel, by: killer ? killer.pilot.name : '', week: c.week };
   h.history.push(`Week ${c.week}: began training after their ${rel}, an enemy ${VARIANTS[variant].name} pilot, was killed by ${killer ? killer.pilot.name : 'your army'}`);
+  warKit(c, h, r);
   return h;
 }
 export const RELATIONS = ['brother', 'sister', 'old wingmate', 'student', 'mentor', 'childhood friend'];
@@ -116,7 +118,8 @@ export function avenger(c: Campaign, dead: Hero, killer: Hero | undefined, r: RN
   for (let n = ECON.avengeGain, i = 0; n > 0 && i < 24; i++) { const k = order[i % order.length]; if (st[k] < cap) { st[k]++; n--; } }
   const h = newHero(c, name, Math.max(4, dp.rank), st, dead.suit.lineage, dead.third ? dead.suit.col : RIVAL_COLS[c.rivals.length % RIVAL_COLS.length], true);
   h.pilot.xp = Math.max(h.pilot.xp, dp.xp); h.suit.gen = dead.suit.gen;
-  if (dead.third) { h.third = true; h.suit.parts = { ...dead.suit.parts }; } // the third force looks after its own
+  if (dead.third) h.third = true;
+  if (dead.third || c.war) h.suit.parts = { ...dead.suit.parts }; // the third force looks after its own, and at a war level so does the enemy: the stats they copy already carry that level's bonus
   if (killer) h.pilot.scars.push({ k: 'grudge', vs: killer.id, vsName: killer.pilot.name });
   h.avenges = { name: dp.name, rel, by: killer ? killer.pilot.name : '', week: c.week };
   h.history.push(`Week ${c.week}: took up arms after ${dp.name} was killed by ${killer ? killer.pilot.name : 'your army'}`);
@@ -243,7 +246,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     if (star && active.length < 6 && r.chance(0.5)) {
       const lin = VAR_LINEAGE[(star.kind as VarKey)] ?? 'general', f = LINEAGES[lin];
       const h = newHero(c, pilotName(r), 4, { re: 5 + r.int(3), pi: Math.max(f.req, 5 + r.int(3)), sh: lin === 'blade' ? 4 : 6 + r.int(3), me: lin === 'blade' ? 8 : 4 + r.int(3), en: 5 + r.int(4), co: 3 }, lin, RIVAL_COLS[c.rivals.length % RIVAL_COLS.length], true);
-      h.history.push(`Week ${c.week}: rose from the ranks after a strong showing in ${m.name}`); c.rivals.push(h);
+      warKit(c, h, r); h.history.push(`Week ${c.week}: rose from the ranks after a strong showing in ${m.name}`); c.rivals.push(h);
       riv.push(`A new enemy ace has made a name: ${h.pilot.name}.`);
     }
     // The ordinary pilots you kill have people too. Now and then one of them steps forward: most train to come back as an enemy ace, some blame their own side and ask to fly for you.

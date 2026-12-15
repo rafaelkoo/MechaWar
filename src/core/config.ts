@@ -87,6 +87,14 @@ export const GEN = [null, { hp: 1, mob: 0, arm: 0, wl: 0, req: 0, value: 12000 }
   { hp: 1.75, mob: 3, arm: 6, wl: 30, req: 4, value: 110000 }, { hp: 2.1, mob: 4, arm: 8, wl: 40, req: 5, value: 180000 }] as const;
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
 export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5 };
+/**
+ * War levels. Winning the final battle at one level opens the next; the player picks the level when a campaign starts. Index = level, 0 is the ordinary war.
+ * aces: enemy aces already in the field in week 1. aceGen / aceParts / aceStat: the suit generation, part mark and extra stat points of every enemy ace.
+ * thirdGen: the same for the third force. sqGen: generations added to every enemy squad (squads stop at Gen 3). count: more enemy squads, as a share per level.
+ * Measured with a bot: a higher squad rank or Gen 5 aces one level earlier each turn a level into a wall, so the steps are kept this small.
+ * perMission: more enemy aces allowed in one contract. pts: more run points, as a share per level.
+ */
+export const WAR = { max: 5, aces: [0, 1, 1, 2, 2, 2], aceGen: [1, 2, 3, 4, 4, 5], aceParts: [1, 2, 3, 3, 3, 3], aceStat: [0, 1, 2, 2, 3, 3], thirdGen: [3, 4, 4, 4, 5, 5], sqGen: [0, 1, 1, 2, 2, 2], count: 0.05, perMission: [0, 0, 0, 1, 1, 1], pts: 0.25 } as const;
 export const PARTS = {
   head: [null, { acc: 0, sight: 0, wt: 4, en: 4, price: 0 }, { acc: 1, sight: 15, wt: 5, en: 8, price: 6000 }, { acc: 2, sight: 30, wt: 6, en: 12, price: 14000 }],
   gen: [null, { budget: 40, arm: 0, wt: 10, price: 0 }, { budget: 55, arm: 1, wt: 12, price: 7000 }, { budget: 70, arm: 2, wt: 14, price: 16000 }],

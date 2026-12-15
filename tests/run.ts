@@ -777,6 +777,58 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   console.log(`generations: custom suits built as Gen ${g1.h.suit.gen}, ${g4.h.suit.gen} and ${g5.h.suit.gen} at Machine generation 0, 3 and 4 (health ${hp(g1)}, ${hp(g4)}, ${hp(g5)}); Gen 4 gear refused on Gen 1; flagship rebuilt 3 to 4 for ${ECON.genUp[4]} and 4 to 5 for ${ECON.genUp[5]}; barrier at ${Math.round(u.shieldHp)} of ${u.shieldMax} after 40 s`);
 }
 
+/* ---------- war levels: a won war opens a harder one, where the enemy's aces fly later suits with their gear ---------- */
+import { GEAR_GEN, WAR } from '../src/core/config';
+import { settleRun, warOpens, warText } from '../src/campaign/meta';
+import { warKit } from '../src/campaign/state';
+import { stars } from '../src/campaign/missions';
+{
+  const base = newCampaign('War', 0, 9100); if (base.war !== 0 || base.rivals.length || runPoints(base).lines.length !== 4) throw new Error('the ordinary war should start with no enemy aces and no war bonus');
+  if (newCampaign('War', 0, 9100, false, {}, 9).war !== WAR.max || newCampaign('War', 0, 9100, false, {}, -2).war !== 0) throw new Error('a war level should stay between 0 and the highest');
+  const old = JSON.parse(JSON.stringify(base)); delete old.war; if (parse(JSON.stringify(old))!.war !== 0) throw new Error('an older save should load as the ordinary war');
+  const seen: string[] = []; let geared = 0, late = 0;
+  for (let L = 1; L <= WAR.max; L++) for (const seed of [9100, 9200, 9300, 9400]) {
+    const c = newCampaign('War', 0, seed, false, {}, L);
+    if (c.rivals.length !== WAR.aces[L]) throw new Error(`war level ${L} should start with ${WAR.aces[L]} enemy aces, not ${c.rivals.length}`);
+    for (const h of [...c.rivals, thirdAce(c, new RNG(seed + L))]) {
+      const sp = suitSpec(h.pilot, h.suit), want = h.third ? WAR.thirdGen[L] : WAR.aceGen[L], P = h.suit.parts;
+      if (h.suit.gen !== want || P.gen < (h.third ? 3 : WAR.aceParts[L]) || P.w1t < (h.third ? 3 : WAR.aceParts[L])) throw new Error(`war level ${L}: an enemy ace should fly Gen ${want} with that level's parts: ${JSON.stringify(h.suit)}`);
+      if (!sp.ok || sp.deficit) throw new Error(`war level ${L}: an enemy ace should be able to carry, power and fly its suit: ${JSON.stringify(h.suit.parts)} weight ${sp.weight}/${sp.wl} energy ${sp.energy}/${sp.budget} deficit ${sp.deficit}`);
+      for (const v of [P.bp, P.w1, P.w2]) if ((GEAR_GEN[v] ?? 0) > h.suit.gen) throw new Error(`gear above the suit's generation: ${v} on Gen ${h.suit.gen}`);
+      if (h.suit.gen >= 4) { late++; if (GEAR_GEN[P.bp] || P.w1 === 'claw' || P.w2 === 'claw') { geared++; for (const v of [P.bp, P.w1, P.w2]) if (GEAR_GEN[v] && !seen.includes(v)) seen.push(v); } }
+    }
+  }
+  for (const lin of ['general', 'blade', 'marksman', 'raider', 'fortress', 'multilock'] as const) for (let i = 0; i < 12; i++) { const c = newCampaign('War', 0, 9100, false, {}, 5), h = newHero(c, 'Kit Arden', 4, { re: 6, pi: 6, sh: 6, me: 6, en: 6, co: 3 }, lin, '#fff', true); warKit(c, h, new RNG(i * 31 + 7)); const P = h.suit.parts; if (!suitSpec(h.pilot, h.suit).ok || !P.bp || (lin === 'marksman' && P.bp === 'fng')) throw new Error(`a ${lin} ace at war level 5 should get gear that suits it: ${JSON.stringify(P)}`); for (const v of [P.bp, P.w1, P.w2]) if (GEAR_GEN[v] && !seen.includes(v)) seen.push(v); }
+  if (!(geared >= late * 0.9) || ['fng', 'grd', 'bit', 'tal', 'claw'].some(k => !seen.includes(k))) throw new Error(`Gen 4 and Gen 5 enemy aces should carry that generation's gear: ${geared} of ${late}, seen ${seen}`);
+  // the enemy force: more squads in later suits (never past Gen 3), and the stars show the level
+  const b0 = newCampaign('War', 0, 9500), b3 = newCampaign('War', 0, 9500, false, {}, 3); b0.rep = b3.rep = 8; b0.week = b3.week = 2; genBoard(b0); genBoard(b3);
+  const count = (c: Campaign) => c.board.reduce((n, m) => n + m.squads.length, 0), gens = (c: Campaign) => c.board.flatMap(m => m.squads.map(q => q.gen ?? 1));
+  if (!(count(b3) > count(b0)) || gens(b0).some(g => g !== 1) || gens(b3).some(g => g !== 3)) throw new Error(`a war level should bring more enemy squads in later suits: ${count(b0)} then ${count(b3)}, gens ${[...new Set(gens(b3))]}`);
+  const b5 = newCampaign('War', 0, 9500, false, {}, 5); b5.rep = 8; b5.week = 20; genBoard(b5); if (gens(b5).some(g => g > 3)) throw new Error('enemy squads should stop at Gen 3');
+  const top = b3.board.find(m => m.diff === 5)!, scrap = b3.board.find(m => m.type === 'scrap')!; if (stars(b3, top) !== 8 || stars(b3, scrap) !== 0 || stars(b0, b0.board.find(m => m.diff === 5)!) !== 5) throw new Error('the stars should be the contract\'s own plus the war level');
+  if (!(contractPay(top.type, top.squads) > contractPay(top.type, top.squads.map(q => ({ ...q, gen: 1 }))))) throw new Error('a contract against later suits should pay more');
+  // an avenger takes over the dead ace's kit, and does not get the level's stat bonus a second time
+  const ac = newCampaign('War', 0, 9100, false, {}, 4), dead = ac.rivals[0], av = avenger(ac, dead, undefined, new RNG(5));
+  const sum = (h: typeof dead) => STAT_KEYS.reduce((n, k) => n + Math.floor(h.pilot.stats[k]), 0);
+  if (JSON.stringify(av.suit.parts) !== JSON.stringify(dead.suit.parts) || av.suit.gen !== dead.suit.gen || sum(av) > sum(dead) + ECON.avengeGain) throw new Error(`an avenger should inherit the kit and gain only the avenger's points: ${sum(dead)} then ${sum(av)}`);
+  // points and what a win opens
+  const done = (L: number, over: 'won' | 'lost') => { const c = newCampaign('War', 0, 9600, false, {}, L); c.run!.won = 8; c.over = over; return c; };
+  const p0 = runPoints(done(0, 'won')).n, p2 = runPoints(done(2, 'won')).n;
+  if (p2 !== p0 + Math.round(p0 * WAR.pts * 2) || warOpens(done(2, 'won')) !== 3 || warOpens(done(2, 'lost')) !== 0 || warOpens(done(WAR.max, 'won')) !== 0) throw new Error(`a war level should pay a share more and a win should open the next: ${p0} ${p2}`);
+  const bank = blankMeta(); settleRun(bank, done(0, 'won')); if (bank.pts !== p0 || bank.war !== 1) throw new Error('winning the ordinary war should open war level 1');
+  settleRun(bank, done(0, 'won')); settleRun(bank, done(1, 'lost')); if (bank.war !== 1) throw new Error('only a win at the highest open level should open another');
+  settleRun(bank, done(1, 'won')); if ((bank.war as number) !== 2) throw new Error('winning war level 1 should open war level 2');
+  if (warText(0).length !== 1 || !warText(5).some(t => t.includes('beam drones')) || warText(3).some(t => t.includes('beam drones'))) throw new Error('the description of a war level should follow its settings');
+  // a Gen 5 enemy ace with its gear fights
+  const fc = newCampaign('War', 0, 9100, false, {}, 5); fc.rep = 8; genBoard(fc); const fm = fc.board.find(m => m.diff === 3)!; fm.rivals = fc.rivals.map(h => h.id); fm.third = undefined;
+  const setup = buildSetup(fc, fm, { squads: fc.squads.map(q => q.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [true, true];
+  const G = createBattle(setup); for (let i = 0; i < 20 * 90 && !G.over; i++) step(G);
+  const foes = G.U.filter(u => u.type === 'hero' && u.side === 1), dmg = result(G).units.filter(u => u.type === 'hero' && u.side === 1).reduce((n, u) => n + u.rec.total, 0);
+  if (foes.length !== WAR.aces[5] || !(dmg > 0)) throw new Error(`the enemy's aces should take the field and fight: ${foes.length} aces, damage ${dmg}`);
+  parse(JSON.stringify(fc));
+  console.log(`war levels: enemy aces at the start ${WAR.aces.slice(1).join('/')}, in Gen ${WAR.aceGen.slice(1).join('/')}; ${geared} of ${late} Gen 4+ aces carry that generation's gear (${seen.join(', ')}); 5-star contract shows ${stars(b3, top)} stars at level 3 with ${count(b3)} squads on the board against ${count(b0)}; a won run of 8 contracts pays ${p0} then ${p2} at level 2; ${foes.length} Gen 5 aces dealt ${Math.round(dmg)} damage in 90 s`);
+}
+
 /* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */
 {
   const st = { re: 7, pi: 7, sh: 7, me: 6, en: 6, co: 4 };

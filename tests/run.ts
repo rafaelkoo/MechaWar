@@ -829,6 +829,35 @@ import { stars } from '../src/campaign/missions';
   console.log(`war levels: enemy aces at the start ${WAR.aces.slice(1).join('/')}, in Gen ${WAR.aceGen.slice(1).join('/')}; ${geared} of ${late} Gen 4+ aces carry that generation's gear (${seen.join(', ')}); 5-star contract shows ${stars(b3, top)} stars at level 3 with ${count(b3)} squads on the board against ${count(b0)}; a won run of 8 contracts pays ${p0} then ${p2} at level 2; ${foes.length} Gen 5 aces dealt ${Math.round(dmg)} damage in 90 s`);
 }
 
+/* ---------- Gen 6: needs war level 1 won, and carries the Limiter release ---------- */
+import { GEN_MAX, LIMITER } from '../src/core/config';
+import { attScore, defScore, useLimiter } from '../src/sim/battle';
+import { warLock } from '../src/campaign/meta';
+{
+  const bank = blankMeta(); bank.pts = 500; for (let i = 0; i < 4; i++) if (buyMeta(bank, 'forge')) throw new Error('the first four Machine generation levels need no war level');
+  if (!buyMeta(bank, 'forge') || !warLock(bank, 'forge') || bank.up.forge !== 4) throw new Error('Gen 6 should need war level 1 won');
+  bank.war = 1; if (!buyMeta(bank, 'forge')) throw new Error('winning only the ordinary war should not open Gen 6');
+  bank.war = 2; if (buyMeta(bank, 'forge') || (bank.up.forge as number) !== 5 || warLock(bank, 'forge')) throw new Error('winning war level 1 should open Gen 6');
+  const c = newCampaign('G6', 0, 7700, false, { forge: 5 }); c.funds = 400000; const sq = c.squads[0]; c.pending.push({ squadId: sq.id, name: 'Kit Arden', path: 'ace', lineage: 'blade' }); promote(c, c.pending[0], 'new');
+  const h = c.heroes[0]; h.pilot.stats = { re: 9, pi: 12, sh: 8, me: 9, en: 9, co: 4 };
+  if (genCeil(c) !== GEN_MAX || h.suit.gen !== 6 || !suitSpec(h.pilot, h.suit).limiter || suitSpec(h.pilot, { ...h.suit, gen: 5 }).limiter) throw new Error(`Gen 6 custom suits should carry the Limiter release: Gen ${h.suit.gen}`);
+  // in a fight: on, then spent, then the cooldown
+  c.rep = 8; genBoard(c); const m = c.board.find(x => x.diff === 2)!, setup = buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes: [h.id] }); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [false, true];
+  const G = createBattle(setup), u = G.U.find(q => q.ref === h.id)!; u.ai = false;
+  const free = () => { u.state = 'idle'; u.stunT = 0; };
+  free(); if (!useLimiter(G, u) || u.limT !== LIMITER.t || useLimiter(G, u)) throw new Error('the Limiter release should start once');
+  const foe = G.U.find(q => q.side === 1 && q.type === 'sq')!, w = u.wp.find(q => q.w.melee)!.w;
+  const score = () => { u.focus = u.maxF; u.stunT = 0; u.headT = 0; u.backT = 0; u.fearOn = false; return { a: attScore(G, u, u.wp[0], foe), d: defScore(G, u, foe, w) }; };
+  const on = score(); u.heat = 99; u.hot = true; step(G); if (u.heat !== 0 || u.hot) throw new Error('no heat while the limiter is released');
+  u.limT = 1e-4; step(G); const spent = { ...score(), x: u.limX };
+  u.limX = 0; const after = score();
+  if (!(spent.x > 0) || on.a - after.a !== LIMITER.att || after.a - spent.a !== LIMITER.xAtt || after.d - spent.d !== LIMITER.xDef || on.d - after.d !== LIMITER.def) throw new Error(`the limiter should lift attack and defence, then leave the suit spent: ${JSON.stringify({ on, spent, after })}`);
+  free(); if (useLimiter(G, u)) throw new Error('the limiter should wait for its cooldown');
+  u.limCd = 0; if (!useLimiter(G, u)) throw new Error('the limiter should work again after its cooldown');
+  parse(JSON.stringify(c));
+  console.log(`gen 6: needs war level 1 won; custom suits built as Gen ${h.suit.gen} with ${suitSpec(h.pilot, h.suit).hp} health; limiter attack ${after.a} → ${on.a} on, ${spent.a} spent; defence ${after.d} → ${on.d} on, ${spent.d} spent`);
+}
+
 /* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */
 {
   const st = { re: 7, pi: 7, sh: 7, me: 6, en: 6, co: 4 };

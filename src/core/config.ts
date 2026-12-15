@@ -84,7 +84,16 @@ export const LINEAGES: Record<Lineage, Frame> = {
 export const LINEAGE_KEYS = Object.keys(LINEAGES) as Lineage[];
 export const GEN = [null, { hp: 1, mob: 0, arm: 0, wl: 0, req: 0, value: 12000 }, { hp: 1.2, mob: 1, arm: 2, wl: 10, req: 2, value: 25000 }, { hp: 1.45, mob: 2, arm: 4, wl: 20, req: 3, value: 60000 },
   // Gen 4 and 5 exist only once they are unlocked between runs (the Machine generation upgrade). They carry the gear in GEAR_GEN.
-  { hp: 1.75, mob: 3, arm: 6, wl: 30, req: 4, value: 110000 }, { hp: 2.1, mob: 4, arm: 8, wl: 40, req: 5, value: 180000 }] as const;
+  { hp: 1.75, mob: 3, arm: 6, wl: 30, req: 4, value: 110000 }, { hp: 2.1, mob: 4, arm: 8, wl: 40, req: 5, value: 180000 },
+  // Gen 6 and later also need a war level won: Gen 5+N opens once war level N has been won. Gen 6 carries the Limiter release.
+  { hp: 2.45, mob: 5, arm: 10, wl: 50, req: 6, value: 260000 }] as const;
+/** The newest generation the game has. */
+export const GEN_MAX = GEN.length - 1;
+/**
+ * Limiter release (Gen 6 and later): for `t` seconds attack +att, defence +def, melee damage ×melee, other damage ×shot, speed ×speed and no heat;
+ * then for `after` seconds the suit is spent: attack −xAtt, defence −xDef, speed ×xSpeed. Once per `cd` seconds, counted from the start.
+ */
+export const LIMITER = { t: 12, after: 8, cd: 45, att: 3, def: 2, melee: 1.4, shot: 1.15, speed: 1.3, xAtt: 1, xDef: 3, xSpeed: 0.7 };
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
 export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5 };
 /**
@@ -178,7 +187,7 @@ export const ASSIST = 0.3;
  * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
-  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, runLen: 10, lootFunds: [4000, 10000, 25000], restyle: 20000, genUp: [0, 0, 0, 0, 60000, 100000], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, runLen: 10, lootFunds: [4000, 10000, 25000], restyle: 20000, genUp: [0, 0, 0, 0, 60000, 100000, 150000], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxProtos: 2,

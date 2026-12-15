@@ -117,7 +117,7 @@ export interface Campaign {
 export interface WSpec { id: string; tier: number }
 export interface HeroSpec {
   hp: number; arm: number; tier: number; mob: number; walk: number; boost: number; sight: number; weapons: WSpec[];
-  attMod: number; defMod: number; shield: boolean; /** The shield covers every side, not only the front. */ shieldAll?: boolean; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
+  attMod: number; defMod: number; shield: boolean; /** The shield covers every side, not only the front. */ shieldAll?: boolean; /** Gen 6 and later: the Limiter release. */ limiter?: boolean; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
 export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number }

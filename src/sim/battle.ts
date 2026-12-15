@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { ABILITY_CD, ASSIST, DT, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { ABILITY_CD, ASSIST, DT, LIMITER, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -26,6 +26,7 @@ export interface Unit {
   engaged: boolean; auraOn: boolean; fearOn: boolean; awake: boolean;
   sight: number; repair: number; shield: boolean; elite: boolean; aura: number; rival: boolean; col: string;
   ability: string | null; abLvl: number; abCd: number; abOn: boolean; abT: number;
+  /** Limiter release: has it, seconds left on, seconds spent afterwards, cooldown. */ lim: boolean; limT: number; limX: number; limCd: number;
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
   passT: number; passCd: number; px: number; py: number; passHit: number[]; passN: number; passHitN: number;
   grudge: string[]; fear: string[]; adapted: Method[]; tri: Partial<Record<Method, number>>; traits: string[]; shots: number; counterT: number; lastM: Method;
@@ -77,7 +78,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
-    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
+    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
@@ -100,7 +101,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   if ((d.tri.rifle || 0) >= 3 || (d.tri.sniper || 0) >= 3 || (d.tri.artillery || 0) >= 3) st.sh += 2;
   Object.assign(u, { role: 'ace', ref: d.ref, kind: d.look, rad: 3, arm: sp.arm, tier: sp.tier, mob: sp.mob, speed: sp.walk, boost: sp.boost, st, rank: d.rank, attMod: sp.attMod, defMod: sp.defMod,
     max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield, shieldAll: !!sp.shieldAll, shieldHp: sp.shield ? RULES.shieldHp : 0, shieldMax: sp.shield ? RULES.shieldHp : 0, lockB: sp.lockB,
-    ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
+    ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, lim: !!sp.limiter, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
     rival: d.rival, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
   u.wp = sp.weapons.map(ws => { const w = WEAPONS[ws.id], t = WEAPON_TIER[ws.tier]!, tr = d.tri[w.method] || 0; return wi(w, 1, t.dmg * (tr >= 1 ? 1.15 : 1), t.att + (tr >= 1 ? 1 : 0), tr >= 2 ? 2 : 0); });
@@ -202,6 +203,7 @@ export function attScore(G: Battle, a: Unit, x: WInst, t: Unit): number {
     if (t.type === 'hero' && a.traits.includes('Hunter')) s += 1;
     if (a.traits.includes(w.melee ? 'Duelist' : 'Gunner')) s += 1;
     if (a.abT > 0 && a.ability === 'overwatch' && !w.melee) s += 3;
+    if (a.limT > 0) s += LIMITER.att; else if (a.limX > 0) s -= LIMITER.xAtt;
     if (w.method === 'sniper' && (a.tri.sniper || 0) >= 2 && a.firedT <= 0) s += 6; // tailor-made rifle: the first shot from a quiet gun
     if (w.method === 'artillery' && (a.tri.artillery || 0) >= 2) s += 1;
   }
@@ -217,6 +219,7 @@ export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon): number {
     d -= focusPen(t);
     if (t.state === 'returning') d -= RULES.retreatDef;
     if (t.abOn && t.ability === 'siege') d -= 2;
+    if (t.limT > 0) d += LIMITER.def; else if (t.limX > 0) d -= LIMITER.xDef;
     if (t.traits.includes('Survivor') && t.hp < t.max / 2) d += 1;
   }
   if (t.adapted.includes(w.method)) d += 2;
@@ -328,7 +331,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
   t.underT = 0; if (t.type === 'ship') t.att.set(a.id, G.t);
   if (t.type === 'hero') t.rec.shotAt++;
   const untouched = t.evade > 0 && a.type === 'sq' && t.focus > t.maxF * t.evade; // bought between runs: squads cannot hit this pilot while their Focus holds
-  const hit = G.rng.next() < p && !untouched, base = w.dmg * x.dmg * (opt.mult || 1) * (a.abOn && a.ability === 'siege' ? 1.5 : 1);
+  const hit = G.rng.next() < p && !untouched, base = w.dmg * x.dmg * (opt.mult || 1) * (a.abOn && a.ability === 'siege' ? 1.5 : 1) * (a.limT > 0 ? (w.melee ? LIMITER.melee : LIMITER.shot) : 1);
   if (G.fx && (w.rof <= 3 || G.rng.next() < 0.3)) {
     const j = hit ? 0 : 10;
     fx(G, { k: w.melee ? 'slash' : 'shot', x: a.x, y: a.y, x2: t.x + (G.rng.next() - 0.5) * j * 2, y2: t.y + (G.rng.next() - 0.5) * j * 2, ttl: w.melee ? 0.25 : 0.16, col: w.col });
@@ -511,6 +514,7 @@ function move(G: Battle, u: Unit) {
   if (dash) { tx = u.px; ty = u.py; sp = (u.type === 'hero' ? u.boost * RULES.passHero : u.speed * RULES.passSpeed); boost = false; u.heat += RULES.passHeat * DT; }
   if (u.slowT > 0 || u.backT > 0) sp *= 0.7;
   if (u.hot) sp *= 0.5;
+  if (u.limT > 0) sp *= LIMITER.speed; else if (u.limX > 0) sp *= LIMITER.xSpeed;
   if (inWater(G.terr, u.x, u.y)) sp *= 0.5; else if (inForest(G.terr, u.x, u.y)) sp *= 0.8;
   const m = u.rad * 0.6 + 2;
   u.moving = hyp(tx - u.x, ty - u.y) > 1.5;
@@ -633,6 +637,8 @@ function heroTick(G: Battle, h: Unit) {
   h.focus = Math.min(h.maxF, h.focus + rate * DT);
   if (h.repair) h.hp = Math.min(h.max, h.hp + h.repair * DT);
   if (h.abCd > 0) h.abCd -= DT; if (h.abT > 0) h.abT -= DT; if (h.counterT > 0) h.counterT -= DT;
+  if (h.limCd > 0) h.limCd -= DT; if (h.limX > 0) h.limX -= DT;
+  if (h.limT > 0) { h.heat = 0; h.hot = false; if ((h.limT -= DT) <= 0) { h.limT = 0; h.limX = LIMITER.after; fx(G, { k: 'txt', x: h.x, y: h.y, s: 'LIMITER SPENT', ttl: 1.2, col: '#fb923c' }); } }
   if (h.state === 'returning') {
     if (!s) { h.state = 'idle'; return; }
     if (d2(h, s) < s.rad + 10) {
@@ -653,6 +659,13 @@ function heroTick(G: Battle, h: Unit) {
 }
 
 /* ---------- hero abilities ---------- */
+/** Limiter release (Gen 6 and later): a short burst far past the suit's limits, then a spell when it is spent. */
+export function useLimiter(G: Battle, h: Unit): boolean {
+  if (!h.lim || h.limCd > 0 || h.limT > 0 || h.limX > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
+  h.limT = LIMITER.t; h.limCd = LIMITER.cd; h.heat = 0; h.hot = false; h.firedT = 5;
+  fx(G, { k: 'txt', x: h.x, y: h.y, s: 'LIMITER RELEASE', ttl: 1.4, col: '#f87171' });
+  return true;
+}
 export function useAbility(G: Battle, h: Unit): boolean {
   if (!h.ability || h.abCd > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
   const en = visEnemies(G, h.side).filter(e => e.type !== 'ship');

@@ -122,7 +122,7 @@ export const RULES = {
   moraleSuit: 10, moraleAce: 0.5, moraleElite: 20, moraleShip: 10, moraleRegen: 1, rallyT: 15, rallyDist: 60, rallyTo: 40,
   dodgeCost: 0.5, focusFire: 1, focusIdle: 3, focusAura: 1, focusPenStep: 0.2, auraBase: 40, auraPer: 6, fearRange: 60,
   capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14, collectXP: 5,
-  takenXP: 25, dmgXP: 0.04, repairXP: 0.25, chaseGiveUp: 20, chaseFocus: 0.2, retreatDef: 2, retreatAtt: 3, promptT: 3,
+  takenXP: 25, dmgXP: 0.04, repairXP: 0.5, jamRange: 130, jamCd: 6, jamAtt: 2, jamSlow: 6, jamBlind: 6, jamWeapon: 4, jamXP: 8, flashR: 22, flashScatter: 14, chaseGiveUp: 20, chaseFocus: 0.2, retreatDef: 2, retreatAtt: 3, promptT: 3,
   ejectBase: 4, crashDef: 3, deploy: [90, 270] as [number, number],
 };
 export const KILL_XP = [0, 10, 20, 30, 60, 60]; // by enemy rank class

@@ -287,3 +287,20 @@ import { endWeek } from '../src/campaign/postbattle';
   if (!(covered.ward > alone.ward)) throw new Error(`a guarded squad should end with more health than an unguarded one: ${covered.ward.toFixed(0)} vs ${alone.ward.toFixed(0)}`);
   console.log(`guard: squad health after 12 s under fire ${alone.ward.toFixed(0)} alone, ${covered.ward.toFixed(0)} with a guard; the shield took ${covered.shield.toFixed(0)} of ${covered.max}`);
 }
+
+/* ---------- support squads earn experience by jamming and blinding as well as repairing; basic kit is always in the shop ---------- */
+{
+  const sq = (side: number, v: VarKey, i: number): SquadDef => ({ ref: `${side}${v}${i}`, name: `${v}${side}${i}`, variant: v, suits: 5, rank: 1, ai: true, aggr: 1 });
+  let jams = 0, xp = 0, slowed = 0, blind = 0, jammed = 0, own = 0, n = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const G = createBattle({ seed: seed * 7919, terrain: genTerrain(seed * 7919), type: 'skirmish', armies: [{ ship: true, squads: [sq(0, 'A', 0), sq(0, 'M', 1), sq(0, 'T', 2)], heroes: [] }, { ship: true, squads: [sq(1, 'A', 0), sq(1, 'M', 1), sq(1, 'S', 2)], heroes: [] }], cmdAI: [true, true], skipDeploy: true });
+    let k = 0; const T = G.U.find(u => u.role === 'support')!;
+    while (!G.over && k++ < 20 * 90) { step(G); for (const u of G.U) { if (u.side === 1 && u.slowT > 5.9) slowed++; if (u.side === 1 && u.jamT > 3.9) jammed++; if (u.side === 1 && u.headT > 5.9 && u.headT <= 6) blind++; if (u.side === 0 && u !== T && u.headT > 2.9 && u.headT <= 3) own++; } }
+    jams += T.rec.jams || 0; xp += T.rec.assistXP; n++;
+  }
+  if (!jams || !slowed || !(xp / n > 20)) throw new Error(`a support squad should land jams and earn experience from them: ${jams} landed, ${slowed} slows, ${(xp / n).toFixed(0)} XP a battle`);
+  const c = newCampaign('Shop', 0, 5150); genBoard(c);
+  for (const id of ['bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare']) if (!c.shop.some(q => q.id === id)) throw new Error(`the shop should always stock ${id}`);
+  if (c.shop.length !== 10) throw new Error('the shop should hold five basics and five other items');
+  console.log(`support: ${(jams / n).toFixed(1)} effects landed and ${(xp / n).toFixed(0)} XP per battle from support work (legs ${slowed}, weapon ${jammed}, blinded ${blind}, own units caught in a flash ${own}, over ${n} battles); shop stocks ${c.shop.length} items`);
+}

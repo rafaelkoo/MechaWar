@@ -39,7 +39,7 @@ export function swarmSetup(lives: Life[], seed: number): { setup: BattleSetup; a
   for (const [v, n] of Object.entries(SWARM.army) as [VarKey, number][]) for (let i = 0; i < n; i++)
     squads.push({ ref: `s${squads.length}`, name: `${VARIANTS[v].name} ${i + 1}`, variant: v, suits: 5, rank: SWARM.rank, gen: SWARM.gen, xp: SQUAD_RANK_XP[SWARM.rank - 1], gains: typicalGains(v, SWARM.rank), ai: true, aggr: 1, elite: i === 0 && v === 'A' ? { name: 'Commander', co: 5 } : null });
   const mine: ArmyDef = { ship: true, squads, heroes }, foe: ArmyDef = { ship: true, squads: [], heroes: [] };
-  const setup: BattleSetup = { seed, terrain: genTerrain(seed), type: 'swarm', armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true], stance: ['hold', 'allout'], swarm: { breaker: heroes[0]?.ref ?? '' } };
+  const setup: BattleSetup = { seed, terrain: genTerrain(seed, false, SWARM.w), type: 'swarm', armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true], stance: ['protect', 'allout'], swarm: { breaker: heroes[0]?.ref ?? '' } };
   void r;
   return { setup, aces };
 }

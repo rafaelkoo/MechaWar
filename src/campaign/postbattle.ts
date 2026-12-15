@@ -6,7 +6,7 @@ import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKe
 import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, roll, suitSpec } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
-export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia' | 'injured'; notes: string[] }
+export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
 export interface Report { units?: UnitLine[]; title: string; outcome: BattleResult['outcome']; why: string; sections: { h: string; lines: string[] }[]; money: [string, number][]; costs: [string, number][]; net: number; earned: number }
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const bountyOf = (rec: Rec) => sum(rec.kills.map((n, cls) => n * ECON.bounty[cls]));
@@ -87,15 +87,17 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
     for (const u of res.units.filter(x => x.side === 0)) {
-      if (u.withdrew) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
+      const early = u.withdrew;
+      if (early) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
       enemyDown += u.rec.kills[1] + u.rec.kills[2] + u.rec.kills[3];
       const b = bountyOf(u.rec) + (m.hunt && u.rec.heroKills.includes(m.hunt) ? Math.round(ECON.bounty[4] * (ECON.rivalHuntMul - 1)) : 0); bounty += b;
       if (u.type === 'sq') {
         const s = c.squads.find(q => q.id === u.ref); if (!s) continue;
-        const lost = s.suits - u.suits, gain = u.rec.killXP + u.rec.assistXP + (RULES.takenXP * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0);
-        const before = s.rank, line: UnitLine = { kind: 'sq', name: s.name, type: VARIANTS[s.variant].name, was: s.suits, now: u.suits, lv0: before, lv1: before, ups: [], kills: sum(u.rec.kills), xp: Math.round(gain), notes: [] };
-        rep.units!.push(line); if (u.withdrew) line.notes.push('Withdrew early: half XP');
-        s.kills += sum(u.rec.kills); s.suits = u.suits;
+        // Win and you hold the field: part of what the squad lost is recovered with its crews. Only suits that have to be replaced bring green pilots.
+        const fell = s.suits - u.suits, back = win ? Math.floor(fell * ECON.recover) : 0, lost = fell - back, gain = u.rec.killXP + u.rec.assistXP + (RULES.takenXP * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0);
+        const before = s.rank, line: UnitLine = { kind: 'sq', name: s.name, type: VARIANTS[s.variant].name, was: s.suits, now: u.suits, back, lv0: before, lv1: before, ups: [], kills: sum(u.rec.kills), xp: Math.round(gain), notes: [] };
+        rep.units!.push(line); if (early) line.notes.push('Withdrew early: half XP');
+        s.kills += sum(u.rec.kills); s.suits = u.suits + back;
         s.xp = Math.round((s.xp + gain) * (1 - (0.6 * lost) / 5));
         if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare; s.starKill += u.rec.killXP * roadShare; }
         if (s.elite && u.suits > 0) { // the commander learns from the squad's battles
@@ -122,9 +124,9 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       }
       const h = c.heroes.find(q => q.id === u.ref); if (!h) continue;
       const p = h.pilot, rank0 = p.rank, xp = fold(p, u, m.diff), share = Math.round(b * ECON.killShare[p.rank]); shares += share; p.earned += share;
-      const line: UnitLine = { kind: 'ace', name: p.name, type: LINEAGES[h.suit.lineage].n, was: 1, now: u.destroyed ? 0 : 1, lv0: rank0, lv1: rank0, ups: [], kills: sum(u.rec.kills), xp, hp: u.destroyed ? 0 : u.hpPct, notes: [] };
+      const line: UnitLine = { kind: 'ace', name: p.name, type: LINEAGES[h.suit.lineage].n, was: 1, now: u.destroyed ? 0 : 1, back: 0, lv0: rank0, lv1: rank0, ups: [], kills: sum(u.rec.kills), xp, hp: u.destroyed ? 0 : u.hpPct, notes: [] };
       rep.units!.unshift(line); if (u.rec.dodged) line.notes.push(`dodged ${u.rec.dodged} shots`);
-      line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : u.injured ? 'injured' : undefined;
+      line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = u.injured;
       rankUp(p, pilots, false, u.rank, u.ups); line.lv1 = p.rank; line.ups = [...u.ups];
       const value = suitSpec(p, h.suit).value;
       if (u.destroyed) { h.suit.repair = 1; h.suit.hpPct = 1; repairs += Math.round(value * 0.5); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }

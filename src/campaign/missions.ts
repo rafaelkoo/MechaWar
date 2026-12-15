@@ -23,8 +23,8 @@ const TYPE_DESC: Record<MType, string> = {
 function enemySquads(r: RNG, diff: number, week: number, mul = 1): EnemySquadPlan[] {
   const n = Math.min(18, Math.round(([3, 5, 7, 9, 12, 15][diff] + (diff >= 4 ? Math.floor(week / 6) : 0)) * mul)), out: EnemySquadPlan[] = [];
   const bag: VarKey[] = ['A', 'A', 'A', 'A', 'M', 'M', 'M', 'H', 'H', 'S', 'S', 'B', 'T', 'T'];
-  for (let i = 0; i < n; i++) out.push({ variant: i < 2 ? 'A' : r.pick(bag), rank: Math.max(0, Math.min(5, Math.round(diff / 2 - 1 + r.next() * 1.4 + (diff >= 3 ? week / 14 : 0)))) });
-  const gen = 1 + (week >= 8 && diff >= 3 ? 1 : 0) + (week >= 14 && diff >= 4 ? 1 : 0);
+  for (let i = 0; i < n; i++) out.push({ variant: i < 2 ? 'A' : r.pick(bag), rank: Math.max(0, Math.min(5, Math.round(diff / 2 - 1 + r.next() * 1.4 + (diff >= 4 ? week / 14 : 0)))) });
+  const gen = 1 + (week >= 8 && diff >= 4 ? 1 : 0) + (week >= 14 && diff >= 4 ? 1 : 0); // the enemy only escalates over the weeks from 4 stars up: 1 to 3 stars are the same fight all campaign
   for (const o of out) o.gen = gen;
   if (diff >= 2 && out.length) out[0].elite = true;
   return out;

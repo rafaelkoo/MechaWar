@@ -198,7 +198,8 @@ import { endWeek } from '../src/campaign/postbattle';
   const pay = (c: typeof early, d: number) => { const m = c.board.find(x => x.diff === d && x.type !== 'story' && x.type !== 'hunt')!; return m.pay / (m.type === 'hold' ? ECON.holdPay : 1); };
   for (const c of [early, late]) for (let d = 2; d <= 5; d++) if (!(pay(c, d) > pay(c, d - 1))) throw new Error(`a ${d}-star contract should pay more than a ${d - 1}-star one`);
   for (const m of early.board) if (m.type !== 'scrap' && m.pay !== contractPay(m.type, m.squads)) throw new Error('contract pay should come from the enemy force');
-  if (!(pay(late, 3) > pay(early, 3) * 1.3)) throw new Error('3-star pay should grow as the enemy escalates over the weeks');
+  if (!(pay(late, 4) > pay(early, 4) * 1.3)) throw new Error('4-star pay should grow as the enemy escalates over the weeks');
+  { const m3 = late.board.find(x => x.diff === 3 && x.type !== 'story' && x.type !== 'hunt')!; if (m3.squads.some(q => q.rank > 2 || (q.gen ?? 1) > 1)) throw new Error('3-star enemies should not gain rank or newer suits over the weeks'); }
   if (pay(early, 1) > 16000 || pay(early, 2) > 26000) throw new Error('easy contracts should stay cheap');
   const size = (c: typeof early, d: number) => { const m = c.board.find(x => x.diff === d && (x.type === 'assault' || x.type === 'capture' || x.type === 'hold'))!; return m.squads.length / (m.type === 'hold' ? 1.3 : 1); };
   if (Math.round(size(late, 3)) !== 9 || !(size(late, 4) > size(early, 4))) throw new Error(`3-star contracts should stay the same size while 4-star ones grow: ${size(late, 3)}, ${size(early, 4)} → ${size(late, 4)}`);
@@ -213,6 +214,23 @@ import { endWeek } from '../src/campaign/postbattle';
   const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
   const rep = applyResult(c, m, result(G)), rows = rep.units ?? [];
   if (rows.length !== before.size) throw new Error(`the debrief should have a row for each of the ${before.size} squads, got ${rows.length}`);
-  for (const r of rows) { const b = before.get(r.name)!, s = c.squads.find(q => q.name === r.name)!; if (r.was !== b.suits || r.now !== s.suits || r.lv0 !== b.rank || r.lv1 !== s.rank || (r.lv1 > r.lv0) !== (r.ups.length > 0)) throw new Error('debrief row does not match the squad: ' + JSON.stringify(r)); }
+  for (const r of rows) { const b = before.get(r.name)!, s = c.squads.find(q => q.name === r.name)!; if (r.was !== b.suits || r.now + r.back !== s.suits || r.lv0 !== b.rank || r.lv1 !== s.rank || (r.lv1 > r.lv0) !== (r.ups.length > 0)) throw new Error('debrief row does not match the squad: ' + JSON.stringify(r)); }
   console.log(`debrief rows: ${rows.length} squads, ${rows.reduce((a, r) => a + r.was - r.now, 0)} suits lost, ${rows.filter(r => r.lv1 > r.lv0).length} levelled up`);
+}
+
+/* ---------- after a won battle, half of each squad's lost suits come back; after a lost one, none ---------- */
+{
+  const c0 = newCampaign('Recover', 0, 717); genBoard(c0);
+  const m = c0.board.find(x => x.diff === 2)!, setup = buildSetup(c0, m, { squads: c0.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
+  const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const res = result(G), left = new Map(res.units.filter(u => u.side === 0 && u.type === 'sq').map(u => [u.ref, u.suits]));
+  const run = (outcome: 'win' | 'lose') => { const c: typeof c0 = JSON.parse(JSON.stringify(c0)); applyResult(c, c.board.find(x => x.id === m.id)!, { ...JSON.parse(JSON.stringify(res)), outcome }); return c; };
+  const won = run('win'), lostC = run('lose'); let fell = 0, back = 0;
+  for (const s of c0.squads) {
+    const f = s.suits - left.get(s.id)!, w = won.squads.find(q => q.id === s.id)!, l = lostC.squads.find(q => q.id === s.id)!; fell += f; back += w.suits - left.get(s.id)!;
+    if (w.suits !== left.get(s.id)! + Math.floor(f * ECON.recover)) throw new Error(`${s.name} lost ${f} suits in a won battle and should get ${Math.floor(f * ECON.recover)} back, has ${w.suits}`);
+    if (l.suits !== left.get(s.id)!) throw new Error('nothing should be recovered after a lost battle');
+  }
+  if (!fell) throw new Error('the recovery test needs a battle with losses');
+  console.log(`field recovery: ${fell} suits lost in the battle, ${back} recovered after a win, 0 after a defeat`);
 }

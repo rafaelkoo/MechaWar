@@ -92,6 +92,8 @@ export function genBoard(c: Campaign) {
 
 export interface Selection { squads: string[]; heroes: string[] }
 const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, xp: p.rank ? SQUAD_RANK_XP[p.rank - 1] : 0, gains: typicalGains(p.variant, p.rank), elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
+/** How far a contract moves the front: down if won, up if lost (in points of the enemy's share of the world). */
+export const frontSwing = (m: Mission) => (m.type === 'scrap' ? { win: 0, lose: 0 } : m.type === 'story' ? { win: ECON.frontStory[0], lose: ECON.frontStory[1] } : { win: Math.round((m.diff + 1) * ECON.frontWin * 10) / 10, lose: Math.round(m.diff * ECON.frontLose * 10) / 10 });
 /** The last story contract is the one place the main character can die. */
 export const lastStory = (m: Mission) => !!m.story && m.story >= ECON.storyWeeks.length;
 export const leadSafe = (c: Campaign, m: Mission) => !!c.lead && !c.lead.fell && !lastStory(m);

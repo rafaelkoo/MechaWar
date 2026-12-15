@@ -863,7 +863,7 @@ import { warLock } from '../src/campaign/meta';
 
 /* ---------- Gen 7 to 10: overdrive, neural link, awakening, resonance field ---------- */
 import { AWAKEN, NEURAL, OVERDRIVE, RESONANCE } from '../src/core/config';
-import { neural, shoot, useOverdrive, useResonance } from '../src/sim/battle';
+import { targetable, cutAway, neural, selfDestruct, shoot, useOverdrive, useResonance, useSweep, alive } from '../src/sim/battle';
 {
   const bank = blankMeta(); bank.pts = 2000; bank.war = 2; for (let i = 0; i < 5; i++) buyMeta(bank, 'forge');
   if (bank.up.forge !== 5 || !buyMeta(bank, 'forge')) throw new Error('Gen 7 should need war level 2 won');
@@ -903,7 +903,7 @@ import { neural, shoot, useOverdrive, useResonance } from '../src/sim/battle';
 }
 
 /* ---------- the swarm battle: every kept ace, a core that must be reached ---------- */
-import { SWARM } from '../src/core/config';
+import { SWARM, SWEEP } from '../src/core/config';
 import { swarmRoster, swarmSetup } from '../src/campaign/swarm';
 {
   // a finished run now keeps the main character as a pilot and every ace's parts
@@ -933,6 +933,25 @@ import { swarmRoster, swarmSetup } from '../src/campaign/swarm';
   // waves keep coming, and time runs out
   const H2 = createBattle({ ...swarmSetup([life(5, 1)], 9).setup, fx: false, skipDeploy: true, cmdAI: [true, true] }); H2.limit = 60; let j = 0; while (!H2.over && j++ < 20 * 120) step(H2);
   if (H2.over?.outcome === 'win' || H2.swarm!.wave < 3) throw new Error(`a short swarm battle should not be won and should send waves: ${H2.over?.outcome} wave ${H2.swarm!.wave}`);
+  // infection: a swarm strike infects, a facing shield keeps it out, support squads clean it, and at 100 the unit turns
+  { const T = createBattle({ ...swarmSetup([life(6, 10)], 77).setup, fx: false, skipDeploy: true, cmdAI: [false, true] });
+    for (let i = 0; i < 20 * 20; i++) step(T); // the first waves are on the field
+    const sw = T.U.find(u => u.sw && u.side === 1 && alive(u))!, sq = T.U.find(u => u.side === 0 && u.type === 'sq' && u.role === 'assault')!, ace = T.U.find(u => u.side === 0 && u.type === 'hero')!;
+    sq.ai = false; ace.ai = false; for (const u of T.U) if (u.side === 0 && u.role === 'support') u.x = -999; // no cleaning for this part
+    const axe = sw.wp.find(x => x.w.melee)!; let n = 0; while (sq.inf === 0 && n++ < 200) shoot(T, sw, axe, sq); if (!(sq.inf > 0)) throw new Error('a swarm strike should infect a squad');
+    sq.inf = 99.99; step(T); if (sq.side !== 1 || !sq.sw || !T.swarm!.turned.includes(sq.name)) throw new Error('a unit at 100% infection should turn to the swarm');
+    const sh = T.U.find(u => u.side === 0 && u.type === 'sq' && u.shield && alive(u)); if (sh) { sh.ai = false; sh.shieldHp = 999; sh.fx = 1; sh.fy = 0; sw.x = sh.x + 10; sw.y = sh.y; const i0 = sh.inf; for (let i = 0; i < 60; i++) shoot(T, sw, axe, sh); if (sh.inf !== i0) throw new Error('a shield facing the swarm should keep the infection out'); }
+    ace.inf = 70; const hp0 = ace.hp; if (!cutAway(T, ace) || ace.inf !== 10 || !(ace.hp < hp0)) throw new Error('cutting away should take most of the infection and some health');
+    ace.inf = 60; const near = T.U.filter(u => u.sw && u.side === 1 && alive(u)).slice(0, 3); for (const e of near) { e.x = ace.x + 15; e.y = ace.y; }
+    if (!selfDestruct(T, ace) || !ace.dead || near.some(e => alive(e)) || !T.swarm!.spent.includes(ace.name)) throw new Error('a self-destruct should take the swarm within reach down, and the pilot with it');
+    // sweep beam: Gen 10 only
+    const g10 = T.U.find(u => u.side === 0 && u.type === 'hero' && !u.dead && u.swp); const g9 = swarmSetup([life(7, 9)], 5).setup.armies[0].heroes[0];
+    if (!g10 || (g9.spec.sgen ?? 0) >= SWEEP.gen) throw new Error('only Gen 10 should carry the sweep beam');
+    g10.state = 'idle'; g10.stunT = 0; const line = T.U.filter(u => u.sw && u.side === 1 && alive(u)).slice(0, 4); for (const e of T.U) if (e.side === 1 && e.type !== 'ship' && !line.includes(e)) { e.x = g10.x; e.y = g10.y + 900; } line.forEach((e, i) => { e.x = g10.x + 60 + i * 40; e.y = g10.y; });
+    for (const u of T.U) if (u.side === 0 && u !== g10 && Math.abs(u.y - g10.y) < 30 && u.x > g10.x) u.y += 80;
+    g10.swpCd = 0; if (!useSweep(T, g10)) throw new Error("the sweep beam should fire at a line of swarm units");
+    if (line.some(e => alive(e)) || !(g10.swpCd > 0) || useSweep(T, g10)) throw new Error('the sweep beam should clear the enemy in its line, then wait');
+  }
   console.log(`swarm: ${roster.length} kept aces + ${nSq} squads; ${res.outcome} in ${Math.round(G.t)} s after ${G.swarm!.wave} waves, ${G.swarm!.downed} swarm suits destroyed (core opens at ${SWARM.openAt})`);
 }
 

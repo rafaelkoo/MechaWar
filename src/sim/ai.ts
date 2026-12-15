@@ -1,8 +1,8 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
-import { COUNTER, H, RULES, SHIP, W, clamp, RESONANCE } from '../core/config';
+import { COUNTER, H, RULES, SHIP, W, clamp, RESONANCE, SWEEP } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, visEnemies } from './battle';
+import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -129,6 +129,7 @@ function heroThink(G: Battle, u: Unit): boolean {
     const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), near = nearest(u, en, 400), dn = near ? effD(u, near) : 999;
     if (dn < Math.max(70, maxRange(u) * 0.8) && (u.target || u.chase || dn < 50)) useLimiter(G, u);
   }
+  if (u.swp && u.swpCd <= 0 && G.phase === 'fight') useSweep(G, u, SWEEP.aiMin); // only when the beam would cross enough of the enemy
   // Gen 7 to 10: overdrive when hurt or crowded; the resonance field when friends nearby are under fire or the suit is badly hurt
   if ((u.od && u.odCd <= 0 && u.odT <= 0 && u.odX <= 0) || (u.rs && !u.rsUsed)) {
     const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), close = en.filter(e => effD(u, e) < Math.max(90, maxRange(u))).length;
@@ -168,6 +169,11 @@ function collect(G: Battle, u: Unit, en: Unit[]): boolean {
 export function think(G: Battle, u: Unit) {
   if (G.swarm && u.type === 'hero' && u.side === 0 && u.ref === G.swarm.by && G.swarm.open && u.state === 'idle' && !u.dead) { // the swarm battle: this ace goes for the core
     const core = ship(G, 1); if (core) { walk(u, core.x - core.rad - 8, core.y); if (!u.target || d2(u, u.target) > 40) u.target = null; return; }
+  }
+  if (G.swarm && u.sw && u.side === 1 && active(u)) { // the swarm goes for the mothership, and for anything that comes close on the way
+    const home = ship(G, 0), en = visEnemies(G, 1).filter(e => e.type !== "ship"), n = nearest(u, en, 110);
+    if (n) { u.target = n; walk(u, n.x, n.y); } else if (home) { u.target = home; walk(u, home.x + 30, home.y + (u.y - home.y) * 0.3); }
+    return;
   }
   if (u.type === 'hero' && heroThink(G, u)) return;
   if (!active(u)) return;
@@ -278,7 +284,8 @@ export function commander(G: Battle, s: Side) {
   const home = ship(G, s), str = (side: Side) => G.U.reduce((n, u) => n + (u.side === side && active(u) ? (u.type === 'sq' ? u.suits.filter(q => !q.dead).length : u.type === 'hero' ? 4 : 0) : 0), 0);
   const me = str(s), them = G.U.reduce((n, u) => n + (u.side !== s && targetable(u) && u.vis[s] && u.type === 'sq' ? u.suits.filter(q => !q.dead).length : 0), 0);
   let st = G.stance[s];
-  if (G.type === 'scrap') st = s === 0 ? 'objective' : 'advance';
+  if (G.swarm) st = s === 0 ? 'protect' : 'allout'; // the swarm battle: the line is the mothership
+  else if (G.type === 'scrap') st = s === 0 ? 'objective' : 'advance';
   else if (G.cps.length) st = 'objective';
   else if (G.type === 'hold') st = s === 0 ? 'hold' : 'advance';
   else if (home && home.hp < home.max * 0.5 && G.U.some(u => u.side !== s && targetable(u) && u.type !== 'ship' && d2(u, home) < 160)) st = 'protect';

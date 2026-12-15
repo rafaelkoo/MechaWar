@@ -2,7 +2,10 @@
 // All values are first guesses for playtesting (see claude/mecha-war-battle-numbers.md).
 import type { Lineage, Method, Role, Stats, VarKey, Weapon } from './types';
 
-export const W = 960, H = 600, DT = 0.05; // metres, 20 ticks per second
+/** Map width in metres. 960 for every battle but the swarm battle, which is fought on a longer field; createBattle sets it from the terrain. */
+export let W = 960;
+export const BASE_W = 960, H = 600, DT = 0.05; // metres, 20 ticks per second
+export function setMapW(w: number) { W = w; }
 
 /** Seeded random numbers, so a battle or a mission can be replayed exactly. */
 export class RNG {
@@ -111,8 +114,22 @@ export const RESONANCE = { gen: 10, t: 8, rad: 60 };
  * rank +1 every `rankEvery` waves and a generation every `genEvery`. Swarm suits have `hp` of an ordinary suit's health and move `speed` × as fast.
  * `army`: the squads that fly with the aces, whatever the number of aces (like the film: a mass fleet around a few named machines). The AI sends `breaker` in once the core is open.
  */
-export const SWARM = { openAt: 400, need: 15, reach: 22, limit: 900, coreHp: 40000, coreArm: 6, coreR: 46, first: 8, every: 18, base: 8, grow: 3, perWave: 20, maxAlive: 40, rankEvery: 2, genEvery: 3, hp: 0.7, speed: 1.35,
+export const SWARM = { w: 1800, shipHp: 9000, openAt: 1200, need: 15, reach: 22, limit: 900, coreHp: 40000, coreArm: 6, coreR: 46, first: 8, every: 15, base: 10, grow: 3, perWave: 24, maxAlive: 50, rankEvery: 2, genEvery: 3, hp: 0.7, speed: 1.35,
   army: { A: 6, M: 2, H: 3, S: 2, B: 1, T: 2 } as Record<string, number>, rank: 3, gen: 3 };
+/**
+ * Assimilation in the swarm battle. A swarm strike does only `dmg` of its damage to a unit (it takes over rather than destroys); one that lands adds `hit` (an ace) or `sqHit` (a squad) to the target's infection, unless a shield
+ * that is still up faces it (a barrier faces every side). Once infected it spreads by `spread` a second. A unit of yours striking the swarm in melee
+ * catches `melee`. Support squads within `purgeR` m clean `purge` a second. At 100 the unit turns: it fights for the swarm.
+ * An ace can cut away the infected parts: infection −`cut`, health −`cutHp` of the suit. From `selfAt` a unit can self-destruct: every enemy within
+ * `blastR` m takes `blastDmg` five times. The AI cuts away at `aiCut` and self-destructs at `aiSelf` with the swarm within `blastR` m.
+ */
+export const INFECT = { dmg: 0.35, hit: 6, sqHit: 3, spread: 0.5, melee: 0.8, purgeR: 45, purge: 3, cut: 60, cutHp: 0.25, selfAt: 50, blastR: 55, blastDmg: 500, aiCut: 55, aiSelf: 85 };
+/**
+ * Sweep beam (Gen 10 only, the one weapon that clears the swarm by the hundred): every `cd` s a beam `width` m wide and `range` m long from the suit,
+ * aimed where it crosses the most enemy suits; everything of the enemy in it is destroyed, friendly units in it lose `friend` of their health.
+ * The AI fires it at `aiMin` enemy suits or more.
+ */
+export const SWEEP = { gen: 10, cd: 35, width: 30, range: 460, friend: 0.3, aiMin: 10 };
 export const LIMITER = { t: 12, after: 8, cd: 45, att: 3, def: 2, melee: 1.4, shot: 1.15, speed: 1.3, xAtt: 1, xDef: 3, xSpeed: 0.7 };
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
 export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5 };

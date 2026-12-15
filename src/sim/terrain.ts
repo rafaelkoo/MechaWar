@@ -1,13 +1,13 @@
-import { H, RNG, W } from '../core/config';
+import { BASE_W, H, RNG, W } from '../core/config';
 
 export type Circle = [number, number, number];
 export type Rect = [number, number, number, number];
-export interface Terrain { hills: Circle[]; forests: Circle[]; water: Circle[]; blds: Rect[] }
+export interface Terrain { hills: Circle[]; forests: Circle[]; water: Circle[]; blds: Rect[]; /** Map width in metres (960 unless set). */ w?: number }
 
 /** Builds a point-symmetric map from a seed so neither side gets better ground. */
-export function genTerrain(seed: number, junkyard = false): Terrain {
-  const r = new RNG(seed ^ 0x51ed), T: Terrain = { hills: [], forests: [], water: [], blds: [] };
-  const mir = (c: Circle): Circle => [W - c[0], H - c[1], c[2]];
+export function genTerrain(seed: number, junkyard = false, w = BASE_W): Terrain {
+  const r = new RNG(seed ^ 0x51ed), T: Terrain = { hills: [], forests: [], water: [], blds: [], ...(w !== BASE_W ? { w } : {}) }, k = w / BASE_W; // a longer field spreads the ground out and has more of it
+  const mir = (c: Circle): Circle => [w - c[0], H - c[1], c[2]];
   const both = (l: Circle[], c: Circle) => { l.push(c, mir(c)); };
   const far = (x: number, y: number, rad: number) => [...T.hills, ...T.forests, ...T.water].every(c => Math.hypot(c[0] - x, c[1] - y) > (c[2] + rad) * 0.8);
   const place = (l: Circle[], n: number, x0: number, x1: number, r0: number, r1: number) => {
@@ -16,14 +16,14 @@ export function genTerrain(seed: number, junkyard = false): Terrain {
       if (far(x, y, rad)) { both(l, [x, y, rad]); i++; }
     }
   };
-  place(T.hills, 1 + r.int(2), 300, 440, 50, 72);
-  place(T.forests, 2 + r.int(2) + (junkyard ? 1 : 0), 270, 460, 30, 48);
-  place(T.water, r.int(2), 290, 420, 30, 42);
+  place(T.hills, Math.round((1 + r.int(2)) * k), 300 * k, 440 * k, 50, 72);
+  place(T.forests, Math.round((2 + r.int(2) + (junkyard ? 1 : 0)) * k), 270 * k, 460 * k, 30, 48);
+  place(T.water, Math.round(r.int(2) * k), 290 * k, 420 * k, 30, 42);
   for (let i = 0, n = 1 + r.int(2) + (junkyard ? 2 : 0); i < n; i++) {
-    const bw = r.range(18, 30), bh = r.range(36, 70), x = r.range(330, 440), y = r.range(70, H - 70 - bh);
-    T.blds.push([x, y, bw, bh], [W - x - bw, H - y - bh, bw, bh]);
+    const bw = r.range(18, 30), bh = r.range(36, 70), x = r.range(330 * k, 440 * k), y = r.range(70, H - 70 - bh);
+    T.blds.push([x, y, bw, bh], [w - x - bw, H - y - bh, bw, bh]);
   }
-  if (r.chance(0.5)) T.forests.push([W / 2, H / 2, r.range(26, 36)]);
+  if (r.chance(0.5)) T.forests.push([w / 2, H / 2, r.range(26, 36)]);
   return T;
 }
 

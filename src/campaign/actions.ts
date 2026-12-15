@@ -143,10 +143,19 @@ function join(c: Campaign, p: Promotion, choice: string): string {
   if (choice === 'elite') { const s = joinSquad(c); if (!s) return 'Every squad already has a commander'; s.elite = { name: p.name, co: 5 }; return kept(); }
   if (choice === 'new') {
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
-    const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.history.push(story); c.heroes.push(h); return kept();
+    const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); forgeAce(c, h); h.history.push(story); c.heroes.push(h); return kept();
   }
   const h = c.heroes.find(q => q.id === choice); if (!h) return 'No such suit';
-  h.pilot = newHero(c, p.name, 4, ACE_STATS[h.suit.lineage], h.suit.lineage, h.suit.col, false).pilot; h.suit.tunedFor = h.pilot.id; h.history.push(story); return kept();
+  h.pilot = newHero(c, p.name, 4, ACE_STATS[h.suit.lineage], h.suit.lineage, h.suit.col, false).pilot; forgeAce(c, h, 1, false); h.suit.tunedFor = h.pilot.id; h.history.push(story); return kept();
+}
+/**
+ * Machine generation, bought between runs: a new ace's suit is built in that generation (or the lost machine's, for a successor),
+ * and the pilot has trained on machines that new, so their Piloting is one higher for each level bought (up to their stat limit).
+ */
+export function forgeAce(c: Campaign, h: Hero, heirGen = 1, suit = true) {
+  const lv = c.meta?.forge ?? 0;
+  if (suit) h.suit.gen = Math.max(1, Math.min(GEN_MAX, Math.max(heirGen, 1 + lv)));
+  h.pilot.stats.pi = Math.min(statCap(h.pilot, c), Math.floor(h.pilot.stats.pi) + lv);
 }
 export function promote(c: Campaign, p: Promotion, choice: string): string {
   if (p.join) return join(c, p, choice);
@@ -158,12 +167,12 @@ export function promote(c: Campaign, p: Promotion, choice: string): string {
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
     const heirloom = p.lead && c.lead && !c.lead.id ? c.lead.suit : undefined, lin = heirloom?.lineage ?? p.lineage; // a successor's machine follows the one that was lost
     const h = newHero(c, p.name, 4, ACE_STATS[lin], lin, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
-    h.suit.gen = Math.max(1, Math.min(GEN_MAX, Math.max(heirloom?.gen ?? 1, 1 + (c.meta?.forge ?? 0)))); // bought between runs: custom suits start in a later generation
+    forgeAce(c, h, heirloom?.gen ?? 1);
     if (p.lead && c.lead && !c.lead.id) leadPromoted(c, h);
     s.xp = Math.round(s.xp * 0.85); return done();
   }
   const h = c.heroes.find(q => q.id === choice); if (!h) return 'No such suit';
-  const old = h.pilot.id; h.pilot = newHero(c, p.name, 4, ACE_STATS[h.suit.lineage], h.suit.lineage, h.suit.col, false).pilot; h.pilot.path = p.path;
+  const old = h.pilot.id; h.pilot = newHero(c, p.name, 4, ACE_STATS[h.suit.lineage], h.suit.lineage, h.suit.col, false).pilot; h.pilot.path = p.path; forgeAce(c, h, 1, false);
   if (h.suit.tunedFor !== old) h.suit.tunedFor = h.pilot.id; else h.suit.tunedFor = h.pilot.id;
   s.xp = Math.round(s.xp * 0.85); return done();
 }

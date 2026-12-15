@@ -1,9 +1,9 @@
 // Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
 import { DT, RNG, RULES } from '../src/core/config';
-import type { ArmyDef, SquadDef, VarKey } from '../src/core/types';
+import type { ArmyDef, Mission, SquadDef, VarKey } from '../src/core/types';
 import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
-import { heroDef, newCampaign, newHero } from '../src/campaign/state';
+import { heroDef, newCampaign, newHero, recordEffects } from '../src/campaign/state';
 
 function skirmish(seed: number, verbose = false, smart: [boolean, boolean] = [true, true], aces = true) {
   const c = newCampaign('Test', 0, seed, true), r = new RNG(seed);
@@ -22,8 +22,8 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 
 /* ---------- auto-played campaigns ---------- */
 import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN, thirdAce } from '../src/campaign/postbattle';
-import { buildSetup, contractPay, genBoard } from '../src/campaign/missions';
-import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured } from '../src/campaign/actions';
+import { buildSetup, contractPay, genBoard, lastStory, leadSafe, storyNote } from '../src/campaign/missions';
+import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
 import { ECON, STAT_KEYS } from '../src/core/config';
 
@@ -509,4 +509,48 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (came && !was.scouted) throw new Error('a third-force ace met in battle should be known afterwards');
   const sp = suitSpec(was.pilot, was.suit); if (!sp.ok || sp.deficit || was.pilot.rank !== 5 || was.suit.gen !== 3) throw new Error('a third-force ace should be a Legend in a working Gen 3 suit');
   console.log(`third force: arrived in ${arrived} of ${N} even battles, fought both sides and was fought by both, ${(kills / arrived).toFixed(1)} kills each, left hurt in ${left}; all ${decided} battles still decided between the two armies | campaign: appears in week ${ECON.thirdWeek} with ${ECON.thirdStart} aces, announced on ${seen} contracts in 16 weeks`);
+}
+
+/* ---------- a story told by the missions: the main character, the war record and what it changes ---------- */
+{
+  const stats = { re: 7, pi: 6, sh: 8, me: 4, en: 6, co: 3 };
+  const mk = (seed: number) => { const c = newCampaign('Story', 0, seed), me = newHero(c, 'Kai Morrow', 4, stats, 'general', '#0f0', false), foe = newHero(c, 'Vex Kessler', 4, stats, 'general', '#f00', true); c.heroes.push(me); c.rivals.push(foe); c.hq = 2; genBoard(c); return { c, me, foe }; };
+  // the main character: one ace, once; survives every killing shot except in the last story contract
+  const { c, me, foe } = mk(9191);
+  if (setLead(c, me) || c.lead?.id !== me.id || !setLead(c, me)) throw new Error('one main character can be named, once');
+  let down = 0, dead = 0, spared = 0;
+  for (let i = 0; i < 40; i++) {
+    const m = c.board.find(x => x.type !== 'scrap')!, setup = buildSetup(c, m, { squads: [], heroes: [me.id] }); setup.fx = false; setup.skipDeploy = true; setup.seed = 100 + i; setup.armies[0].heroes[0].ai = true; setup.cmdAI = [true, true];
+    if (!setup.armies[0].heroes[0].lead) throw new Error('the main character should be protected in an ordinary contract');
+    const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 6) step(G);
+    const u = result(G).units.find(x => x.ref === me.id)!; if (u.destroyed) down++; if (u.kia) dead++; if (u.spared) spared++;
+  }
+  if (dead || down < 8 || !spared) throw new Error(`alone against an army the main character should be shot down often, never killed, and sometimes only just saved: down ${down}, killed ${dead}, saved ${spared}`);
+  const last: Mission = { ...c.board.find(x => x.type !== 'scrap')!, type: 'story', story: ECON.storyWeeks.length };
+  if (buildSetup(c, last, { squads: [], heroes: [me.id] }).armies[0].heroes[0].lead || !lastStory(last) || leadSafe(c, last)) throw new Error('the last story contract is where the main character can die');
+  // the war record: a battle with many kills and a dead enemy ace adds Blood; captures and an ace let go add Mercy
+  const m = c.board.find(x => x.type !== 'scrap')!; m.rivals = [foe.id];
+  const setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [me.id] }); setup.fx = false; setup.skipDeploy = true;
+  const base = result(createBattle(setup)); base.outcome = 'win';
+  const play = (edit: (r: typeof base) => void) => { const cc: typeof c = JSON.parse(JSON.stringify(c)), r: typeof base = JSON.parse(JSON.stringify(base)); edit(r); const rep = applyResult(cc, cc.board.find(x => x.id === m.id)!, r); return { cc, rep, war: rep.sections.find(s => s.h === 'War record')?.lines ?? [] }; };
+  const U = (r: typeof base, id: string) => r.units.find(x => x.ref === id)!;
+  const bloody = play(r => { r.units.find(x => x.side === 0 && x.type === 'sq')!.rec.kills[1] = 40; Object.assign(U(r, foe.id), { kia: true, destroyed: true, downBy: 0 }); });
+  if (bloody.cc.record!.blood !== 7 || bloody.cc.record!.mercy !== 0 || !bloody.war.some(l => l.startsWith('Blood +7'))) throw new Error(`40 suits destroyed and an ace killed should be 7 Blood: ${JSON.stringify(bloody.cc.record)} ${bloody.war}`);
+  const third = play(r => { Object.assign(U(r, foe.id), { kia: true, destroyed: true, downBy: 2 }); });
+  if (third.cc.record!.blood !== 0) throw new Error('an enemy ace killed by the third force is not on your record');
+  const kind = play(r => { r.shipLost = [false, true]; r.shipHp = [1, 0]; for (const u of r.units) if (u.side === 1 && u.type === 'sq') Object.assign(u, { suits: 0, gone: false, fled: false }); Object.assign(r.units.filter(u => u.side === 1 && u.type === 'sq')[0], { suits: 4 }); r.duels.push({ win: me.id, lose: foe.id, method: 'rifle', kind: 'drove' }); });
+  if (kind.cc.record!.mercy !== 6 || !kind.war.some(l => l.startsWith('Mercy +6'))) throw new Error(`4 suits captured and an ace let go should be 6 Mercy: ${JSON.stringify(kind.cc.record)} ${kind.war}`);
+  // what the record changes
+  const cb: typeof c = JSON.parse(JSON.stringify(c)); cb.record = { blood: 50, mercy: 0, met: 0, hunted: 2 };
+  const cm: typeof c = JSON.parse(JSON.stringify(c)); cm.record = { blood: 0, mercy: 25, met: 0, hunted: 0 };
+  const fb = recordEffects(cb), fm = recordEffects(cm), f0 = recordEffects(c);
+  if (fb.lean !== 'blood' || fm.lean !== 'mercy' || f0.lean !== 'even' || !(fb.avenge > 0.1) || !(fb.kin > 1.4) || !(fm.join > 0.15) || fb.third !== 1.5 || f0.avenge || f0.join) throw new Error(`the record should lean and change the odds: ${JSON.stringify([fb, fm, f0])}`);
+  const st: Mission = { ...m, type: 'story', story: 1 };
+  if (new Set([storyNote(cb, st), storyNote(cm, st), storyNote(c, st)]).size !== 3 || storyNote(c, m)) throw new Error('a story contract should read differently for a Blood, a Mercy and an undecided record, and ordinary contracts carry no story text');
+  // how often relatives ask to join, through the real after-battle code, on a Mercy record against a plain one
+  const joins = (rec: { blood: number; mercy: number }) => { let j = 0, a = 0; for (let i = 0; i < 300; i++) { const c2 = newCampaign('J', 0, 12000 + i); c2.record = { ...rec, met: 0, hunted: 0 }; genBoard(c2); const m2 = c2.board.find(x => x.type !== 'scrap')!, s2 = buildSetup(c2, m2, { squads: c2.squads.map(s => s.id), heroes: [] }); s2.fx = false; s2.skipDeploy = true; const r2 = result(createBattle(s2)); r2.outcome = 'win'; r2.units.find(x => x.side === 0 && x.type === 'sq')!.rec.kills[1] = 50; applyResult(c2, m2, r2); if (c2.pending.some(p => p.join)) j++; if (c2.rivals.some(h => h.avenges?.unit)) a++; } return [j, a]; };
+  const plain = joins({ blood: 0, mercy: 0 }), merciful = joins({ blood: 0, mercy: 50 }), bloodied = joins({ blood: 100, mercy: 0 });
+  if (!(merciful[0] > plain[0] * 1.5) || !(bloodied[1] > plain[1] * 1.4)) throw new Error(`Mercy should bring more people over and Blood more avenging relatives: plain ${plain}, mercy ${merciful}, blood ${bloodied}`);
+  parse(JSON.stringify(bloody.cc));
+  console.log(`story: main character shot down ${down} of 40 times alone against an army, killed 0, saved from a killing shot ${spared}; Blood +7 and Mercy +6 recorded; in 300 battles each, relatives asking to join / becoming enemy aces: plain record ${plain.join(' / ')}, Mercy record ${merciful.join(' / ')}, Blood record ${bloodied.join(' / ')}`);
 }

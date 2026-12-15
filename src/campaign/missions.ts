@@ -3,7 +3,7 @@ import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W , EASY_GAP } from '../co
 import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
-import { heroDef, heroReady, nid, roll } from './state';
+import { heroDef, heroReady, nid, recordEffects, roll } from './state';
 import { typicalGains } from '../core/levels';
 import { SQUAD_RANK_XP } from '../core/config';
 
@@ -61,7 +61,7 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
   for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(h.avenges ? Math.min(1, p * 2) : p))) m.rivals.push(h.id); // an avenger comes looking for you
   // The third force breaks into other people's battles: one ace, two on the big contracts. It is announced, so the player can plan for it.
   const tf = c.rivals.filter(h => h.third && heroReady(h));
-  if (tf.length && type !== 'hunt' && r.chance(Math.min(1, (ECON.thirdChance[diff] ?? 0) * (type === 'story' ? 2 : 1)))) { const n = Math.min(tf.length, diff >= 4 ? 2 : 1), pool = [...tf]; m.third = []; for (let i = 0; i < n; i++) m.third.push(pool.splice(r.int(pool.length), 1)[0].id); }
+  if (tf.length && type !== 'hunt' && r.chance(Math.min(1, (ECON.thirdChance[diff] ?? 0) * (type === 'story' ? 2 : 1) * recordEffects(c).third))) { const n = Math.min(tf.length, diff >= 4 ? 2 : 1), pool = [...tf]; m.third = []; for (let i = 0; i < n; i++) m.third.push(pool.splice(r.int(pool.length), 1)[0].id); }
   return m;
 }
 /** Builds this week's board. Everything about each mission is fixed here from its seed, so reloading changes nothing. */
@@ -92,10 +92,29 @@ export function genBoard(c: Campaign) {
 
 export interface Selection { squads: string[]; heroes: string[] }
 const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, xp: p.rank ? SQUAD_RANK_XP[p.rank - 1] : 0, gains: typicalGains(p.variant, p.rank), elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
+/** The last story contract is the one place the main character can die. */
+export const lastStory = (m: Mission) => !!m.story && m.story >= ECON.storyWeeks.length;
+export const leadSafe = (c: Campaign, m: Mission) => !!c.lead && !c.lead.fell && !lastStory(m);
+/** A paragraph for a story contract, chosen by where the war record leans. */
+export function storyNote(c: Campaign, m: Mission): string {
+  if (!m.story) return '';
+  return STORY[Math.min(STORY.length, m.story) - 1][recordEffects(c).lean];
+}
+const STORY: Record<'blood' | 'mercy' | 'even', string>[] = [
+  { blood: 'Word of what your army leaves behind has gone ahead of you. The enemy holds this line with pilots who have already lost someone to you, and they will not give ground.',
+    mercy: 'The enemy knows your army takes prisoners. Some of the pilots on this line would rather be taken than die for it, if you give them the chance.',
+    even: 'Nobody on the other side has made up their mind about you yet. Break this line and they will.' },
+  { blood: 'Every ridge you took was paid for in pilots, theirs more than yours. The families of the dead are in the cockpits now, and the third force names your army in its broadcasts.',
+    mercy: 'Pilots you sent home alive have talked. The enemy command has moved its hardest units here because it no longer trusts the rest to fight you.',
+    even: 'The war has settled into a count of ridges. This one decides which army spends the winter on the high ground.' },
+  { blood: 'This is the last line, and nobody on it expects to be spared. Your own pilots know what that kind of fight costs the ones who lead it.',
+    mercy: 'This is the last line. Half the army facing you is looking for a reason to stop, and what you have done so far is the only reason they have.',
+    even: 'This is the last line. Whatever kind of army you are, this is where it gets decided.' },
+];
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
   const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
-    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map(heroDef) }; // Headquarters sets how many aces can fly in one mission
+    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map(h => ({ ...heroDef(h), lead: leadSafe(c, m) && h.id === c.lead!.id })) }; // Headquarters sets how many aces can fly in one mission
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
   const foe: ArmyDef = { ship: m.type !== 'scrap', squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(heroDef) };
   const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],

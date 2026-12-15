@@ -66,6 +66,10 @@ export interface Campaign {
   scrapStreak: number; scrapArea: number; pity: number; protos: number; storyDone: number; nid: number; won: boolean; rep: number; gens: Record<VarKey, number>; research: { variant: VarKey; gen: number; weeks: number } | null; easy: boolean;
   /** Enemy suits taken after won battles and not yet dealt with, by `variant:generation`; and how many of each the lab has studied so far. */
   captured?: Record<string, number>; study?: Record<string, number>;
+  /** The main character: one ace the player names. Cannot be killed before the last story contract. `fell` is the week they died. */
+  lead?: { id: string; name: string; since: number; fell?: number };
+  /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
+  record?: { blood: number; mercy: number; met: number; hunted: number };
 }
 
 /* ---------- battle setup / result ---------- */
@@ -80,6 +84,8 @@ export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;
   hpPct: number; xp?: number; grow?: Stats; x?: number; y?: number;
+  /** The main character in a contract where they cannot die: a shot that would have killed them leaves them alive in the wreck. */
+  lead?: boolean;
 }
 export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }
 export interface Rec {
@@ -88,7 +94,7 @@ export interface Rec {
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
-  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; gone?: boolean; morale?: number; gen?: number; rank: number; ups: (keyof Stats)[]; grow: Stats;
+  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; gone?: boolean; morale?: number; gen?: number; spared?: boolean; downBy?: Side; rank: number; ups: (keyof Stats)[]; grow: Stats;
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {

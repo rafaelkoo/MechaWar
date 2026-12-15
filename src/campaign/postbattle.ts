@@ -3,7 +3,7 @@ import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { genBoard, tooEasy } from './missions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
-import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, roll, suitSpec } from './state';
+import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
 export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
@@ -136,6 +136,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const roadShare = tooEasy(c, m) ? EASY_SHARE : 1; // worked out before the win record changes
   if (roadShare < 1) army.push('This contract was well below your army\'s level: Road to Ace progress was halved');
   let bounty = 0, shares = 0, repairs = 0, enemyDown = 0;
+  const fx = recordEffects(c); // the war record as it stood going into this battle
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
     const fallen = [0, 1, 2].map(s => res.units.filter(x => x.side === s && x.type === 'hero' && x.kia).length);
@@ -189,10 +190,12 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         c.memorial.push(`${p.name}, ${RANK_NAMES[p.rank]} — ${p.kills} kills — week ${c.week}`);
         c.heroes = c.heroes.filter(q => q !== h);
         pilots.push(`${p.name} was killed in action. The ${LINEAGES[h.suit.lineage].n} suit was lost with its pilot`);
+        if (c.lead?.id === h.id) { c.lead.fell = c.week; pilots.push(`${p.name} was your main character. Their story ends on the last line`); }
         continue;
       }
       if (u.destroyed) { h.suit.repair = 2; h.suit.hpPct = 1; repairs += Math.round(value * 0.5); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }
       else { repairs += Math.round((1 - u.hpPct) * value * 0.3); h.suit.hpPct = 1; }
+      if (u.spared) pilots.push(`${p.name} should not have lived through that. They were pulled from the wreck alive`);
       if (u.injured) { p.injured = 2; pilots.push(`${p.name} is injured and misses the next mission`); } // the week of the battle counts one down, so 2 keeps them out of next week's mission
     }
     // Enemy aces: they grow, get hurt, die or come back changed.
@@ -206,7 +209,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         const rate = (q: Hero) => q.pilot.rank * 1e6 + q.pilot.xp, top = !c.rivals.some(q => q !== h && q.status === 'active' && rate(q) > rate(h));
         h.status = 'dead'; h.history.push(`Week ${c.week}: killed in action`); riv.push(`${p.name} is dead.`);
         const d = res.duels.find(x => x.lose === h.id && x.kind === 'destroyed'), killer = d ? c.heroes.find(q => q.id === d.win) : undefined;
-        if (c.rivals.filter(q => q.status === 'active' && !q.third === !h.third).length < (h.third ? ECON.thirdMax : 6) && r.chance(ECON.avenge[top ? 1 : 0])) {
+        if (c.rivals.filter(q => q.status === 'active' && !q.third === !h.third).length < (h.third ? ECON.thirdMax : 6) && r.chance(Math.min(1, ECON.avenge[top ? 1 : 0] + fx.avenge))) {
           const a = avenger(c, h, killer, r); c.rivals.push(a);
           riv.push(`${a.pilot.name}, the ${a.avenges!.rel} of ${p.name}, has sworn revenge on ${killer ? killer.pilot.name : 'your army'} and taken the field.`);
         }
@@ -239,7 +242,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       riv.push(`A new enemy ace has made a name: ${h.pilot.name}.`);
     }
     // The ordinary pilots you kill have people too. Now and then one of them steps forward: most train to come back as an enemy ace, some blame their own side and ask to fly for you.
-    if (m.type !== 'scrap' && enemyDown > 0 && r.chance(Math.min(ECON.kinMax, ECON.kin * enemyDown))) {
+    if (m.type !== 'scrap' && enemyDown > 0 && r.chance(Math.min(ECON.kinMax, ECON.kin * enemyDown) * fx.kin)) {
       const worst = res.units.filter(u => u.side === 1 && u.type === 'sq').sort((a, b) => a.suits - b.suits)[0], v = (worst?.kind ?? 'A') as VarKey, unit = VARIANTS[v].name;
       const rel = r.pick(KIN); let name = pilotName(r); for (let i = 0; i < 8 && [...c.rivals, ...c.heroes].some(q => q.pilot.name === name); i++) name = pilotName(r);
       const top = res.units.filter(u => u.side === 0 && u.type === 'hero' && sum(u.rec.kills) > 0).sort((a, b) => sum(b.rec.kills) - sum(a.rec.kills))[0], killer = top ? c.heroes.find(q => q.id === top.ref) : undefined;
@@ -247,7 +250,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       if (roll3 < ECON.kinThird && tfN > 0 && tfN < ECON.thirdMax) { // only once the third force exists
         const h = thirdAce(c, r, name); h.pilot.injured = ECON.kinWeeks + 1; h.avenges = { name: '', unit, rel, by: '', week: c.week }; h.history.push(`Week ${c.week}: joined the third force after their ${rel}, an enemy ${unit} pilot, was killed`); c.rivals.push(h);
         riv.push(`${name}, the ${rel} of an enemy ${unit} pilot killed in this battle, has turned against both armies and joined the third force.`);
-      } else if (r.chance(ECON.kinJoin)) {
+      } else if (r.chance(Math.min(0.9, ECON.kinJoin + fx.join))) {
         c.pending.push({ squadId: '', name, path: 'ace', lineage: VAR_LINEAGE[v] ?? 'general', join: { rel, unit, week: c.week } });
         pilots.push(`${name}, the ${rel} of an enemy ${unit} pilot killed in this battle, blames their own command and asks to fly for you — decide it at the base`);
       } else if (c.rivals.filter(h => h.status === 'active' && !h.third).length < 6) {
@@ -301,6 +304,18 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   if (m.type !== 'scrap') c.rep = Math.max(0, c.rep + (win ? 1 : -1));
   if (m.story && win) { c.storyDone = m.story; if (m.story >= ECON.storyWeeks.length) c.won = true; }
   c.board = c.board.filter(x => x.id !== m.id && (x.type === 'story'));
+  // The war record: what this battle adds to it. Blood is what you destroyed and who you killed; Mercy is what you captured and who you let go.
+  if (m.type !== 'scrap') {
+    const R = (c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }), war = sec('War record');
+    const killed = res.units.filter(u => u.side === 1 && u.type === 'hero' && u.kia && u.downBy === 0).length, blood = Math.floor(enemyDown / 10) + 3 * killed;
+    const letGo = new Set(res.duels.filter(d => d.kind === 'drove' && res.units.some(u => u.side === 0 && u.ref === d.win) && res.units.some(u => u.side === 1 && u.ref === d.lose && !u.destroyed)).map(d => d.lose)).size;
+    const took = rep.captured ?? 0, mercy = took + 2 * letGo;
+    const tf = res.units.filter(u => u.side === 2), hunted = tf.filter(u => u.destroyed && u.downBy === 0).length;
+    if (blood) { R.blood += blood; war.push(`Blood +${blood}: ${[`${enemyDown} enemy suits destroyed`, killed ? `${killed} enemy ${killed > 1 ? 'aces' : 'ace'} killed` : ''].filter(Boolean).join(', ')}`); }
+    if (mercy) { R.mercy += mercy; war.push(`Mercy +${mercy}: ${[took ? `${took} enemy suits captured` : '', letGo ? `${letGo} enemy ${letGo > 1 ? 'aces' : 'ace'} driven off and left alive` : ''].filter(Boolean).join(', ')}`); }
+    if (tf.length) { R.met++; war.push('The third force broke into this battle'); }
+    if (hunted) { R.hunted += hunted; war.push(`You shot down ${hunted} of its aces. It will come for you more often`); }
+  }
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
   endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));

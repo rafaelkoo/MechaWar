@@ -122,7 +122,7 @@ export const TRIUMPH_STEP = ['', 'Enhanced', 'Tailor-made', 'Mastered'];
 export const RULES = {
   flank: [1, 1.25, 1.5], minDmg: 0.1, cool: 4, coolWater: 8, boostHeat: 8,
   // dash-through (melee units run through the enemy instead of only standing and slashing)
-  featPoint: 1, brink: 0.2, guardFeat: 1500, killFeats: [25, 50, 100, 200, 400], lockMax: 8, lockKeep: 0.4, lockFrame: 0.5, shieldHp: 160, guardW: 10, guardGap: 8, guardT: 8, guardCd: 10, guardReach: 180, pullOut: [2, 0, 0], pullSpeed: 1.4, passCd: 6, passOver: 16, passMax: 60, passT: 2.5, passSpeed: 1.6, passHero: 1.2, passDmg: 1.2, passBonus: 1, passDef: 1, passHeat: 6, passSlow: 1.2, passHits: 3, hotAt: 100, coolTo: 50,
+  thirdLeave: 0.35, featPoint: 1, brink: 0.2, guardFeat: 1500, killFeats: [25, 50, 100, 200, 400], lockMax: 8, lockKeep: 0.4, lockFrame: 0.5, shieldHp: 160, guardW: 10, guardGap: 8, guardT: 8, guardCd: 10, guardReach: 180, pullOut: [2, 0, 0], pullSpeed: 1.4, passCd: 6, passOver: 16, passMax: 60, passT: 2.5, passSpeed: 1.6, passHero: 1.2, passDmg: 1.2, passBonus: 1, passDef: 1, passHeat: 6, passSlow: 1.2, passHits: 3, hotAt: 100, coolTo: 50,
   moraleSuit: 10, moraleAce: 0.5, moraleElite: 20, moraleShip: 10, moraleRegen: 1, rallyT: 15, rallyDist: 60, rallyTo: 40,
   dodgeCost: 0.5, focusFire: 1, focusIdle: 3, focusAura: 1, focusPenStep: 0.2, auraBase: 40, auraPer: 6, fearRange: 60,
   capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14, collectXP: 5,
@@ -137,6 +137,8 @@ export const ASSIST = 0.3;
  * Contract pay follows the enemy force. foePay: pay for each enemy squad in the contract, by that squad's rank (Recruit … Legend).
  * foeGen: extra share per suit generation above Gen 1. holdPay / storyPay: multipliers for those contract types.
  * avenge: chance that a killed enemy ace is avenged by someone close to them — [any ace, the best one you faced]. avengeGain: stat points the avenger has over the one you killed.
+ * kinThird: share of those relatives who join neither army but the third force. thirdWeek: the week the third force first appears, with thirdStart aces (thirdMax at most).
+ * thirdChance: chance by contract stars that it breaks into a battle; thirdAt: seconds into the fight when it arrives.
  * capSell: what a captured suit sells for, as a share of its build price. capStudy: captured suits of one kind the lab needs to copy that generation.
  * shipPrize: what a captured enemy mothership sells for at full strength, by the contract's stars; it sells for that times the strength it has left, never less than shipFloor of it.
  * kin: chance per enemy suit destroyed in a battle that a dead pilot's relative or friend steps forward (at most kinMax a battle); kinJoin of them ask to fly for you,
@@ -146,7 +148,7 @@ export const ASSIST = 0.3;
  * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
-  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinWeeks: 3, capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,

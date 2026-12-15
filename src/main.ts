@@ -71,6 +71,11 @@ function genAlert(c: Campaign, m: Mission, ids?: string[]): string {
   const behind = [...new Set(c.squads.filter(q => q.suits > 0 && (!ids || ids.includes(q.id)) && c.gens[q.variant] < eg).map(q => q.variant))]; if (!behind.length) return '';
   return `<div class="pan note alert"><b>Warning: the enemy fields Gen ${eg} suits.</b> Your ${behind.map(v => VARIANTS[v].name).join(', ')} squads are still Gen ${Math.min(...behind.map(v => c.gens[v]))}, so they will be outgunned. Research newer suits in the Factory first, or take a contract with fewer stars.</div>`;
 }
+/** A third force is expected in this battle: say so before the player commits. */
+function thirdAlert(c: Campaign, m: Mission): string {
+  const tf = (m.third ?? []).map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)); if (!tf.length) return '';
+  return `<div class="pan note alert"><b>Warning: third-force activity in this sector.</b> ${tf.length} of its aces may break into the battle. They attack both sides, and each is worth far more than a squad. They leave when badly hurt.</div>`;
+}
 const meter = (v: number, max: number) => `<div class="meter ${v > max ? 'over' : ''}"><i style="width:${Math.min(100, (v / max) * 100)}%"></i></div>`;
 const rankName = (h: Hero) => (h.pilot.rank === 4 && h.pilot.path === 'elite' ? 'Elite' : RANK_NAMES[h.pilot.rank]);
 function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(() => { if (S.toast === s) { S.toast = ''; render(); } }, 3200); }
@@ -140,7 +145,7 @@ function missions(c: Campaign): string {
       ${fieldPreview(genTerrain(cur.seed, cur.type === 'scrap'))}
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
       <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>
-      <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}
+      <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}${thirdAlert(c, cur)}
       <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
       <div class="row">${btn('take', cur.id, 'Take mission', 'go')}</div></div>`;
   }
@@ -238,12 +243,12 @@ function factory(c: Campaign): string {
 }
 function rivals(c: Campaign): string {
   const act = c.rivals.filter(x => x.status === 'active'), dead = c.rivals.filter(x => x.status === 'dead'), all = [...act, ...dead];
-  const head = `<div class="scr-title">Rivals<small>Enemy aces who survive a battle come back changed: adapted to how they lost, or with better weapons in the style they won with. Kill one and someone close to them may come for revenge. The better the ace, the more likely. Ordinary pilots have people too: now and then one trains to become an ace, or asks to join you.</small></div>`;
+  const head = `<div class="scr-title">Rivals<small>Enemy aces who survive a battle come back changed: adapted to how they lost, or with better weapons in the style they won with. Kill one and someone close to them may come for revenge. The better the ace, the more likely. Ordinary pilots have people too: now and then one trains to become an ace, asks to join you, or joins the third force.</small></div>`;
   if (!all.length) return head + '<p class="dim">No known enemy aces.</p>';
   const x = all.find(q => q.id === S.rsel) ?? all[0], p = x.pilot;
   const row = (q: Hero) => `<button class="mrow ${q === x ? 'sel' : ''}" data-a="rsel" data-v="${q.id}"><i class="sw" style="background:${q.suit.col}"></i><span>${esc(q.pilot.name)}</span><em>${q.status === 'dead' ? 'Dead' : q.scouted ? rankName(q) : 'Never fought'}</em></button>`;
   const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
-  const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag(x.avenges && !x.scouted ? 'In training' : 'Recovering', 'g') : ''}${x.avenges ? tagT('Avenger', 'Avenger\nTook the field after you killed someone close to them. Turns up in contracts twice as often.', 'r') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
+  const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.third ? tagT('Third force', 'Third force\nBelongs to neither army. Breaks into battles and attacks both sides, in a machine far better than a squad suit. Leaves when badly hurt. Shoot one down and its Mk III weapon is yours.', 'r') : ''}${x.status === 'active' && p.injured ? tag(x.avenges && !x.scouted ? 'In training' : 'Recovering', 'g') : ''}${x.avenges ? tagT('Avenger', 'Avenger\nTook the field after you killed someone close to them. Turns up in contracts twice as often.', 'r') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
     ${x.avenges ? `<p class="small">${esc(x.avenges.name ? `Avenging ${x.avenges.name}, their ${x.avenges.rel}, killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.` : `Avenging their ${x.avenges.rel}, an enemy ${x.avenges.unit} pilot killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.`)}</p>` : ''}
     ${x.scouted ? `<div class="cols"><div><div class="lbl">Known stats</div>${sr('Reaction', Math.floor(p.stats.re))}${sr('Shooting', Math.floor(p.stats.sh))}${sr('Melee', Math.floor(p.stats.me))}
       ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'g', 'r')}</p>` : ''}
@@ -278,7 +283,7 @@ function brief(c: Campaign, m: Mission): string {
       <p class="small dim">Control (AI or you) can be changed per card during the battle.</p></div>
     <div class="pan det"><div class="lbl">${TYPE_NAMES[m.type]}</div><h2>${esc(m.name)}</h2><div>${m.diff ? tag('Difficulty ' + '★'.repeat(m.diff), m.diff >= 4 ? 'r' : '') : tag('Low risk', 'g')}${m.pay ? tag(`Pays ${money(m.pay)}`, 'g') : ''}</div>
       ${fieldPreview(genTerrain(m.seed, m.type === 'scrap')).replace('class="field"', 'class="field big"')}<p class="small dim">Your ship starts on the left, the enemy on the right.</p>
-      <div class="lbl">Objective</div><p>${esc(m.desc)}</p><div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}
+      <div class="lbl">Objective</div><p>${esc(m.desc)}</p><div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}${thirdAlert(c, m)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
 }
 const FEAT_TIP: Record<string, string> = {

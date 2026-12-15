@@ -19,7 +19,7 @@ export const META: Record<string, MetaDef> = {
   len: { n: 'Longer war', cost: [4, 6, 8], d: l => `${l * 2} more contracts before the final battle.` },
   ace: { n: 'Fast track', cost: [3, 5, 7], d: l => `Road to Ace progress ${l * 25}% faster for every squad.` },
   gen: { n: 'Newer suits', cost: [10, 20], d: l => `Every squad starts in Gen ${l + 1} suits.` },
-  forge: { n: 'Machine generation', cost: [6, 10, 16, 24, 34], needWar: [0, 0, 0, 0, 1], d: l => `Custom suits are built as Gen ${l + 1}.${l === 3 ? ' Unlocks Gen 4 gear: blade drones, barrier drones, rending claws.' : l === 4 ? ' Unlocks Gen 5 gear: beam drones, the tail blade.' : l === 5 ? ' Gen 6 suits carry the Limiter release.' : ''}` },
+  forge: { n: 'Machine generation', cost: [6, 10, 16, 24, 34], needWar: [0, 0, 0, 0, 1], d: l => `Custom suits are built as Gen ${l + 1}, and every new ace's Piloting is ${l} higher.${l === 3 ? ' Unlocks Gen 4 gear: blade drones, barrier drones, rending claws.' : l === 4 ? ' Unlocks Gen 5 gear: beam drones, the tail blade.' : l === 5 ? ' Gen 6 suits carry the Limiter release.' : ''}` },
   stat: { n: 'Bloodline', cost: [4, 6, 8, 10, 12], d: l => `${ORIGINS[l]}: the main character's six stats are ${l} higher when they become an Ace.` },
   cap: { n: 'Beyond the limit', cost: [6, 8, 10, 12], d: l => `Your pilots' stats can go ${l} above the usual limit.` },
   evade: { n: 'Untouchable', cost: [8, 12, 16], d: l => `Squads cannot hit the main character while their Focus is above ${Math.round(EVADE[l] * 100)}%. Enemy aces still can.` },

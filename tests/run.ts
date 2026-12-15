@@ -840,6 +840,9 @@ import { warLock } from '../src/campaign/meta';
   bank.war = 2; if (buyMeta(bank, 'forge') || (bank.up.forge as number) !== 5 || warLock(bank, 'forge')) throw new Error('winning war level 1 should open Gen 6');
   const c = newCampaign('G6', 0, 7700, false, { forge: 5 }); c.funds = 400000; const sq = c.squads[0]; c.pending.push({ squadId: sq.id, name: 'Kit Arden', path: 'ace', lineage: 'blade' }); promote(c, c.pending[0], 'new');
   const h = c.heroes[0]; h.pilot.stats = { re: 9, pi: 12, sh: 8, me: 9, en: 9, co: 4 };
+  { const base = newCampaign('G0', 0, 7700); base.funds = 1e6; base.pending.push({ squadId: base.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'blade' }); promote(base, base.pending[0], 'new');
+    const f5 = newCampaign('G0', 0, 7700, false, { forge: 5 }); f5.funds = 1e6; f5.pending.push({ squadId: f5.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'blade' }); promote(f5, f5.pending[0], 'new');
+    const p0 = base.heroes[0].pilot.stats.pi, p5 = f5.heroes[0].pilot.stats.pi; if (p5 !== Math.min(10, p0 + 5)) throw new Error(`Machine generation 5 should give a new ace 5 more Piloting: ${p0} then ${p5}`); }
   if (genCeil(c) !== GEN_MAX || h.suit.gen !== 6 || !suitSpec(h.pilot, h.suit).limiter || suitSpec(h.pilot, { ...h.suit, gen: 5 }).limiter) throw new Error(`Gen 6 custom suits should carry the Limiter release: Gen ${h.suit.gen}`);
   // in a fight: on, then spent, then the cooldown
   c.rep = 8; genBoard(c); const m = c.board.find(x => x.diff === 2)!, setup = buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes: [h.id] }); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [false, true];

@@ -36,12 +36,20 @@ export const MISSION_A: Record<string, string> = { Iron: '鋼鐵', Silent: '寂�
 export const MISSION_N: Record<string, string> = { Anvil: '鐵砧', Harbour: '港灣', Lantern: '燈火', Ridge: '山脊', Crossing: '渡口', Orchard: '果園', Gate: '之門', Spire: '尖塔', Reach: '河岸', Foundry: '鑄造廠', Causeway: '堤道', Hollow: '谷地' };
 
 /** Shapes that a plain pattern cannot express. `t` translates a captured piece. */
-const REL: Record<string, string> = { brother: '兄弟', sister: '姊妹', 'old wingmate': '昔日僚機', student: '學生', mentor: '恩師', 'childhood friend': '兒時好友' };
+const REL: Record<string, string> = { brother: '兄弟', sister: '姊妹', son: '兒子', daughter: '女兒', 'old wingmate': '昔日僚機', student: '學生', mentor: '恩師', 'childhood friend': '兒時好友' };
+const RELS = Object.keys(REL).join('|');
 const FOE = (n: string) => (n === 'your army' ? '你的部隊' : ` ${n} `);
 export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => string][] = [
   [/^(.+), the (brother|sister|old wingmate|student|mentor|childhood friend) of (.+?), has sworn revenge on (.+) and taken the field\.$/, m => `${m[3]} 的${REL[m[2]]} ${m[1]} 誓言向${FOE(m[4])}復仇，已經投入戰場。`],
   [/^Avenging (.+?), their (brother|sister|old wingmate|student|mentor|childhood friend), killed in week (\d+) by (.+)\.$/, m => `為${REL[m[2]]} ${m[1]} 復仇。${m[1]} 於第 ${m[3]} 週被${FOE(m[4])}擊殺。`],
   [/^took up arms after (.+) was killed by (.+)$/, m => `${m[1]} 被${FOE(m[2])}擊殺後投身戰場`],
+  [new RegExp(`^(.+) is the (${RELS}) of an enemy (.+) pilot your army killed in week (\\d+)\\.$`), (m, t) => `${m[1]} 是第 ${m[4]} 週被你的部隊擊殺的一名敵方${t(m[3])}機師的${REL[m[2]]}。`],
+  [new RegExp(`^(.+), the (${RELS}) of an enemy (.+) pilot killed in this battle, blames their own command and asks to fly for you$`), (m, t) => `本場被擊殺的一名敵方${t(m[3])}機師的${REL[m[2]]} ${m[1]} 歸咎於己方司令部，請求加入你的部隊`],
+  [new RegExp(`^(.+), the (${RELS}) of an enemy (.+) pilot killed in this battle, has begun training as an ace to take revenge on (.+)\\.$`), (m, t) => `本場被擊殺的一名敵方${t(m[3])}機師的${REL[m[2]]} ${m[1]} 已開始接受王牌訓練，誓言向${FOE(m[4])}復仇。`],
+  [new RegExp(`^began training after their (${RELS}), an enemy (.+) pilot, was killed by (.+)$`), (m, t) => `${REL[m[1]]}（一名敵方${t(m[2])}機師）被${FOE(m[3])}擊殺後開始受訓`],
+  [new RegExp(`^came over from the enemy after their (${RELS}), an enemy (.+) pilot, was killed in week (\\d+)$`), (m, t) => `${REL[m[1]]}（一名敵方${t(m[2])}機師）於第 ${m[3]} 週被擊殺後，由敵方投奔而來`],
+  [new RegExp(`^Avenging their (${RELS}), an enemy (.+) pilot killed in week (\\d+) by (.+)\\.$`), (m, t) => `為${REL[m[1]]}復仇。對方是一名敵方${t(m[2])}機師，於第 ${m[3]} 週被${FOE(m[4])}擊殺。`],
+  [/^Make commander of (.+)$/, m => `任命為 ${m[1]} 的指揮官`],
   [/^(Enemy|Your) (.+?) squad (.+)$/, (m, t) => `${m[1] === 'Enemy' ? '敵方' : '我方'} ${t(m[2])} 小隊${t(m[3])}`],
   [/^Difficulty (★+)$/, m => `難度 ${m[1]}`],
   [/^(shot down|driven off) by (.+?), (.+)$/, (m, t) => `被 ${m[2]} ${m[1] === 'shot down' ? '擊墜' : '擊退'}，${t(m[3])}`],
@@ -242,6 +250,12 @@ export const ZH: Record<string, string> = {
   'adds a missile salvo that is shared out between every target the pilot has locked': '追加一輪飛彈齊射，由所有已鎖定目標攤分', 'remote drones that each work on their own locked target without pause.': '遙控子機各自持續攻擊一個已鎖定目標。', 'Draws a lot of power: needs a better generator': '耗電量大：需要更高級的動力爐',
   'War budget from your faction: #.': '陣營軍費：#。', 'War budget from your faction': '陣營軍費', 'Weekly bill now, after the war budget': '現時每週開支（已扣陣營軍費）', 'The war budget pays squads only, never Aces or commanders.': '陣營軍費只支付小隊，不包括王牌及指揮官。',
   "Your faction pays the squads' own wages; commanders and Aces are yours to pay.": '陣營會支付小隊本身的薪金；指揮官及王牌由你自行負擔。', '# paid by your faction': '# 由陣營支付', '# paid by your faction + # yours': '# 由陣營支付 + # 自費',
+  'Wants to join: @': '請求加入：@', 'They blame the command that sent that pilot to die, not you, and ask to fly for you.': '對方歸咎於派那名機師送死的司令部，而不是你，並請求為你作戰。', 'The best of the squads that have no commander yet': '尚無指揮官的小隊之中最強的一隊', 'Every squad already has a commander': '所有小隊都已有指揮官', 'Turn them away': '拒絕',
+  Deeds: '戰功', '~ killer': '王牌殺手', '~ killer ×#': '王牌殺手 ×#', 'Back from the brink': '死裡逃生', 'Back from the brink ×#': '死裡逃生 ×#', 'Kill milestone': '擊墜里程碑', 'Kill milestone ×#': '擊墜里程碑 ×#', Awakening: '覺醒', 'Awakening ×#': '覺醒 ×#', 'Shield of the squad': '小隊之盾', 'Shield of the squad ×#': '小隊之盾 ×#',
+  'Shot down a named enemy ace.': '擊墜一名有名有姓的敵方王牌。', 'Ended a battle below #% suit health, or was shot down and lived.': '戰鬥結束時機體狀態低於 #%，或被擊墜後生還。', 'Reached #, #, #, # or # suits destroyed over a career.': '生涯擊墜數達到 #、#、#、# 或 # 部。', 'Was on the field when a friendly ace was killed, and lived.': '友軍王牌陣亡時身處戰場，並且生還。', 'Drew # or more damage away from the unit it was guarding in one battle.': '在一場戰鬥中為掩護對象引開 # 點或以上的傷害。', 'One free stat point each time.': '每次獲得一點自由能力點。',
+  '@ earned # free stat points:': '@ 獲得 # 點自由能力點：', '@ earned # free stat point:': '@ 獲得 # 點自由能力點：', 'free stat points: #': '自由能力點：#', '@ grew stronger:': '@ 變得更強：', 'In training': '受訓中',
+  'With every enemy suit down, the enemy mothership surrendered at #% strength.': '敵方機體全數被擊落，敵方母艦以 #% 耐久投降。', 'It was sold': '已出售', 'Destroy every enemy suit instead and the mothership itself surrenders and is sold.': '若改為擊落所有敵方機體，母艦本身便會投降並被出售。', 'Destroy every enemy suit instead and the mothership surrenders and is sold.': '若改為擊落所有敵方機體，母艦便會投降並被出售。',
+  'Ordinary pilots have people too: now and then one trains to become an ace, or asks to join you.': '普通機師也有親友：偶爾會有人受訓成為王牌，或請求加入你。', 'Turns up in contracts twice as often.': '在合約中出現的機會高一倍。', 'Two ways to take spoils.': '取得戰利品有兩種方法。', 'The less damage it has taken, the more it sells for.': '母艦受損越少，售價越高。',
   Avenger: '復仇者', 'Took the field after you killed someone close to them.': '你擊殺了對方的親友，對方因此投入戰場。', 'Starts stronger than the ace you killed and turns up in contracts twice as often.': '起步已比被你擊殺的王牌更強，而且在合約中出現的機會高一倍。',
   'Kill one and someone close to them may come for revenge.': '擊殺其中一人，其親友可能前來復仇。', 'The better the ace, the more likely.': '王牌越強，機會越高。',
   'Captured suits': '俘虜機體', Captured: '俘虜', 'Enemy squads still on the field when their mothership was destroyed.': '母艦被擊沉時仍在場上的敵方小隊。', 'Decide what to do with each kind.': '請決定每一種如何處置。',

@@ -310,7 +310,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
   if (G.guards && !w.melee && !w.blast && t.side !== a.side) {
     const g = coverOf(G, a, t);
     if (g) {
-      t = g;
+      t = g; g.rec.guarded = (g.rec.guarded ?? 0) + w.dmg * x.dmg * (opt.mult || 1); // fire drawn away from the unit it protects
       if (g.shieldHp > 0) {
         const raw = w.dmg * x.dmg * (opt.mult || 1), dmg = Math.max(raw * RULES.minDmg, raw - Math.max(0, g.arm + 3 - (w.ap || 0)));
         g.underT = 0; a.rec.dmg[w.method] += dmg; if (w.lock) a.rec.lock = (a.rec.lock ?? 0) + dmg; a.rec.total += dmg; a.rec.hits++; a.grow.sh += dmg;
@@ -865,5 +865,5 @@ export function result(G: Battle): BattleResult {
       destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind, withdrew: u.withdraw && u.gone && !u.dead, pulled: u.pulled, gone: u.gone, morale: u.morale, gen: u.gen, rank: u.type === 'sq' ? u.sqRank : u.rank, ups: u.ups, grow: u.grow });
   }
   const lost = (s: Side) => G.U.some(u => u.type === 'ship' && u.side === s && u.hp <= 0), hp = (s: Side) => { const sh = G.U.find(u => u.type === 'ship' && u.side === s); return sh ? clamp(sh.hp / sh.max, 0, 1) : -1; };
-  return { outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)], shipHp: [hp(0), hp(1)] };
+  return { outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)], shipHp: [hp(0), hp(1)], swept: !hasForce(G, 1) };
 }

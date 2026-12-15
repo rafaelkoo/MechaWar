@@ -1,7 +1,7 @@
 // Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
 import { DT, RNG, RULES } from '../src/core/config';
 import type { ArmyDef, BattleResult, Campaign, Mission, SquadDef, VarKey } from '../src/core/types';
-import { leadMods, lifeTitle, newLead } from '../src/campaign/life';
+import { RICH, TALENTS, TALENT_KEYS, leadFate, leadMods, lifeTitle, newLead } from '../src/campaign/life';
 import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
 import { heroDef, newCampaign, newHero, recordEffects } from '../src/campaign/state';
@@ -23,8 +23,9 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 
 /* ---------- auto-played campaigns ---------- */
 import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN, thirdAce } from '../src/campaign/postbattle';
-import { buildSetup, contractPay, genBoard, lastStory, leadSafe, storyNote, frontSwing } from '../src/campaign/missions';
-import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead, disband } from '../src/campaign/actions';
+import { buildSetup, contractPay, genBoard, lastStory, leadSafe, storyNote, frontSwing, frontOf, hostile } from '../src/campaign/missions';
+import { refit, setPart, takeFitNote, buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead, disband } from '../src/campaign/actions';
+import type { Slot } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
 import { ECON, STAT_KEYS } from '../src/core/config';
 
@@ -132,7 +133,7 @@ import { orderGuard, orderMove } from '../src/sim/battle';
 /* ---------- single-unit withdraw, research ---------- */
 import { orderWithdraw } from '../src/sim/battle';
 import { startResearch } from '../src/campaign/actions';
-import { endWeek, weeklyCost } from '../src/campaign/postbattle';
+import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
 {
   const G = createBattle({ seed: 3, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', skipDeploy: true, armies: [{ ship: true, heroes: [], squads: [{ ref: 'a', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1 }, { ref: 'b', name: 'B', variant: 'H', suits: 5, rank: 0, ai: false, aggr: 1, gen: 3 }] }, { ship: true, heroes: [], squads: [{ ref: 'e', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1 }] }] });
   const a = G.U.find(u => u.ref === 'a')!, b = G.U.find(u => u.ref === 'b')!; orderWithdraw(G, [a]);
@@ -177,7 +178,7 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
 /* ---------- Road to Ace counts half on a contract far below the army's level; commanders grow ---------- */
 {
   const c0 = newCampaign('Grind', 0, 606); genBoard(c0);
-  const m = c0.board.find(x => x.type !== 'scrap' && x.type !== 'story' && x.type !== 'hunt')!; m.diff = 1;
+  const m = c0.board.find(x => x.type !== 'scrap' && x.type !== 'story' && x.type !== 'hunt' && !x.foe)!; m.diff = 1;
   const setup = buildSetup(c0, m, { squads: c0.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
   const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
   const res = result(G), alive = res.units.find(u => u.side === 0 && u.type === 'sq' && u.suits > 0)!;
@@ -521,7 +522,7 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (setLead(c, me) || c.lead?.id !== me.id || !setLead(c, me)) throw new Error('one main character can be named, once');
   let down = 0, dead = 0, spared = 0;
   for (let i = 0; i < 40; i++) {
-    const m = c.board.find(x => x.type !== 'scrap')!, setup = buildSetup(c, m, { squads: [], heroes: [me.id] }); setup.fx = false; setup.skipDeploy = true; setup.seed = 100 + i; setup.armies[0].heroes[0].ai = true; setup.cmdAI = [true, true];
+    const m = c.board.find(x => x.type !== 'scrap' && !x.foe)!, setup = buildSetup(c, m, { squads: [], heroes: [me.id] }); setup.fx = false; setup.skipDeploy = true; setup.seed = 100 + i; setup.armies[0].heroes[0].ai = true; setup.cmdAI = [true, true];
     if (!setup.armies[0].heroes[0].lead) throw new Error('the main character should be protected in an ordinary contract');
     const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 6) step(G);
     const u = result(G).units.find(x => x.ref === me.id)!; if (u.destroyed) down++; if (u.kia) dead++; if (u.spared) spared++;
@@ -576,18 +577,18 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   const c = newCampaign('Front', 0, 2727); genBoard(c);
   if (c.front !== ECON.frontStart) throw new Error('a campaign should start with the front at its starting share');
   endWeek(c); if (Math.abs(c.front! - (ECON.frontStart + ECON.frontDrift)) > 1e-9) throw new Error('a week without a contract should let the enemy advance by the weekly drift');
-  const m = c.board.find(x => x.type !== 'scrap' && x.diff === 1)!, sw = frontSwing(m), setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true;
+  const m = c.board.find(x => x.type !== 'scrap' && !x.foe)!, sw = frontSwing(m), setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true;
   const base = result(createBattle(setup));
   const play = (out: 'win' | 'lose' | 'retreat') => { const cc: typeof c = JSON.parse(JSON.stringify(c)), r: typeof base = JSON.parse(JSON.stringify(base)); r.outcome = out; const f = cc.front!; const rep = applyResult(cc, cc.board.find(x => x.id === m.id)!, r); return { d: cc.front! - f, rep }; };
   const w = play('win'), l = play('lose'), q = play('retreat');
   if (Math.abs(w.d - (ECON.frontDrift - sw.win)) > 1e-9 || Math.abs(l.d - (ECON.frontDrift + sw.lose)) > 1e-9 || Math.abs(q.d - l.d) > 1e-9) throw new Error(`a won contract should push the front back and a lost or abandoned one let it rise: ${w.d} ${l.d} ${q.d}`);
   if (!w.rep.sections.some(s => s.h === 'The front')) throw new Error('the debrief should say what happened to the front');
   if (frontSwing(c.board.find(x => x.type === 'scrap')!).win !== 0 || !(frontSwing({ ...m, diff: 5 }).win > frontSwing({ ...m, diff: 2 }).win)) throw new Error('salvage runs should not move the front, and more stars should push it further');
-  const lost: typeof c = JSON.parse(JSON.stringify(c)); lost.front = 99.5; endWeek(lost); if (lost.over !== 'lost' || lost.front !== 100) throw new Error('at 100 the war should be lost');
+  const lost: typeof c = JSON.parse(JSON.stringify(c)); lost.front = 99.5; endWeek(lost); if (lost.over !== 'lost' || hostile(lost) < 100) throw new Error('when hostile forces hold everything the war should be lost');
   const won: typeof c = JSON.parse(JSON.stringify(c)); won.front = 0.5; const mw = won.board.find(x => x.id === m.id)!, rw: typeof base = JSON.parse(JSON.stringify(base)); rw.outcome = 'win'; mw.diff = 5; applyResult(won, mw, rw);
   if (won.over !== 'won' || !won.won) throw new Error('at 0 the war should be won');
   parse(JSON.stringify(lost));
-  console.log(`front: starts at ${ECON.frontStart}%, +${ECON.frontDrift} a week; a won 1★ contract moved it ${w.d.toFixed(1)} in its week, a lost one +${l.d.toFixed(1)}; 5★ pushes back ${frontSwing({ ...m, diff: 5 }).win}; lost at 100, won at 0`);
+  console.log(`front: starts at ${ECON.frontStart}%, +${ECON.frontDrift} a week; a won ${m.diff}★ contract moved it ${w.d.toFixed(1)} in its week, a lost one +${l.d.toFixed(1)}; 5★ pushes back ${frontSwing({ ...m, diff: 5 }).win}; lost at 100, won at 0`);
 }
 
 /* ---------- the main character's life: from squad pilot to Ace, friends, what a loss does to each nature, and how the story ends ---------- */
@@ -626,7 +627,7 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   me.pilot.injured = 0; me.suit.repair = 0; fly(c, [me.id]); me.pilot.injured = 0; me.suit.repair = 0; fly(c, [me.id]);
   if (c.lead!.mood) throw new Error('a feeling should pass after two missions');
   // other natures: the same loss gives a cold pilot resolve and a gentle one grief; an Iron heart is not slowed by grief; Easy company makes friends twice as fast
-  const feels = (nature: 'ice' | 'heart', talent: string) => {
+  const feels = (nature: 'fire' | 'ice' | 'heart', talent: string) => {
     const c2 = mk(nature, talent), s2 = c2.squads.find(s => s.id === c2.lead!.squad)!; s2.starXP = 2000; fly(c2, []); c2.funds = 50000; promote(c2, c2.pending.find(p => p.lead)!, 'new');
     const me2 = c2.heroes[0], m2 = newHero(c2, 'Lena Holt', 4, stats, 'general', '#0ff', false); c2.heroes.push(m2);
     let n = 0; while (!(c2.lead!.bonds![m2.id]?.n >= 3)) { fly(c2, [me2.id, m2.id]); n++; }
@@ -635,6 +636,38 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   };
   const cold = feels('ice', 'born'), kind = feels('heart', 'iron'), social = feels('heart', 'company');
   if (cold.mood !== 'resolve' || !cold.story.includes('They said nothing and flew better') || kind.mood !== 'grief' || !kind.story.includes('They grieved, and held the others closer') || kind.mods.att !== 0 || social.mods.att !== -1 || cold.n !== 3 || social.n !== 2) throw new Error(`natures and talents: cold ${cold.mood}, gentle ${kind.mood} ${JSON.stringify(kind.mods)}, friends after ${cold.n} and ${social.n} missions`);
+  // twenty talents, and each new one changes the rule it names
+  if (TALENT_KEYS.length !== 20 || TALENT_KEYS.some(k => !TALENTS[k].n || !TALENTS[k].d) || new Set(TALENT_KEYS.map(k => TALENTS[k].n)).size !== 20) throw new Error('there should be twenty talents, each with its own name and description');
+  const ace = (talent: string) => { const c2 = mk('ice', talent), s2 = c2.squads.find(s => s.id === c2.lead!.squad)!; s2.starXP = 2000; fly(c2, []); c2.funds = 50000; promote(c2, c2.pending.find(p => p.lead)!, 'new'); const me2 = c2.heroes.find(h => h.id === c2.lead!.id)!; me2.pilot.injured = 0; me2.suit.repair = 0; return { c2, me: me2 }; };
+  const eq = (a: { att: number; def: number }, att: number, def: number) => a.att === att && a.def === def;
+  if (mk('ice', 'rich').funds - mk('ice', 'star').funds !== RICH) throw new Error('a Rich family should start the army with more funds');
+  const base = ace('star'), duel = ace('duelist'), gifted = ace('gifted'), glass = ace('glass'), blaze = ace('blaze');
+  if (duel.me.pilot.stats.me !== Math.min(10, base.me.pilot.stats.me + 2) || gifted.me.pilot.points !== base.me.pilot.points + 2) throw new Error(`a Duelist should get Melee +2 and a Gifted pilot two free points on becoming an Ace: ${duel.me.pilot.stats.me} ${gifted.me.pilot.points}`);
+  if (!eq(leadMods(base.c2, [base.me.id]), 0, 0) || !eq(leadMods(glass.c2, [glass.me.id]), 1, -1) || !eq(leadMods(blaze.c2, [blaze.me.id]), 2, 0)) throw new Error('All or nothing should give +1 attack and -1 defence, Burning bright +2 attack');
+  const fate0 = leadFate(glass.c2); if (leadFate(base.c2) !== fate0 + 2 || leadFate(blaze.c2) !== fate0 - 3) throw new Error(`a Lucky star should lean the last battle towards living and Burning bright against: ${fate0} ${leadFate(base.c2)} ${leadFate(blaze.c2)}`);
+  // friends: a Wingmate fights better beside one, a Lone wolf makes none and fights better alone
+  const wing = ace('wing'), lone = ace('loner');
+  for (const x of [wing, lone]) { const mate2 = newHero(x.c2, 'Lena Holt', 4, stats, 'general', '#0ff', false); x.c2.heroes.push(mate2); for (let i = 0; i < 3; i++) { fly(x.c2, [x.me.id, mate2.id]); x.me.pilot.injured = 0; x.me.suit.repair = 0; mate2.pilot.injured = 0; mate2.suit.repair = 0; } }
+  const wm = wing.c2.heroes[1].id, lm = lone.c2.heroes[1].id, wb = wing.c2.board.find(x => x.type !== 'scrap')!;
+  if (!eq(leadMods(wing.c2, [wing.me.id, wm]), 1, 1) || !eq(leadMods(wing.c2, [wing.me.id]), 0, 0)) throw new Error('a Wingmate should get +1 attack and defence only when a friend flies with them');
+  if (buildSetup(wing.c2, wb, { squads: [], heroes: [wing.me.id, wm] }).armies[0].heroes.find(h => h.ref === wing.me.id)!.spec.attMod !== heroDef(wing.me).spec.attMod + 1) throw new Error('the Wingmate bonus should reach the battle');
+  if (Object.keys(lone.c2.lead!.bonds!).length || lines(lone.c2).some(l => l.startsWith('Became friends')) || !eq(leadMods(lone.c2, [lone.me.id]), 1, 1) || !eq(leadMods(lone.c2, [lone.me.id, lm]), 0, 0)) throw new Error('a Lone wolf should make no friends and fight better with no other ace beside them');
+  // feelings: a Berserker's rage is wilder, a Long memory holds a feeling for four missions
+  const wild = feels('fire', 'berserk'), long = feels('ice', 'memory');
+  if (wild.mood !== 'rage' || !eq(wild.mods, 3, -2) || long.c2.lead!.mood?.left !== 4 || cold.c2.lead!.mood?.left !== 2) throw new Error(`a Berserker's rage should be +3 and -2, and a Long memory should hold a feeling for four missions: ${JSON.stringify(wild.mods)} ${long.c2.lead!.mood?.left}`);
+  // deeds, injuries, repairs and pay
+  const hunt = ace('hunter'), tough = ace('tough'), light = ace('light'), vol = ace('volunteer'), plain2 = ace('star');
+  const down = (x: { c2: Campaign; me: typeof me }, edit: (u: BattleResult['units'][number]) => void) => { const f0 = x.c2.funds, p0 = x.me.pilot.points; fly(x.c2, [x.me.id], r => edit(r.units.find(u => u.ref === x.me.id)!)); return { funds: x.c2.funds - f0, points: x.me.pilot.points - p0 }; };
+  for (const x of [hunt, plain2]) { const foe2 = newHero(x.c2, 'Vex Kessler', 4, stats, 'general', '#f00', true); x.c2.rivals.push(foe2); }
+  const kill = (x: typeof hunt) => down(x, u => { u.rec.heroKills = [x.c2.rivals[x.c2.rivals.length - 1].id]; }).points;
+  const hp = kill(hunt), pp = kill(plain2);
+  if (hp !== pp + 1) throw new Error(`an Ace hunter should get two stat points for an enemy ace shot down, not one: ${hp} against ${pp}`);
+  down(tough, u => { u.injured = true; }); down(base, u => { u.injured = true; });
+  if (tough.me.pilot.injured !== 0 || !(base.me.pilot.injured > 0)) throw new Error(`a main character who is Hard to hurt should never miss a mission to an injury: ${tough.me.pilot.injured} ${base.me.pilot.injured}`);
+  const lf = down(light, u => { u.destroyed = true; }).funds, gf = down(glass, u => { u.destroyed = true; }).funds;
+  if (!(lf > gf)) throw new Error(`a Light touch should halve what their suit costs to repair: ${lf} against ${gf}`);
+  if (aceWage(vol.me, vol.c2) !== Math.round(ECON.heroWage[vol.me.pilot.rank] / 2) || weeklyCost(vol.c2, [vol.me.id]).aces !== aceWage(vol.me, vol.c2) || aceWage(blaze.me, blaze.c2) !== ECON.heroWage[blaze.me.pilot.rank]) throw new Error('a Volunteer should fly for half pay');
+  console.log(`talents: ${TALENT_KEYS.length} in all; Rich family +${RICH}; Duelist Melee ${base.me.pilot.stats.me} to ${duel.me.pilot.stats.me}; Gifted +2 points; Burning bright attack +2, last battle ${leadFate(blaze.c2) - fate0}; Lucky star +${leadFate(base.c2) - fate0}; Wingmate +1/+1 with a friend; Lone wolf no friends, +1/+1 alone; Berserker rage +${wild.mods.att}/${wild.mods.def}; Long memory ${long.c2.lead!.mood?.left} missions; Ace hunter ${hp} points for an ace against ${pp}; Light touch kept ${lf - gf} more after a destroyed suit; Volunteer paid ${aceWage(vol.me, vol.c2)}`);
   // still a squad pilot when the squad is wiped out: the only one to walk away
   const w = mk('heart', 'survivor'); fly(w, [], r => Object.assign(r.units.find(u => u.ref === w.lead!.squad)!, { suits: 0 }), 'lose');
   if (!lines(w).some(l => l.includes('was the only one to walk away')) || w.lead!.mood?.k !== 'grief' || w.lead!.n!.lost !== 1) throw new Error('a main character whose squad is wiped out should walk away and carry it');
@@ -650,4 +683,58 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   const lost = mk('ice', 'born'); lost.front = 99.5; endWeek(lost); if (lost.lead!.end?.how !== 'lost' || lifeTitle(lost) !== 'The Rank and File') throw new Error('a lost war should end the story of a pilot who never left the squad');
   parse(JSON.stringify(c)); parse(JSON.stringify(w));
   console.log(`life: squad pilot to Ace by promotion (Quick study ×${(g1 / g0).toFixed(2)}); friends after 3 missions (2 with Easy company); a friend's death gave rage, resolve or grief by nature; ${lines(c).length} lines in the story of a pilot who died on the last line, filed as "${lifeTitle(c)}"`);
+}
+
+/* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */
+{
+  const st = { re: 7, pi: 7, sh: 7, me: 6, en: 6, co: 4 };
+  const mk = (lin: 'general' | 'fortress') => { const c = newCampaign('Fit', 0, 7100), h = newHero(c, 'Kit Arden', 5, { ...st }, lin, '#fff', false); c.heroes.push(h); c.funds = 400000; return { c, h }; };
+  const fitOn = (c: Campaign, h: Campaign['heroes'][number], parts: [Slot, string, string][]) => { for (const [slot, v, item] of parts) { c.inv[item] = 1; const e = setPart(c, h, slot, v); if (e) throw new Error(`could not fit ${item}: ${e}`); } };
+  // Gen 1 to Gen 2 on the same frame: everything stays on
+  const a = mk('general'); fitOn(a.c, a.h, [['gen', '3', 'gen3'], ['w1', 'rifle:3', 'w_rifle_3'], ['head', '2', 'head2'], ['legs', '2', 'legs2'], ['bp', 'thr', 'bp_thr']]);
+  const before = JSON.stringify(a.h.suit.parts), inv0 = JSON.stringify(a.c.inv);
+  if (upgradeGen2(a.c, a.h, 'general', false) || a.h.suit.gen !== 2 || JSON.stringify(a.h.suit.parts) !== before || JSON.stringify(a.c.inv) !== inv0 || takeFitNote() || !suitSpec(a.h.pilot, a.h.suit).ok) throw new Error(`a Gen 2 rebuild should keep every fitted part: ${before} became ${JSON.stringify(a.h.suit.parts)}`);
+  // the flagship rebuild keeps them as well
+  a.c.blueprints.push('general'); if (buildGen3(a.c, a.h, 'general')) throw new Error('the flagship should be ordered'); for (let w = 0; w < ECON.gen3Weeks + 1 && a.h.suit.gen < 3; w++) endWeek(a.c);
+  if ((a.h.suit.gen as number) !== 3 || JSON.stringify(a.h.suit.parts) !== before) throw new Error('a Gen 3 rebuild should keep every fitted part');
+  // a heavy loadout moved to a light frame: what does not fit comes off and is not lost
+  const b = mk('fortress'); fitOn(b.c, b.h, [['w1', 'gat:2', 'w_gat_2'], ['bp', 'shd', 'bp_shd']]);
+  const heavy = suitSpec(b.h.pilot, b.h.suit).weight; if (refit(b.c, b.h, 'raider')) throw new Error('the refit should be paid for');
+  const sp = suitSpec(b.h.pilot, b.h.suit), note = takeFitNote();
+  if (!sp.ok || !(heavy > sp.wl) || !note || !b.c.inv.bp_shd || b.h.suit.parts.bp) throw new Error(`a frame that cannot carry the loadout should hand the extra back to the stores: weight ${heavy} on a limit of ${sp.wl}, now ${sp.weight}, shield in stores ${b.c.inv.bp_shd}, note "${note}"`);
+  if (b.h.suit.parts.w1 === 'gat' ? b.c.inv.w_gat_2 : b.c.inv.w_gat_2 !== 1) throw new Error('a weapon that came off should be in the stores, and one that stayed should not');
+  console.log(`rebuild: Gen 2 and Gen 3 kept ${before}; Fortress loadout of weight ${heavy} on a Raider (limit ${sp.wl}): ${note}`);
+}
+
+/* ---------- two fronts: the enemy army and the third force each hold their own share; a contract pushes back the force it is fought against ---------- */
+{
+  const c = newCampaign('Fronts', 0, 6100); genBoard(c);
+  if (c.front !== ECON.frontStart || frontOf(c, 'third') !== 0 || hostile(c) !== ECON.frontStart || c.board.some(m => m.foe)) throw new Error('a campaign should start with the army holding its share, the third force none, and every contract against the army');
+  const fly = (cc: Campaign, m: Mission, edit?: (r: BattleResult) => void, out: BattleResult['outcome'] = 'win') => { const setup = buildSetup(cc, m, { squads: cc.squads.map(s => s.id), heroes: cc.heroes.map(h => h.id) }); setup.fx = false; setup.skipDeploy = true; const r = result(createBattle(setup)); r.outcome = out; edit?.(r); return { rep: applyResult(cc, m, r), setup }; };
+  // the third force does not move before it exists
+  for (let w = 0; w < 5; w++) endWeek(c);
+  if (frontOf(c, 'third') !== 0) throw new Error('the third force should hold nothing before it appears');
+  // the third force: grows once it exists, can be met head on (aces only, no ship, they leave when hurt), and loses ground for every ace shot down
+  while (c.week < ECON.thirdWeek + 1) endWeek(c);
+  if (!c.rivals.some(h => h.third) || !(frontOf(c, 'third') > 0)) throw new Error('once the third force exists it should start taking ground');
+  c.fronts!.third = ECON.fronts.third.max - 0.1; endWeek(c); if (frontOf(c, 'third') !== ECON.fronts.third.max) throw new Error('the third force should stop at its limit');
+  c.fronts!.third = 6; let tm: Mission | undefined; for (let i = 0; i < 30 && !tm; i++) { genBoard(c); tm = c.board.find(m => m.foe === 'third'); }
+  if (!tm || tm.squads.length || !tm.rivals.length || !tm.rivals.every(id => c.rivals.find(h => h.id === id)?.third) || tm.pay !== ECON.thirdPay * tm.rivals.length) throw new Error('a contract against the third force should appear once it holds ground: its aces only');
+  const before = frontOf(c, 'third'), swt = frontSwing(tm), aceId = tm.rivals[0];
+  const { setup } = fly(c, tm, r => { Object.assign(r.units.find(u => u.ref === aceId)!, { destroyed: true, downBy: 0 }); });
+  if (setup.armies[1].ship || setup.armies[1].squads.length || !setup.armies[1].heroes.every(h => h.flee)) throw new Error('the third force should come without a ship or squads, and leave when hurt');
+  const after = frontOf(c, 'third'), want = Math.max(0, before - swt.win - ECON.thirdDown) + ECON.fronts.third.drift;
+  if (swt.force !== 'third' || Math.abs(after - want) > 1e-9) throw new Error(`driving off the third force and shooting down one of its aces should cost it ground: ${before} to ${after}, expected ${want}`);
+  // a real fight against two third-force aces ends: they are shot down or leave
+  const c2 = newCampaign('Fronts2', 0, 6200, true); for (let w = 0; w < 9; w++) endWeek(c2); c2.fronts!.third = 6; let t2: Mission | undefined; for (let i = 0; i < 30 && !t2; i++) { genBoard(c2); t2 = c2.board.find(m => m.foe === 'third'); }
+  const s2 = buildSetup(c2, t2!, { squads: c2.squads.map(s => s.id), heroes: c2.heroes.map(h => h.id) }); s2.fx = false; s2.cmdAI = [true, true]; s2.skipDeploy = true; for (const q of s2.armies[0].squads) q.ai = true; for (const h of s2.armies[0].heroes) h.ai = true;
+  const G = createBattle(s2); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const res = result(G), foes = res.units.filter(u => u.side === 1 && u.type === 'hero');
+  if (!G.over || res.outcome === 'draw') throw new Error(`a fight against third-force aces should be decided: ${res.outcome} ${res.why}`);
+  // every force counts towards losing the war
+  const lost = newCampaign('Fronts3', 0, 6300); lost.front = 86; lost.fronts = { third: 14.9 }; endWeek(lost);
+  if (lost.over !== 'lost' || hostile(lost) < 100) throw new Error('the war should be lost when the hostile forces together hold everything');
+  const old = JSON.parse(JSON.stringify(newCampaign('Old', 0, 1))); delete old.fronts; const back = parse(JSON.stringify(old))!;
+  if (!back.fronts || frontOf(back, 'third') !== ECON.fronts.third.start) throw new Error('an older save should get the third force at its starting share');
+  console.log(`fronts: the army starts at ${ECON.frontStart}% and the third force at 0 until week ${ECON.thirdWeek}; third-force contract: ${foes.length} aces, ${res.outcome} in ${Math.round(res.t)} s, ${foes.filter(u => u.destroyed).length} shot down, ${foes.filter(u => u.gone && !u.destroyed).length} left hurt; its share ${before.toFixed(1)} to ${after.toFixed(1)}`);
 }

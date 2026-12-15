@@ -2,10 +2,10 @@
 import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
-import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
-import { FRIEND, MOODS, NATURES, Nature, TALENTS, TALENT_KEYS, fullLead, leadHero, leadSquad, lifeTitle, newLead } from './campaign/life';
-import { Selection, TYPE_NAMES, buildSetup, frontSwing, genBoard, lastStory, storyNote, tooEasy } from './campaign/missions';
-import { FEATS, Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
+import { takeFitNote, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { FRIEND, NATURES, Nature, TALENTS, TALENT_KEYS, fullLead, gift, leadHero, leadSquad, lifeTitle, moodOf, newLead } from './campaign/life';
+import { FRONT_KEYS, FRONT_NAMES, Selection, TYPE_NAMES, buildSetup, frontDrift, frontOf, frontSwing, hostile, genBoard, lastStory, storyNote, tooEasy } from './campaign/missions';
+import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
@@ -77,11 +77,14 @@ function storyBox(c: Campaign, m: Mission): string {
   const t = storyNote(c, m); if (!t) return '';
   return `<div class="lbl">The story so far</div><p class="small">${esc(t)}</p>${lastStory(m) && c.lead && !c.lead.fell ? `<div class="pan note alert"><b>Warning: ${esc(c.lead.name)} can be killed in this contract.</b> The main character's protection ends on the last line.</div>` : ''}`;
 }
-/** The front: how much of the world the enemy holds, and what moves it. Two numbers and a bar, so it never depends on colour alone. */
+const FRONT_COL: Record<string, string> = { army: 'var(--bad)', third: '#e879f9' };
+/** The front: how much of the world each hostile force holds, and what is left to your faction. Numbers and names beside the bar, so it never depends on colour alone. */
 function frontBar(c: Campaign): string {
-  const f = c.front ?? ECON.frontStart;
-  return `<div class="pan front"><div class="sr"><span>The front</span><b>Enemy holds ${f.toFixed(1)}% · Your faction holds ${(100 - f).toFixed(1)}%</b></div><div class="frontbar" role="img" aria-label="Enemy ${f.toFixed(1)} percent"><i style="width:${f}%"></i></div>
-    <p class="small dim">At 100% the war is lost, at 0% it is won. The enemy advances ${ECON.frontDrift.toFixed(1)} every week, mission or not. Contracts you win push them back.</p></div>`;
+  const tot = hostile(c);
+  const row = (k: string) => { const d = frontDrift(c, k), cap = k === 'army' ? 100 : ECON.fronts[k].max; return `<span class="fr"><i class="sw" style="background:${FRONT_COL[k]}"></i>${FRONT_NAMES[k]} <b>${frontOf(c, k).toFixed(1)}%</b> <small>${d ? `+${Math.round(d * 100) / 100} a week${cap < 100 ? `, ${cap}% at most` : ''}` : 'not seen yet'}</small></span>`; };
+  return `<div class="pan front"><div class="sr"><span>The front</span><b>Hostile forces hold ${tot.toFixed(1)}% · Your faction holds ${(100 - tot).toFixed(1)}%</b></div><div class="frontbar" role="img" aria-label="Hostile forces ${tot.toFixed(1)} percent">${FRONT_KEYS.map(k => `<i style="width:${frontOf(c, k)}%;background:${FRONT_COL[k]}"></i>`).join('')}</div>
+    <div class="frs">${FRONT_KEYS.map(row).join('')}</div>
+    <p class="small dim">The war is lost when your faction holds nothing, and won when the enemy army holds nothing. Every force advances each week, mission or not. A contract pushes back the force it is fought against.</p></div>`;
 }
 /** A third force is expected in this battle: say so before the player commits. */
 function thirdAlert(c: Campaign, m: Mission): string {
@@ -105,7 +108,7 @@ function menu(): string {
       <p><input id="lname" maxlength="24" placeholder="Main character's name" value="${esc(S.lname)}" style="width:100%"></p>
       <div class="lbl">Starts as a pilot in</div><div class="row">${(['A', 'M', 'H', 'S', 'T'] as VarKey[]).map(v => btn('origin', v, `${VARIANTS[v].name} squad`, S.origin === v ? 'on' : '')).join('')}</div>
       <div class="lbl">Nature</div><div class="row">${(Object.keys(NATURES) as Nature[]).map(k => btn('nature', k, NATURES[k].n, S.nature === k ? 'on' : '')).join('')}</div><p class="small">${NATURES[S.nature].d}</p>
-      <div class="lbl">Talent</div><div class="row">${S.talents.map(k => btn('talent', k, TALENTS[k].n, S.talent === k ? 'on' : '')).join('')}${btn('reroll', '', 'Draw three others')}</div><p class="small">${TALENTS[S.talent].d}</p>
+      <div class="lbl">Talent</div><div class="row">${S.talents.map(k => btn('talent', k, TALENTS[k].n, S.talent === k ? 'on' : '')).join('')}${btn('reroll', '', 'Draw three others')}</div><p class="small">${TALENTS[S.talent].d} ${TALENTS[S.talent].early ? 'Works from the first day.' : 'Works once they are an Ace.'}</p><p class="small dim">Three drawn out of ${TALENT_KEYS.length}. They keep the one you choose for life.</p>
       <div class="lbl">Faction</div><div class="row">${FACTIONS.map((f, i) => btn('faction', String(i), `<i class="sw" style="background:${f.col}"></i> ${f.n}`, S.faction === i ? 'on' : '')).join('')}</div>
       <p class="small dim">Both armies use the same suits for now. Everyone starts as recruits. Aces, yours and the enemy's, rise from squads that fight well.</p>
       <div class="lbl">Difficulty</div><div class="row">${btn('easy', '0', 'Normal', S.easy ? '' : 'on')}${btn('easy', '1', 'Easier', S.easy ? 'on' : '', false, 'A quarter fewer enemy squads in every mission')}</div><p class="small dim">Easier means a quarter fewer enemy squads.</p><div class="row">${btn('new', '', 'Start', 'go')}</div>${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}`;
@@ -118,7 +121,8 @@ function menu(): string {
 function intel(c: Campaign, m: Mission): string {
   if (m.type === 'scrap') return `${m.piles!.length} salvage piles reported.${c.scrapStreak ? ' This area has been picked over recently.' : ''}`;
   const n = m.squads.length; let s: string;
-  if (m.intel === 0) s = `Roughly ${Math.max(2, Math.round(n / 3) * 3)} enemy squads. No detail.`;
+  if (m.foe === 'third') s = 'No squads and no mothership. Third-force aces only.';
+  else if (m.intel === 0) s = `Roughly ${Math.max(2, Math.round(n / 3) * 3)} enemy squads. No detail.`;
   else {
     const by = VAR_KEYS.map(v => [VARIANTS[v].name, m.squads.filter(q => q.variant === v).length] as const).filter(x => x[1]).map(x => `${x[1]} ${x[0]}`).join(', ');
     s = `${n} enemy squads: ${by}.`;
@@ -157,14 +161,14 @@ function missions(c: Campaign): string {
       <p class="small dim">An Ace also needs a custom suit (${money(NEW_SUIT_COST)} once) and keeps ${Math.round(ECON.killShare[4] * 100)}% of their kill bounties. An Ace is paid only for the missions they fly: ${money(ECON.heroWage[4])} each, ${money(ECON.heroWage[5])} as a Legend. An Ace left at the base costs nothing. The war budget pays squads only, never Aces or commanders.</p></div></div>`;
   }
   if (short.length) h += `<div class="pan note"><b>${short.length} squad${short.length > 1 ? 's are' : ' is'} under strength.</b> ${c.inv.spare ? `${c.inv.spare} spare suit parts in store. ` : ''}${btn('refillall', '', `Refill all — up to ${money(cost)}`)}${c.funds < cost ? ` <span class="small dim">Replacement suits can be bought on credit, down to ${money(ECON.debtFloor)}.</span>` : ''}</div>`;
-  if (c.over === 'lost') h += `<div class="pan note alert"><b>The war is lost.</b> The enemy holds the whole world and there are no contracts left to take. Start a new campaign from the main menu (Log, Save and settings).</div>`;
+  if (c.over === 'lost') h += `<div class="pan note alert"><b>The war is lost.</b> Hostile forces hold the whole world and there are no contracts left to take. Start a new campaign from the main menu (Log, Save and settings).</div>`;
   else if (c.won) h += `<div class="pan note"><b>The war is won.</b> You can keep taking contracts for as long as you like.</div>`;
   h += frontBar(c);
   const cur = c.board.find(m => m.id === S.msel) ?? c.board[0], spots = new Map(c.board.map(m => [m.id, missionSpot(c.seed, m.seed)]));
   const kv = (k: string, v: string, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
   h += `<div class="scr-title">Missions<small>One mission per week. Wages and upkeep this week: ${money(w.wages + w.upkeep)}. War budget from your faction: ${money(w.budget)}. Aces are paid only for the missions they fly.</small></div><div class="mi"><div class="mi-map">
     ${theatre(c.seed, c.board.map((m, i) => ({ id: m.id, x: spots.get(m.id)!.x, y: spots.get(m.id)!.y, label: String(i + 1).padStart(2, '0'), sel: m === cur })))}
-    <div class="mi-list">${c.board.map((m, i) => `<button class="mrow ${m === cur ? 'sel' : ''}" data-a="msel" data-v="${m.id}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(m.name)}</span><em>${m.diff ? '★'.repeat(m.diff) : 'Low risk'}</em></button>`).join('')}</div>
+    <div class="mi-list">${c.board.map((m, i) => `<button class="mrow ${m === cur ? 'sel' : ''}" data-a="msel" data-v="${m.id}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(m.name)}</span><em>${m.foe ? `${FRONT_NAMES[m.foe]} · ` : ''}${m.diff ? '★'.repeat(m.diff) : 'Low risk'}</em></button>`).join('')}</div>
     <div class="mi-foot">${btn('rest', '', 'Rest this week', '', c.over === 'lost', c.over === 'lost' ? 'The war is lost' : 'Pay wages, take no mission')}</div></div>`;
   if (cur) {
     const sp = spots.get(cur.id)!;
@@ -174,7 +178,7 @@ function missions(c: Campaign): string {
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
       <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>${storyBox(c, cur)}
       <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}${thirdAlert(c, cur)}
-      ${cur.type === 'scrap' ? '' : `<div class="lbl">The front</div>${kv('If you win', `Enemy pushed back ${frontSwing(cur).win.toFixed(1)}`, 'good')}${kv('If you lose or retreat', `Enemy advances ${frontSwing(cur).lose.toFixed(1)}`, 'bad')}`}
+      ${cur.type === 'scrap' ? '' : `<div class="lbl">The front</div>${kv('Fought against', FRONT_NAMES[frontSwing(cur).force])}${kv('If you win', `Pushed back ${frontSwing(cur).win.toFixed(1)}`, 'good')}${kv('If you lose or retreat', `Advances ${frontSwing(cur).lose.toFixed(1)}`, 'bad')}`}
       <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
       <div class="row">${btn('take', cur.id, 'Take mission', 'go', c.over === 'lost', c.over === 'lost' ? 'The war is lost' : '')}</div></div>`;
   }
@@ -190,8 +194,8 @@ function army(c: Campaign): string {
   let d = '';
   if (x) {
     const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
-    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${c.lead?.id === x.id ? tagT('Main character', LEAD_TIP, 'y') : ''}${c.lead?.id === x.id && c.lead.mood ? moodTag(c.lead.mood.k) : ''}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
-      <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per mission flown', money(ECON.heroWage[p.rank]))}
+    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${c.lead?.id === x.id ? tagT('Main character', LEAD_TIP, 'y') : ''}${c.lead?.id === x.id && c.lead.mood ? moodTag(c, c.lead.mood.k) : ''}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
+      <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per mission flown', money(aceWage(x, c)))}
         ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'r', '')}</p>` : ''}
         ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}
         ${Object.keys(p.feats ?? {}).length ? `<div class="lbl">Deeds</div><p>${featTags(p)}</p>` : ''}
@@ -297,7 +301,7 @@ function rivals(c: Campaign): string {
 }
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 /** The feeling the main character carries, with what it does in battle. */
-const moodTag = (k: string) => { const m = MOODS[k as keyof typeof MOODS]; return m ? tagT(m.n, `${m.n}\nAttack ${signed(m.att)}, defence ${signed(m.def)} in the next missions they fly.`, m.att < 0 || (m.att === 0 && m.def < 0) ? 'r' : 'g') : ''; };
+const moodTag = (c: Campaign, k: string) => { const m = moodOf(c, k); return m ? tagT(m.n, `${m.n}\nAttack ${signed(m.att)}, defence ${signed(m.def)} in the next missions they fly.`, m.att < 0 || (m.att === 0 && m.def < 0) ? 'r' : 'g') : ''; };
 const END_LINE = { died: 'Killed in action on the last line.', won: 'The war is won, and they lived to see it.', lost: 'The war is lost, and they lived to see it.' };
 /** The main character's life so far: who they are, who they are close to, what they feel, and everything the campaign has written about them. */
 function lifePage(c: Campaign): string {
@@ -306,9 +310,9 @@ function lifePage(c: Campaign): string {
   const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
   const now = L.fell ? `Killed in week ${L.fell}` : h ? `${rankName(h)}, ${LINEAGES[h.suit.lineage].n} Gen ${h.suit.gen}` : sq ? `Pilot in ${esc(sq.name)} squad` : 'No longer with the army';
   return `<div class="lbl">Story of ${esc(L.name)}</div><h2>${lifeTitle(c)}</h2>${L.end ? `<p>${END_LINE[L.end.how]}</p>` : ''}
-    <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${tal ? sr('Talent', tagT(tal.n, `${tal.n}\n${tal.d}`)) : ''}${sr('Feeling', L.mood ? moodTag(L.mood.k) : 'Steady')}</div>
+    <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${tal ? sr('Talent', tagT(tal.n, `${tal.n}\n${tal.d}`)) : ''}${sr('Feeling', L.mood ? moodTag(c, L.mood.k) : 'Steady')}</div>
     <div>${sr('Missions flown', N.missions)}${sr('Kills', N.kills)}${sr('Times shot down', N.downs)}${sr('Lived through a killing shot', N.saved)}</div></div>
-    <div class="lbl">Friends</div>${friends.length ? `<p>${friends.map(b => tag(`${b.name} · ${b.n} missions${b.lost ? ` · killed in week ${b.lost}` : ''}`, b.lost ? 'r' : 'g')).join(' ')}</p>` : `<p class="small dim">Nobody yet. Flying ${FRIEND} missions with the same ace, or under the same commander, makes a friend.</p>`}
+    <div class="lbl">Friends</div>${friends.length ? `<p>${friends.map(b => tag(`${b.name} · ${b.n} missions${b.lost ? ` · killed in week ${b.lost}` : ''}`, b.lost ? 'r' : 'g')).join(' ')}</p>` : `<p class="small dim">${gift(c, 'loner') ? 'A lone wolf makes no friends.' : `Nobody yet. Flying ${FRIEND} missions with the same ace, or under the same commander, makes a friend.`}</p>`}
     <div class="lbl">Their story</div>${L.story!.length ? `<ul class="small">${L.story!.map(e => `<li>${esc(`Week ${e.w}: ${e.t}`)}</li>`).join('')}</ul>` : '<p class="small dim">Nothing written yet.</p>'}`;
 }
 /** Shown once, when the main character's story is over: they died, or the war was decided. */
@@ -349,10 +353,10 @@ function base(c: Campaign): string {
     <div class="tabs">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : t[0] === 'factory' && Object.values(c.captured ?? {}).some(n => n > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div></div>${body}</div>`;
 }
 function brief(c: Campaign, m: Mission): string {
-  const n = S.sel.squads.length + S.sel.heroes.length, going = c.heroes.filter(h => S.sel.heroes.includes(h.id)), pay = going.reduce((a, h) => a + ECON.heroWage[h.pilot.rank], 0);
+  const n = S.sel.squads.length + S.sel.heroes.length, going = c.heroes.filter(h => S.sel.heroes.includes(h.id)), pay = going.reduce((a, h) => a + aceWage(h, c), 0);
   const pick = (id: string, on: boolean, ok: boolean, mark: string, name: string, note: string, bad = false) => `<label class="mrow pick ${on ? 'sel' : ''} ${ok ? '' : 'off'}"><input type="checkbox" data-c="pick" data-h="${id}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}><span><i>${mark}</i> ${name}</span><em class="${bad ? 'bad' : ''}">${note}</em></label>`;
   return `<div class="page"><div class="scr-title" style="margin-top:14px">Briefing<small>Choose who goes. You place them on the map next.</small></div><div class="duo wide">
-    <div class="ulist"><div class="lbl">Who goes ${n}/20</div>${c.heroes.map(h => { const ok = heroReady(h); return pick(h.id, S.sel.heroes.includes(h.id), ok, '★', esc(h.pilot.name), ok ? `${rankName(h)} · ${h.set.ai ? 'AI' : 'you'} · ${money(ECON.heroWage[h.pilot.rank])}` : h.pilot.injured ? 'Injured' : 'Suit being rebuilt', !ok); }).join('')}
+    <div class="ulist"><div class="lbl">Who goes ${n}/20</div>${c.heroes.map(h => { const ok = heroReady(h); return pick(h.id, S.sel.heroes.includes(h.id), ok, '★', esc(h.pilot.name), ok ? `${rankName(h)} · ${h.set.ai ? 'AI' : 'you'} · ${money(aceWage(h, c))}` : h.pilot.injured ? 'Injured' : 'Suit being rebuilt', !ok); }).join('')}
       ${c.heroes.length ? `<p class="small dim">Aces going: ${going.length} of ${c.hq} places. Their pay for this mission: ${money(pay)}. Aces left at the base are not paid.</p>` : ''}
       ${c.squads.map(q => pick(q.id, S.sel.squads.includes(q.id), q.suits > 0, q.variant, (q.elite ? '★ ' : '') + esc(q.name), `${SQUAD_RANK_NAMES[q.rank]} · ${q.suits}/5 · ${q.ai ? 'AI' : 'you'}`, q.suits < 5)).join('')}
       <p class="small dim">Control (AI or you) can be changed per card during the battle.</p></div>
@@ -509,6 +513,7 @@ function act(a: string, v: string) {
     else if (a === 'promote') { const p = c.pending[+id]; if (p) e = promote(c, p, arg); }
     save(c);
     if (e) return toast(e);
+    const note = takeFitNote(); if (note) return toast(note);
   }
   render();
 }

@@ -116,10 +116,16 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         if (open && S.prog > 0) { cx.beginPath(); cx.arc(u.x, u.y, u.rad + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, S.prog / SWARM.need)); cx.strokeStyle = '#4ade80'; cx.lineWidth = 4 * lw; cx.stroke(); }
         lab(u.x, u.y, open ? 'CORE OPEN' : 'CORE SEALED', '#e6edf3', -u.rad - 10);
       } else if (u.type === 'ship') {
-        const fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 30, Wd = 13, sp = sprite('ship' + fac, 'ship');
+        const lv = u.shipLv, hl = lv?.hull ?? 1, fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 26 + 5 * hl, Wd = 11 + 2 * hl, sp = sprite('ship' + fac, 'ship');
+        const P = (a: number, b: number) => [u.x + fx * a + px * b, u.y + fy * a + py * b] as const, poly = (pts: (readonly [number, number])[], fill: string) => { cx.beginPath(); cx.moveTo(...pts[0]); for (const q of pts.slice(1)) cx.lineTo(...q); cx.closePath(); cx.fillStyle = fill; cx.fill(); };
+        if (!sp && lv) { // parts that show from above: engines at the stern, hangar pods on the sides, the cannon at the bow, defence turrets on the deck
+          for (let i = 0; i < lv.engine; i++) { const b = (i - (lv.engine - 1) / 2) * 7; poly([P(-L - 4, b - 3), P(-L, b - 3), P(-L, b + 3), P(-L - 4, b + 3)], '#475569'); if (u.moving) poly([P(-L - 4, b - 2), P(-L - 9 - 2 * lv.engine, b), P(-L - 4, b + 2)], '#7dd3fc'); }
+          for (let i = 0; i <= lv.hangar; i++) { const a = -L + 8 + i * 11; poly([P(a, Wd), P(a + 8, Wd), P(a + 8, Wd + 4), P(a, Wd + 4)], C.dark); poly([P(a, -Wd), P(a + 8, -Wd), P(a + 8, -Wd - 4), P(a, -Wd - 4)], C.dark); }
+          if (lv.beam) poly([P(L - 6, -1.5 - lv.beam * 0.5), P(L + 14 + 5 * lv.beam, -1.5 - lv.beam * 0.5), P(L + 14 + 5 * lv.beam, 1.5 + lv.beam * 0.5), P(L - 6, 1.5 + lv.beam * 0.5)], u.bmCd <= 0 ? '#e0f2fe' : '#94a3b8');
+        }
         if (sp) drawSprite(cx, sp, u.x, u.y, fx, fy, SPRITE_LEN.ship);
         else { cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
-        cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12); }
+        cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12); if (lv) for (let i = 0; i < lv.guns * 2; i++) { const [tx, ty] = P(-L + 10 + (i % lv.guns) * ((2 * L - 20) / lv.guns), (i < lv.guns ? -1 : 1) * (Wd - 4)); cx.beginPath(); cx.arc(tx, ty, 2.2, 0, Math.PI * 2); cx.fillStyle = '#fde68a'; cx.fill(); } }
         bar(u.x, u.y, 50, u.hp / u.max, '#4ade80', -32); lab(u.x, u.y, u.side ? 'ENEMY SHIP' : 'YOUR SHIP', '#e6edf3', -36);
       } else if (u.type === 'turret') {
         const sp = sprite('turret');

@@ -66,12 +66,12 @@ export type ShipKey = keyof typeof SHIP_PARTS;
 export const SHIP_KEYS = Object.keys(SHIP_PARTS) as ShipKey[];
 export const SHIP_NAMES: Record<ShipKey, string> = { hull: 'Hull', guns: 'Defence guns', beam: 'Main cannon', engine: 'Engines', hangar: 'Hangar' };
 export const SHIP_RULES = { first: 45, friend: 0.3, aiMin: 10, upkeep: 400, repairBase: 15000, repairShare: 0.2 };
-export interface ShipSpec { hp: number; arm: number; aaDmg: number; aaRng: number; beam: { dmg: number; cd: number; range: number; width: number } | null; speed: number; slots: number }
+export interface ShipSpec { /** The parts' Mk, for drawing. */ lv?: Record<ShipKey, number>; hp: number; arm: number; aaDmg: number; aaRng: number; beam: { dmg: number; cd: number; range: number; width: number } | null; speed: number; slots: number }
 /** What a mothership with these parts can do. */
 export function shipSpecOf(p: Record<ShipKey, number>): ShipSpec {
   const P = SHIP_PARTS, g = (k: ShipKey) => Math.max(0, Math.min(3, p[k] ?? 1));
   const hull = P.hull[g('hull') || 1]!, guns = P.guns[g('guns') || 1]!, beam = g('beam') ? P.beam[g('beam')]! : null;
-  return { hp: hull.hp, arm: hull.arm, aaDmg: guns.dmg, aaRng: guns.rng, beam: beam ? { dmg: beam.dmg, cd: beam.cd, range: beam.range, width: beam.width } : null, speed: P.engine[g('engine') || 1]!.speed, slots: P.hangar[g('hangar') || 1]!.slots };
+  return { lv: { hull: g('hull') || 1, guns: g('guns') || 1, beam: g('beam'), engine: g('engine') || 1, hangar: g('hangar') || 1 }, hp: hull.hp, arm: hull.arm, aaDmg: guns.dmg, aaRng: guns.rng, beam: beam ? { dmg: beam.dmg, cd: beam.cd, range: beam.range, width: beam.width } : null, speed: P.engine[g('engine') || 1]!.speed, slots: P.hangar[g('hangar') || 1]!.slots };
 }
 export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'saber', 'axe', 'claw'];
 export const SHIP = {

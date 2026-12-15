@@ -15,7 +15,9 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const termKeys = Object.keys(TERMS).sort((a, b) => b.length - a.length);
 function build() {
   const nm = [...new Set(names.filter(n => n && n.length > 1 && !(n in TERMS) && n !== 'Your' && n !== 'Enemy'))].sort((a, b) => b.length - a.length).map(esc);
-  re = new RegExp(`(Operation [A-Z][a-z]+ [A-Z][a-z]+)|(?<![A-Za-z])((?:${FIRST.join('|')})(?: (?:${LAST.join('|')}))?${nm.length ? '|' + nm.join('|') : ''})(?![A-Za-z])|(?<![A-Za-z])(${termKeys.map(esc).join('|')})(?![A-Za-z])|(\\d+(?:,\\d{3})*(?:\\.\\d+)?)`, 'g');
+  // Order matters: a full name the campaign knows, then a first and last name from the lists, then a known single word, then a bare first name.
+  const full = nm.filter(n => n.includes(' ')), one = nm.filter(n => !n.includes(' '));
+  re = new RegExp(`(Operation [A-Z][a-z]+ [A-Z][a-z]+)|(?<![A-Za-z])(${full.length ? full.join('|') + '|' : ''}(?:${FIRST.join('|')}) (?:${LAST.join('|')})${one.length ? '|' + one.join('|') : ''}|(?:${FIRST.join('|')}))(?![A-Za-z])|(?<![A-Za-z])(${termKeys.map(esc).join('|')})(?![A-Za-z])|(\\d+(?:,\\d{3})*(?:\\.\\d+)?)`, 'g');
   memo.clear();
 }
 /** Proper names that must be left alone (pilots, squads, the commander). Call whenever they may have changed. */

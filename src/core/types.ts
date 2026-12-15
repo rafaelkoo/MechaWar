@@ -39,7 +39,9 @@ export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings;
   /** Set on an enemy ace who took the field to avenge another: who died, what they were to each other, who killed them and when. */
   avenges?: { name: string; rel: string; by: string; week: number; unit?: string };
   /** Flies for the third force: turns up in other people's battles and attacks both sides. */
-  third?: boolean }
+  third?: boolean;
+  /** One talent the main character taught this ace, as their closest wingmate. */
+  learned?: string }
 export interface Squad {
   id: string; name: string; variant: VarKey; suits: number; xp: number; rank: number; starXP: number; starKill: number;
   elite: Commander | null; kills: number; ai: boolean; aggr: number; gains: (keyof Stats)[]; grow: Stats;
@@ -56,7 +58,13 @@ export interface Mission {
   /** Who the contract is against when it is not the enemy army: the third force itself. */
   foe?: 'third';
   piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
+  /** What winning this contract gives on top of its pay. `tier` 0 to 2 follows the stars: common, rare, legendary. */
+  loot?: { k: 'funds' | 'part' | 'talent'; tier: number };
+  /** The battle that decides the war: an assault on the enemy's last base, or the last stand of your own. */
+  final?: 'attack' | 'defend';
 }
+/** A choice waiting for the player at the base: a talent for the main character (one of `keys`), or one of the main character's talents for an ace to learn. */
+export type Pick = { kind: 'talent'; keys: string[]; tier: number } | { kind: 'teach'; hero: string; keys: string[] };
 export interface ShopItem { id: string; price: number }
 /** An offer waiting for the player: a squad's best pilot earned a promotion, or (`join`) someone from the other side asks to fly for you. */
 export interface Promotion { squadId: string; name: string; path: 'ace' | 'elite'; lineage: Lineage; join?: { rel: string; unit: string; week: number }; lead?: boolean }
@@ -68,6 +76,8 @@ export interface WeekLog { week: number; lines: string[]; net: number }
  */
 export interface Lead {
   id: string; name: string; since: number; fell?: number; squad?: string; nature?: string; talent?: string;
+  /** Talents held, by level (1 to 3). `talent` is the single talent of saves from before talents could be gathered. `life` counts the lives of this line, `heirOf` names the one before. */
+  talents?: Record<string, number>; life?: number; heirOf?: string;
   bonds?: Record<string, { name: string; n: number; lost?: number }>; mood?: { k: string; left: number }; story?: { w: number; t: string }[];
   n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
@@ -86,6 +96,10 @@ export interface Campaign {
   front?: number; over?: 'won' | 'lost';
   /** The shares of the world held by the other hostile forces (the third force). `front` is the enemy army's. All of them together at 100 loses the war. */
   fronts?: Record<string, number>;
+  /** Set when the front has been pushed to one end: only the final battle is left. */
+  final?: 'attack' | 'defend';
+  /** Choices waiting at the base (see Pick). */
+  picks?: Pick[];
 }
 
 /* ---------- battle setup / result ---------- */

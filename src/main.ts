@@ -2,8 +2,8 @@
 import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
-import { takeFitNote, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
-import { FRIEND, NATURES, Nature, TALENTS, TALENT_KEYS, fullLead, gift, leadHero, leadSquad, lifeTitle, moodOf, newLead } from './campaign/life';
+import { restyle, takeFitNote, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, moodOf, newLead, teach } from './campaign/life';
 import { FRONT_KEYS, FRONT_NAMES, Selection, TYPE_NAMES, buildSetup, frontDrift, frontOf, frontSwing, hostile, genBoard, lastStory, storyNote, tooEasy } from './campaign/missions';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
@@ -26,7 +26,7 @@ const themeBtn = () => `<button data-a="theme" data-v="" title="Switch between l
 const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh' ? 'en' : 'zh-Hant'}" title="Switch language">${getLang() === 'zh' ? 'EN' : '中文'}</button>`;
 initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
-const S = { cname: 'Commander', lname: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
+const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
   toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '' };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
@@ -34,6 +34,18 @@ const btn = (a: string, v: string, label: string, cls = '', dis = false, title =
 /* ---------- information shown on hover, keyboard focus or press-and-hold (see ui/tips.ts): heading, then one line per effect ---------- */
 const tipAttr = (t: string) => ` data-tip="${esc(t)}" tabindex="0"`;
 const tagT = (s: string, tip: string, cls = '') => `<span class="tag ${cls}"${tipAttr(tip)}>${esc(s)}</span>`;
+/** A talent as a tag: its name and level, with what it does at that level on hover or hold. Rarity is written out, not only coloured. */
+const talentTag = (k: string, lv: number) => { const T = TALENTS[k]; return T ? tagT(T.max > 1 ? `${T.n} · Lv ${lv}` : T.n, `${T.n}\n${RARITY[T.r]}${T.max > 1 ? `, level ${lv} of ${T.max}` : ''}\n${T.d(lv)}`, T.r === 2 ? 'y' : T.r === 1 ? 'g' : '') : ''; };
+/** Finished lives are kept outside the campaign save, so the next campaign can follow on from them. */
+const LEGACY = 'mechawar.legacy';
+function legacy(): Life[] { try { const a = JSON.parse(localStorage.getItem(LEGACY) ?? '[]'); return Array.isArray(a) ? a.filter(x => x && x.name && x.talents) : []; } catch { return []; } }
+function keepLife(l: Life) { const all = legacy().filter(x => x.id !== l.id); all.push(l); try { localStorage.setItem(LEGACY, JSON.stringify(all.slice(-30))); } catch { /* not remembered */ } }
+const LOOT_SHORT = { funds: 'Funds', part: 'Part', talent: 'Talent' };
+/** What winning a contract gives on top of its pay, in words. */
+function lootText(m: Mission): string {
+  const l = m.loot; if (!l) return '';
+  return l.k === 'funds' ? `${money(ECON.lootFunds[l.tier])} more in funds` : l.k === 'part' ? ['A Mk II part', 'A Mk III part', 'Two Mk III parts'][l.tier] : `A talent for the main character: ${RARITY[l.tier]} at best`;
+}
 const STAT_TIP: Record<keyof Stats, string> = {
   re: 'Reaction\nDefence score: makes this pilot harder to hit.\nHalf of it also guards the weak points.\nSets how many targets lock-on weapons hold at once: half of it, rounded up.',
   pi: 'Piloting\nBetter odds when ejecting and on emergency landings.',
@@ -96,19 +108,29 @@ const rankName = (h: Hero) => (h.pilot.rank === 4 && h.pilot.path === 'elite' ? 
 function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(() => { if (S.toast === s) { S.toast = ''; render(); } }, 3200); }
 
 /* ---------- menu ---------- */
+/** Who the next campaign follows on from, when there is a finished life: their successor's name and talents are drawn once and kept while the form is open. */
+function prepHeir(): Life | null {
+  const past = legacy(); if (!S.heir && past.length) S.heir = past[past.length - 1];
+  const heir = S.heirOn ? S.heir : null;
+  if (heir && S.heirFor !== heir.id) { const hr = new RNG((Math.random() * 2 ** 31) | 0); S.heirFor = heir.id; S.heirTalents = inherit(heir.talents, hr); S.heirName = `${pilotName(hr).split(' ')[0]} ${heir.name.split(' ').slice(1).join(' ') || heir.name}`; }
+  return heir;
+}
 function menu(): string {
   const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['skirmish', 'Quick battle', ''], ['save', 'Move a save', '']];
   const cur = items.some(i => i[0] === S.menu) ? S.menu : items[0][0];
   let d = '';
   if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${FACTIONS[sv.faction].n}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
   else if (cur === 'new') {
+    const heir = prepHeir();
     if (!S.talents.length) { const pool = [...TALENT_KEYS]; while (S.talents.length < 3) S.talents.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); S.talent = S.talents[0]; }
     d = `<div class="lbl">Commander</div><p><input id="cname" maxlength="30" placeholder="Commander name" value="${esc(S.cname)}" style="width:100%"></p>
-      <div class="lbl">Main character</div><p class="small dim">One pilot whose life the campaign follows. They start as a recruit in one of your squads and earn their way to Ace. They cannot be killed before the last story battle.</p>
-      <p><input id="lname" maxlength="24" placeholder="Main character's name" value="${esc(S.lname)}" style="width:100%"></p>
+      ${S.heir ? `<div class="lbl">Whose life</div><div class="row">${btn('heir', '1', `Successor of ${esc(S.heir.name)}`, S.heirOn ? 'on' : '')}${btn('heir', '0', 'Someone new', S.heirOn ? '' : 'on')}</div><p class="small dim">${esc(S.heir.name)}, ${S.heir.title}: ${S.heir.missions} missions, ${S.heir.kills} kills, ${S.heir.how === 'died' ? `killed in week ${S.heir.week}` : S.heir.how === 'won' ? `saw the war won in week ${S.heir.week}` : S.heir.how === 'lost' ? `saw the war lost in week ${S.heir.week}` : `left in week ${S.heir.week}`}.</p>` : ''}
+      <div class="lbl">Main character</div><p class="small dim">One pilot whose life the campaign follows. They start as a recruit in one of your squads and earn their way to Ace. They cannot be killed before the final battle.</p>
+      <p><input id="lname" maxlength="24" placeholder="${heir ? esc(S.heirName) : "Main character's name"}" value="${esc(S.lname)}" style="width:100%"></p>
       <div class="lbl">Starts as a pilot in</div><div class="row">${(['A', 'M', 'H', 'S', 'T'] as VarKey[]).map(v => btn('origin', v, `${VARIANTS[v].name} squad`, S.origin === v ? 'on' : '')).join('')}</div>
       <div class="lbl">Nature</div><div class="row">${(Object.keys(NATURES) as Nature[]).map(k => btn('nature', k, NATURES[k].n, S.nature === k ? 'on' : '')).join('')}</div><p class="small">${NATURES[S.nature].d}</p>
-      <div class="lbl">Talent</div><div class="row">${S.talents.map(k => btn('talent', k, TALENTS[k].n, S.talent === k ? 'on' : '')).join('')}${btn('reroll', '', 'Draw three others')}</div><p class="small">${TALENTS[S.talent].d} ${TALENTS[S.talent].early ? 'Works from the first day.' : 'Works once they are an Ace.'}</p><p class="small dim">Three drawn out of ${TALENT_KEYS.length}. They keep the one you choose for life.</p>
+      ${heir ? `<div class="lbl">Inherited talents</div><p>${Object.keys(S.heirTalents).map(k => talentTag(k, 1)).join(' ') || '<span class="small dim">None.</span>'}</p><p class="small dim">Each talent ${esc(heir.name)} held is passed on as it was or as another of its family. Levels start again at 1.</p>`
+      : `<div class="lbl">Talent</div><div class="row">${S.talents.map(k => btn('talent', k, TALENTS[k].n, S.talent === k ? 'on' : '')).join('')}${btn('reroll', '', 'Draw three others')}</div><p class="small">${TALENTS[S.talent].d(1)} ${TALENTS[S.talent].early ? 'Works from the first day.' : 'Works once they are an Ace.'}</p><p class="small dim">Three drawn out of ${TALENT_KEYS.length}. More are won as contract rewards, up to ${TALENT_CAP} at once.</p>`}
       <div class="lbl">Faction</div><div class="row">${FACTIONS.map((f, i) => btn('faction', String(i), `<i class="sw" style="background:${f.col}"></i> ${f.n}`, S.faction === i ? 'on' : '')).join('')}</div>
       <p class="small dim">Both armies use the same suits for now. Everyone starts as recruits. Aces, yours and the enemy's, rise from squads that fight well.</p>
       <div class="lbl">Difficulty</div><div class="row">${btn('easy', '0', 'Normal', S.easy ? '' : 'on')}${btn('easy', '1', 'Easier', S.easy ? 'on' : '', false, 'A quarter fewer enemy squads in every mission')}</div><p class="small dim">Easier means a quarter fewer enemy squads.</p><div class="row">${btn('new', '', 'Start', 'go')}</div>${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}`;
@@ -161,14 +183,27 @@ function missions(c: Campaign): string {
       <p class="small dim">An Ace also needs a custom suit (${money(NEW_SUIT_COST)} once) and keeps ${Math.round(ECON.killShare[4] * 100)}% of their kill bounties. An Ace is paid only for the missions they fly: ${money(ECON.heroWage[4])} each, ${money(ECON.heroWage[5])} as a Legend. An Ace left at the base costs nothing. The war budget pays squads only, never Aces or commanders.</p></div></div>`;
   }
   if (short.length) h += `<div class="pan note"><b>${short.length} squad${short.length > 1 ? 's are' : ' is'} under strength.</b> ${c.inv.spare ? `${c.inv.spare} spare suit parts in store. ` : ''}${btn('refillall', '', `Refill all — up to ${money(cost)}`)}${c.funds < cost ? ` <span class="small dim">Replacement suits can be bought on credit, down to ${money(ECON.debtFloor)}.</span>` : ''}</div>`;
-  if (c.over === 'lost') h += `<div class="pan note alert"><b>The war is lost.</b> Hostile forces hold the whole world and there are no contracts left to take. Start a new campaign from the main menu (Log, Save and settings).</div>`;
-  else if (c.won) h += `<div class="pan note"><b>The war is won.</b> You can keep taking contracts for as long as you like.</div>`;
+  for (const [i, p] of (c.picks ?? []).entries()) {
+    if (p.kind === 'talent' && c.lead) {
+      h += `<div class="pan note"><h2>A talent for ${esc(c.lead.name)}</h2><p class="small dim">A contract reward, ${RARITY[p.tier]} at best. Choose one. A talent they already hold goes up a level.</p>
+        ${p.keys.map(k => { const have = gift(c, k), T = TALENTS[k]; return `<div class="lrow"><span>${btn('picktalent', `${i}:${k}`, have ? `${T.n}: level ${have + 1}` : T.n, 'go')}</span><span class="small">${tag(RARITY[T.r], T.r === 2 ? 'y' : T.r === 1 ? 'g' : '')} ${T.d(have + 1)}${T.early || leadHero(c) ? '' : ' Works once they are an Ace.'}</span></div>`; }).join('')}</div>`;
+    } else if (p.kind === 'teach' && c.lead) {
+      const mate = c.heroes.find(q => q.id === p.hero); if (!mate) continue;
+      h += `<div class="pan note"><h2>${esc(mate.pilot.name)} can learn from ${esc(c.lead.name)}</h2><p class="small dim">They are closest wingmates now. ${esc(mate.pilot.name)} can learn one of these talents, at level 1, and keeps it for good.</p>
+        ${p.keys.map(k => `<div class="lrow"><span>${btn('teach', `${i}:${k}`, TALENTS[k].n, 'go')}</span><span class="small">${TALENTS[k].d(1)}</span></div>`).join('')}<div class="row">${btn('skippick', `${i}`, 'Teach nothing')}</div></div>`;
+    }
+  }
+  const lifeDone = !!c.lead?.end, nextBtn = lifeDone || c.over ? btn('nextlife', '', 'Start the next life', 'go', false, 'A new campaign. A successor inherits a version of the talents') : '';
+  if (c.over === 'lost') h += `<div class="pan note alert"><b>The war is lost.</b> Hostile forces hold the whole world and there are no contracts left to take. ${c.lead ? 'A successor can take up the fight in a new campaign.' : 'Start a new campaign from the main menu (Log, Save and settings).'}<div class="row">${nextBtn}</div></div>`;
+  else if (c.won) h += `<div class="pan note"><b>The war is won.</b> This life is complete. You can keep taking contracts, or let a successor start the next war.<div class="row">${nextBtn}</div></div>`;
+  else if (c.final) h += `<div class="pan note alert"><b>${c.final === 'attack' ? 'The final battle: The Last Line.' : 'The final battle: The Last Stand.'}</b> ${c.final === 'attack' ? `The enemy army holds nothing but its last base. Win and the war is won. Lose and they take back ${ECON.finalBack}% of the world.` : `Hostile forces hold almost everything. Win and the enemy army is thrown back ${ECON.finalBack}. Lose and the war is lost.`} Nothing else moves until it is fought.</div>`;
+  else if (lifeDone) h += `<div class="pan note"><b>${esc(c.lead!.name)}'s story is over.</b> The war goes on. A successor can take up the fight in a new campaign.<div class="row">${nextBtn}</div></div>`;
   h += frontBar(c);
   const cur = c.board.find(m => m.id === S.msel) ?? c.board[0], spots = new Map(c.board.map(m => [m.id, missionSpot(c.seed, m.seed)]));
   const kv = (k: string, v: string, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
   h += `<div class="scr-title">Missions<small>One mission per week. Wages and upkeep this week: ${money(w.wages + w.upkeep)}. War budget from your faction: ${money(w.budget)}. Aces are paid only for the missions they fly.</small></div><div class="mi"><div class="mi-map">
     ${theatre(c.seed, c.board.map((m, i) => ({ id: m.id, x: spots.get(m.id)!.x, y: spots.get(m.id)!.y, label: String(i + 1).padStart(2, '0'), sel: m === cur })))}
-    <div class="mi-list">${c.board.map((m, i) => `<button class="mrow ${m === cur ? 'sel' : ''}" data-a="msel" data-v="${m.id}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(m.name)}</span><em>${m.foe ? `${FRONT_NAMES[m.foe]} · ` : ''}${m.diff ? '★'.repeat(m.diff) : 'Low risk'}</em></button>`).join('')}</div>
+    <div class="mi-list">${c.board.map((m, i) => `<button class="mrow ${m === cur ? 'sel' : ''}" data-a="msel" data-v="${m.id}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(m.name)}</span><em>${m.foe ? `${FRONT_NAMES[m.foe]} · ` : ''}${m.diff ? '★'.repeat(m.diff) : 'Low risk'}${m.loot ? ` · ${LOOT_SHORT[m.loot.k]}` : ''}</em></button>`).join('')}</div>
     <div class="mi-foot">${btn('rest', '', 'Rest this week', '', c.over === 'lost', c.over === 'lost' ? 'The war is lost' : 'Pay wages, take no mission')}</div></div>`;
   if (cur) {
     const sp = spots.get(cur.id)!;
@@ -178,8 +213,8 @@ function missions(c: Campaign): string {
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
       <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>${storyBox(c, cur)}
       <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}${thirdAlert(c, cur)}
-      ${cur.type === 'scrap' ? '' : `<div class="lbl">The front</div>${kv('Fought against', FRONT_NAMES[frontSwing(cur).force])}${kv('If you win', `Pushed back ${frontSwing(cur).win.toFixed(1)}`, 'good')}${kv('If you lose or retreat', `Advances ${frontSwing(cur).lose.toFixed(1)}`, 'bad')}`}
-      <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
+      ${cur.final ? `<div class="lbl">What it decides</div>${cur.final === 'attack' ? kv('If you win', 'The war is won', 'good') + kv('If you lose or retreat', `The enemy takes back ${ECON.finalBack}%`, 'bad') : kv('If you win', `The enemy is thrown back ${ECON.finalBack}`, 'good') + kv('If you lose or retreat', 'The war is lost', 'bad')}` : cur.type === 'scrap' ? '' : `<div class="lbl">The front</div>${kv('Fought against', FRONT_NAMES[frontSwing(cur).force])}${kv('If you win', `Pushed back ${frontSwing(cur).win.toFixed(1)}`, 'good')}${kv('If you lose or retreat', `Advances ${frontSwing(cur).lose.toFixed(1)}`, 'bad')}`}
+      <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${cur.loot ? kv('Reward for winning', lootText(cur), 'good') : ''}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
       <div class="row">${btn('take', cur.id, 'Take mission', 'go', c.over === 'lost', c.over === 'lost' ? 'The war is lost' : '')}</div></div>`;
   }
   return h + '</div>';
@@ -194,7 +229,7 @@ function army(c: Campaign): string {
   let d = '';
   if (x) {
     const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
-    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${c.lead?.id === x.id ? tagT('Main character', LEAD_TIP, 'y') : ''}${c.lead?.id === x.id && c.lead.mood ? moodTag(c, c.lead.mood.k) : ''}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
+    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${c.lead?.id === x.id ? tagT('Main character', LEAD_TIP, 'y') : ''}${c.lead?.id === x.id && c.lead.mood ? moodTag(c, c.lead.mood.k) : ''}${x.learned ? talentTag(x.learned, 1) : ''}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
       <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per mission flown', money(aceWage(x, c)))}
         ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'r', '')}</p>` : ''}
         ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}
@@ -202,7 +237,7 @@ function army(c: Campaign): string {
         <div class="lbl">Orders</div><div class="row small"><label>Control <select data-c="heroai" data-h="${x.id}"><option value="0" ${x.set.ai ? '' : 'selected'}>You</option><option value="1" ${x.set.ai ? 'selected' : ''}>AI</option></select></label>
         <label>Pursuit <select data-c="pursuit" data-h="${x.id}">${(['ask', 'judge', 'always', 'never'] as Pursuit[]).map(v => `<option value="${v}" ${x.set.pursuit === v ? 'selected' : ''}>${{ ask: 'Ask me', judge: 'AI decides', always: 'Always chase', never: 'Never chase' }[v]}</option>`).join('')}</select></label>
         <label>Style <select data-c="heroaggr" data-h="${x.id}">${['Careful', 'Normal', 'Reckless'].map((n, i) => `<option value="${i}" ${x.set.aggr === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-        <div class="row">${btn('tosuit', x.id, 'Open suit settings')}${c.lead ? '' : S.leadAsk === x.id ? `${(Object.keys(NATURES) as Nature[]).map(k => btn('lead', `${x.id}:${k}`, `Confirm as ${NATURES[k].n}`, 'go', false, NATURES[k].d)).join('')}${btn('leadno', '', 'Cancel')}` : btn('leadask', x.id, 'Make main character', '', false, 'One ace for the whole campaign. They cannot be killed before the last story contract.')}</div>${!c.lead && S.leadAsk === x.id ? '<p class="small dim">One ace for the whole campaign. This cannot be changed afterwards. Their nature decides what a loss does to them.</p>' : ''}</div>
+        <div class="row">${btn('tosuit', x.id, 'Open suit settings')}${c.lead ? '' : S.leadAsk === x.id ? `${(Object.keys(NATURES) as Nature[]).map(k => btn('lead', `${x.id}:${k}`, `Confirm as ${NATURES[k].n}`, 'go', false, NATURES[k].d)).join('')}${btn('leadno', '', 'Cancel')}` : btn('leadask', x.id, 'Make main character', '', false, 'One ace for the whole campaign. They cannot be killed before the final battle.')}</div>${!c.lead && S.leadAsk === x.id ? '<p class="small dim">One ace for the whole campaign. This cannot be changed afterwards. Their nature decides what a loss does to them.</p>' : ''}</div>
       <div><div class="lbl">Pilot stats</div>${STAT_KEYS.map(k => `<div class="sr"><span${tipAttr(STAT_TIP[k])}>${STAT_NAMES[k]}</span><b>${Math.floor(p.stats[k])}${p.points > 0 && p.stats[k] < cap ? ` <button data-a="point" data-v="${x.id}:${k}" title="Spend a free point on ${STAT_NAMES[k]}">+</button>` : ''}</b></div>`).join('')}
         ${p.points > 0 ? `<p class="acc small">${p.points} free stat point${p.points > 1 ? 's' : ''} to place.</p>` : '<p class="small dim">Most points come from how this pilot fights: damage by weapon type, hits taken, shots dodged, flanking. One free point per promotion.</p>'}</div></div>`;
   } else if (sq) {
@@ -254,6 +289,10 @@ function hangar(c: Campaign): string {
     notes.push(c.blueprints.length ? `Blueprints owned: ${c.blueprints.map(l => LINEAGES[l].n).join(', ')}.` : 'You own no blueprints. They are sold under Headquarters & blueprints.');
     if (c.blueprints.length && poor) notes.push(`A flagship costs ${money(ECON.gen3)}. You have ${money(c.funds)}.`);
     why = `<div class="lbl">Flagship (Gen 3)</div>${notes.map(n => `<p class="small dim">${esc(n)}</p>`).join('')}`;
+  } else if (su.gen >= 3 && !su.pending) { // a finished flagship can be rebuilt in any other style
+    const poor = c.funds < ECON.restyle;
+    for (const l of Object.keys(LINEAGES) as Lineage[]) if (l !== su.lineage) work += btn('restyle', `${x.id}:${l}`, `Change style: ${LINEAGES[l].n} — ${money(ECON.restyle)}`, '', poor, poor ? `Changing style costs ${money(ECON.restyle)}. You have ${money(c.funds)}.` : `Needs Piloting ${LINEAGES[l].req + GEN[3].req}`);
+    why = `<div class="lbl">Flagship style</div><p class="small dim">A flagship can be rebuilt in any other style for ${money(ECON.restyle)}. It stays Gen 3 and keeps what is fitted, where the new frame can carry it. No blueprint is needed for a change of style.</p>`;
   }
   return `<div class="scr-title">Suit settings<small>${S.slot ? 'Pick a part to fit.' : 'Pick a slot to change its part.'}</small></div>
     ${c.heroes.length > 1 ? `<div class="row ms-pilots">${c.heroes.map(q => btn('hsel', q.id, `<i class="sw" style="background:${q.suit.col}"></i>${esc(q.pilot.name)}`, q === x ? 'on' : '')).join('')}</div>` : ''}
@@ -305,13 +344,15 @@ const moodTag = (c: Campaign, k: string) => { const m = moodOf(c, k); return m ?
 const END_LINE = { died: 'Killed in action on the last line.', won: 'The war is won, and they lived to see it.', lost: 'The war is lost, and they lived to see it.' };
 /** The main character's life so far: who they are, who they are close to, what they feel, and everything the campaign has written about them. */
 function lifePage(c: Campaign): string {
-  const L = fullLead(c)!, h = leadHero(c), sq = leadSquad(c), N = L.n!, nat = NATURES[(L.nature ?? 'ice') as Nature], tal = L.talent ? TALENTS[L.talent] : null;
+  const L = fullLead(c)!, h = leadHero(c), sq = leadSquad(c), N = L.n!, nat = NATURES[(L.nature ?? 'ice') as Nature], held = Object.entries(L.talents ?? {});
   const friends = Object.values(L.bonds!).filter(b => b.n >= FRIEND).sort((a, b) => b.n - a.n);
   const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
   const now = L.fell ? `Killed in week ${L.fell}` : h ? `${rankName(h)}, ${LINEAGES[h.suit.lineage].n} Gen ${h.suit.gen}` : sq ? `Pilot in ${esc(sq.name)} squad` : 'No longer with the army';
   return `<div class="lbl">Story of ${esc(L.name)}</div><h2>${lifeTitle(c)}</h2>${L.end ? `<p>${END_LINE[L.end.how]}</p>` : ''}
-    <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${tal ? sr('Talent', tagT(tal.n, `${tal.n}\n${tal.d}`)) : ''}${sr('Feeling', L.mood ? moodTag(c, L.mood.k) : 'Steady')}</div>
+    <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${(L.life ?? 1) > 1 ? sr('Line', `Life ${L.life}, after ${esc(L.heirOf ?? '')}`) : ''}${sr('Feeling', L.mood ? moodTag(c, L.mood.k) : 'Steady')}</div>
     <div>${sr('Missions flown', N.missions)}${sr('Kills', N.kills)}${sr('Times shot down', N.downs)}${sr('Lived through a killing shot', N.saved)}</div></div>
+    <div class="lbl">Talents ${held.length}/${TALENT_CAP}</div><p>${held.length ? held.map(([k, lv]) => talentTag(k, lv)).join(' ') : '<span class="small dim">None yet.</span>'}</p><p class="small dim">More are won as contract rewards. The same talent again raises its level.${h ? '' : ' Most start to work once they are an Ace.'}</p>
+    ${L.end ? `<div class="row">${btn('nextlife', '', 'Start the next life', 'go', false, 'A new campaign. A successor inherits a version of the talents')}</div><p class="small dim">A successor takes up the fight in a new campaign and inherits a version of these talents.</p>` : ''}
     <div class="lbl">Friends</div>${friends.length ? `<p>${friends.map(b => tag(`${b.name} · ${b.n} missions${b.lost ? ` · killed in week ${b.lost}` : ''}`, b.lost ? 'r' : 'g')).join(' ')}</p>` : `<p class="small dim">${gift(c, 'loner') ? 'A lone wolf makes no friends.' : `Nobody yet. Flying ${FRIEND} missions with the same ace, or under the same commander, makes a friend.`}</p>`}
     <div class="lbl">Their story</div>${L.story!.length ? `<ul class="small">${L.story!.map(e => `<li>${esc(`Week ${e.w}: ${e.t}`)}</li>`).join('')}</ul>` : '<p class="small dim">Nothing written yet.</p>'}`;
 }
@@ -365,7 +406,7 @@ function brief(c: Campaign, m: Mission): string {
       <div class="lbl">Objective</div><p>${esc(m.desc)}</p>${storyBox(c, m)}<div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}${thirdAlert(c, m)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
 }
-const LEAD_TIP = 'Main character\nOne ace you name for the whole campaign.\nCannot be killed before the last story contract: shot down, they are pulled out alive and miss a mission.\nIn the last story contract they can die like anyone else.';
+const LEAD_TIP = 'Main character\nOne ace you name for the whole campaign.\nCannot be killed before the final battle: shot down, they are pulled out alive and miss a mission.\nIn the final battle they can die like anyone else.';
 const FEAT_TIP: Record<string, string> = {
   acekill: 'Shot down a named enemy ace.', brink: 'Ended a battle below 20% suit health, or was shot down and lived.', kills: 'Reached 25, 50, 100, 200 or 400 suits destroyed over a career.',
   awaken: 'Was on the field when a friendly ace was killed, and lived.', shield: 'Drew 1,500 or more damage away from the unit it was guarding in one battle.',
@@ -458,9 +499,11 @@ function act(a: string, v: string) {
   else if (a === 'origin') S.origin = v as VarKey;
   else if (a === 'nature') S.nature = v as Nature;
   else if (a === 'talent') S.talent = v;
+  else if (a === 'heir') S.heirOn = v === '1';
+  else if (a === 'nextlife') { if (c) { const l = lifeRecord(c); if (l) { keepLife(l); S.heir = l; S.heirOn = true; S.heirFor = ''; } if (c.lead?.end) c.lead.end.seen = true; save(c); } S.menu = 'new'; S.screen = 'menu'; }
   else if (a === 'reroll') S.talents = [];
   else if (a === 'easy' && S.screen === 'menu') S.easy = v === '1';
-  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; S.c = newCampaign(name, S.faction, seed); S.c.easy = S.easy; newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent); S.talents = []; S.lname = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
+  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; S.c = newCampaign(name, S.faction, seed); S.c.easy = S.easy; { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.heirTalents, { name: heir.name, life: heir.life }); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'showimport') S.showImport = true;
   else if (a === 'import') { let p: Campaign | null = null; try { p = parse(decodeURIComponent(escape(atob((document.getElementById('imp') as HTMLTextAreaElement).value.trim())))); } catch { p = null; } if (p) { S.c = p; save(p); S.screen = 'base'; } else return toast('That save code could not be read'); }
@@ -505,12 +548,16 @@ function act(a: string, v: string) {
     else if (a === 'bp') e = buyBlueprint(c);
     else if (a === 'point' && h) e = spendPoint(h, arg as keyof Stats);
     else if (a === 'refit' && h) e = refit(c, h, arg as Lineage);
+    else if (a === 'restyle' && h) e = restyle(c, h, arg as Lineage);
     else if (a === 'retune' && h) e = retune(c, h);
     else if (a === 'lead' && h) { e = setLead(c, h, arg); S.leadAsk = ''; }
     else if (a === 'gen2' && h) e = upgradeGen2(c, h, arg as Lineage, false);
     else if (a === 'proto' && h) e = upgradeGen2(c, h, arg as Lineage, true);
     else if (a === 'gen3' && h) e = buildGen3(c, h, arg as Lineage);
     else if (a === 'promote') { const p = c.pending[+id]; if (p) e = promote(c, p, arg); }
+    else if (a === 'picktalent') { const p = c.picks?.[+id]; if (p?.kind === 'talent' && p.keys.includes(arg)) { if (gainTalent(c, arg)) c.picks!.splice(+id, 1); else e = 'That talent cannot go any higher'; } }
+    else if (a === 'teach') { const p = c.picks?.[+id], mate = p?.kind === 'teach' ? c.heroes.find(q => q.id === p.hero) : undefined; if (p && mate) { e = teach(c, mate, arg); if (!e) c.picks!.splice(+id, 1); } }
+    else if (a === 'skippick') c.picks?.splice(+v, 1);
     save(c);
     if (e) return toast(e);
     const note = takeFitNote(); if (note) return toast(note);
@@ -531,7 +578,8 @@ function change(el: HTMLSelectElement | HTMLInputElement) {
 function render() {
   hideTip();
   if (S.screen === 'battle') return;
-  if (S.c) setNames([...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)]);
+  if (S.screen === 'menu' || !S.c) prepHeir();
+  setNames([S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'ending' && S.c?.lead ? ending(S.c) : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;

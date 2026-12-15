@@ -122,7 +122,7 @@ export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothin
 export function parse(s: string): Campaign | null {
   try {
     const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
-    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.front ??= ECON.frontStart; c.fronts ??= Object.fromEntries(Object.entries(ECON.fronts).map(([k, f]) => [k, f.start])); // saves from older builds
+    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.front ??= ECON.frontStart; if (c.lead) c.lead.talents ??= c.lead.talent ? { [c.lead.talent]: 1 } : {}; c.fronts ??= Object.fromEntries(Object.entries(ECON.fronts).map(([k, f]) => [k, f.start])); // saves from older builds
     for (const q of c.squads) { q.gains ??= typicalGains(q.variant, q.rank); q.grow ??= newGrow(); }
     for (const h of [...c.heroes, ...c.rivals]) h.pilot.grow ??= newGrow();
     return c;

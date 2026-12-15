@@ -86,6 +86,12 @@ function reframe(c: Campaign, h: Hero, lineage: Lineage, gen: number) {
 }
 export const REFIT_COST = 8000, RETUNE_COST = 3000;
 export function refit(c: Campaign, h: Hero, lineage: Lineage): string { const e = pay(c, REFIT_COST); if (!e) reframe(c, h, lineage, h.suit.gen); return e; }
+/** A flagship suit can be rebuilt in any other style. What was fitted stays on where the new frame can carry it. */
+export function restyle(c: Campaign, h: Hero, lineage: Lineage): string {
+  if (h.suit.gen < 3 || h.suit.pending) return 'Only a finished flagship suit can change its style';
+  if (h.suit.lineage === lineage) return 'The suit is already built in that style';
+  const e = pay(c, ECON.restyle); if (!e) { reframe(c, h, lineage, h.suit.gen); h.history.push(`Week ${c.week}: flagship rebuilt as a ${LINEAGES[lineage].n} frame`); if (c.lead?.id === h.id) tell(c, `Their flagship was rebuilt as a ${LINEAGES[lineage].n} frame`); } return e;
+}
 export function retune(c: Campaign, h: Hero): string { const e = pay(c, RETUNE_COST); if (!e) h.suit.tunedFor = h.pilot.id; return e; }
 export const gen2Ready = (h: Hero) => h.suit.gen === 1 && !h.suit.pending && (h.pilot.rank >= 5 || h.pilot.triumphCount >= 3);
 export function upgradeGen2(c: Campaign, h: Hero, lineage: Lineage, proto: boolean): string {
@@ -113,7 +119,7 @@ const ACE_STATS: Record<Lineage, Stats> = {
   raider: { re: 7, pi: 7, sh: 6, me: 5, en: 5, co: 3 }, fortress: { re: 5, pi: 4, sh: 6, me: 5, en: 8, co: 4 }, multilock: { re: 7, pi: 6, sh: 7, me: 4, en: 6, co: 3 },
 };
 export const NEW_SUIT_COST = GEN[1].value;
-/** Name the main character: one ace, once. They cannot be killed before the last story contract. */
+/** Name the main character: one ace, once. They cannot be killed before the final battle. */
 export function setLead(c: Campaign, h: Hero, nature = 'ice'): string {
   if (c.lead) return c.lead.fell ? `${c.lead.name} was your main character. Their story is over` : `${c.lead.name} is already your main character`;
   c.lead = { id: h.id, name: h.pilot.name, since: c.week, nature: NATURES[nature as Nature] ? nature : 'ice', bonds: {}, story: [], n: { missions: 0, kills: h.pilot.kills, downs: 0, saved: 0, lost: 0 } };

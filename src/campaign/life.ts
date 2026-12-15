@@ -1,7 +1,7 @@
 // The main character's life: who they are, who they grow close to, what they feel when things happen,
 // and the story the campaign writes about them. English is the source text; the screen translates it.
 // Nothing here is random: the same battle always writes the same lines.
-import { ECON, LINEAGES } from '../core/config';
+import { ECON, LINEAGES, RNG } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lead, Mission, Squad, VarKey } from '../core/types';
 import { recordEffects } from './state';
 
@@ -17,70 +17,159 @@ export const NATURES: Record<Nature, { n: string; d: string }> = {
 export const MOODS: Record<Mood, { n: string; att: number; def: number }> = {
   rage: { n: 'Rage', att: 2, def: -1 }, resolve: { n: 'Resolve', att: 1, def: 1 }, grief: { n: 'Grief', att: -1, def: -1 }, shaken: { n: 'Shaken', att: 0, def: -1 },
 };
-/** One is chosen when the campaign starts. `early` talents work from the first day; the others once the main character flies a suit of their own. */
-export const TALENTS: Record<string, { n: string; d: string; early?: boolean }> = {
+/** How rare a talent is: harder contracts offer rarer ones. */
+export const RARITY = ['Common', 'Rare', 'Legendary'];
+export interface TalentDef {
+  n: string; g: 'grow' | 'fight' | 'bond' | 'army'; r: number; max: number;
+  /** Works from the first day. The others only matter once the main character flies a suit of their own. */
+  early?: boolean;
+  /** A closest wingmate can learn it (at level 1). */
+  teach?: boolean;
+  /** What it does at this level. */
+  d: (l: number) => string;
+}
+const PART = [1, 0.5, 0.35, 0.2], QUICK = [1, 1.25, 1.4, 1.55], RICH_PAY = [0, 5000, 8000, 12000];
+export const RICH = RICH_PAY[1];
+/**
+ * The main character gathers talents over their life: one at the start, more as rewards for contracts. Getting one they already hold raises it a level.
+ * `g` is the family a talent belongs to; a successor's version of a talent comes from the same family.
+ */
+export const TALENTS: Record<string, TalentDef> = {
   // growing up
-  quick: { n: 'Quick study', d: 'Earns Road to Ace progress a quarter faster as a squad pilot.', early: true },
-  born: { n: 'Born pilot', d: 'Reaction +1 and Piloting +1 on becoming an Ace.' },
-  eye: { n: 'Sharp eye', d: 'Shooting +2 on becoming an Ace.' },
-  duelist: { n: 'Duelist', d: 'Melee +2 on becoming an Ace.' },
-  gifted: { n: 'Gifted', d: 'Two free stat points on becoming an Ace.' },
-  survivor: { n: 'Survivor', d: 'Back from the brink gives two stat points, not one.' },
-  hunter: { n: 'Ace hunter', d: 'An enemy ace shot down gives two stat points, not one.' },
+  quick: { n: 'Quick study', g: 'grow', r: 0, max: 3, early: true, d: l => `Earns Road to Ace progress ${Math.round((QUICK[l] - 1) * 100)}% faster as a squad pilot.` },
+  born: { n: 'Born pilot', g: 'grow', r: 1, max: 3, teach: true, d: l => `Reaction +${l} and Piloting +${l} as an Ace.` },
+  eye: { n: 'Sharp eye', g: 'grow', r: 0, max: 3, teach: true, d: l => `Shooting +${l + 1} as an Ace.` },
+  duelist: { n: 'Duelist', g: 'grow', r: 0, max: 3, teach: true, d: l => `Melee +${l + 1} as an Ace.` },
+  gifted: { n: 'Gifted', g: 'grow', r: 2, max: 3, teach: true, d: l => `${l + 1} free stat points as an Ace.` },
+  survivor: { n: 'Survivor', g: 'grow', r: 1, max: 3, teach: true, d: l => `Back from the brink gives ${l + 1} stat points, not 1.` },
+  hunter: { n: 'Ace hunter', g: 'grow', r: 2, max: 3, teach: true, d: l => `An enemy ace shot down gives ${l + 1} stat points, not 1.` },
   // how they fight
-  glass: { n: 'All or nothing', d: 'Attack +1 and defence −1 in every battle.' },
-  blaze: { n: 'Burning bright', d: 'Attack +2 in every battle. Much less likely to live through the last great battle.' },
-  star: { n: 'Lucky star', d: 'More likely to live through the last great battle.' },
+  glass: { n: 'All or nothing', g: 'fight', r: 1, max: 3, teach: true, d: l => `Attack +${l} and defence −1 in every battle.` },
+  blaze: { n: 'Burning bright', g: 'fight', r: 2, max: 3, d: l => `Attack +${l + 1} in every battle. Much less likely to live through the final battle.` },
+  star: { n: 'Lucky star', g: 'fight', r: 1, max: 3, d: l => `More likely to live through the final battle: +${l + 1} on the roll.` },
   // people and feelings
-  company: { n: 'Easy company', d: 'Makes friends twice as fast.', early: true },
-  wing: { n: 'Wingmate', d: 'Attack +1 and defence +1 in a battle flown with a living friend.' },
-  loner: { n: 'Lone wolf', d: 'Makes no friends, so never loses one. Attack +1 and defence +1 when no other ace flies with them.' },
-  iron: { n: 'Iron heart', d: 'Grief and being shaken never lower their attack or defence.' },
-  berserk: { n: 'Berserker', d: 'Rage gives attack +3 and defence −2, not +2 and −1.' },
-  memory: { n: 'Long memory', d: 'Feelings last four missions, not two.' },
+  company: { n: 'Easy company', g: 'bond', r: 0, max: 3, early: true, d: l => `Makes friends ${l + 1} times as fast.` },
+  wing: { n: 'Wingmate', g: 'bond', r: 1, max: 3, d: l => `Attack +${l} and defence +1 in a battle flown with a living friend.` },
+  loner: { n: 'Lone wolf', g: 'bond', r: 1, max: 3, d: l => `Makes no friends, so never loses one. Attack +${l} and defence +1 when no other ace flies with them.` },
+  iron: { n: 'Iron heart', g: 'bond', r: 1, max: 1, d: () => 'Grief and being shaken never lower their attack or defence.' },
+  berserk: { n: 'Berserker', g: 'bond', r: 1, max: 3, d: l => `Rage gives attack +${l + 2} and defence −2, not +2 and −1.` },
+  memory: { n: 'Long memory', g: 'bond', r: 0, max: 3, d: l => `Feelings last ${l + 3} missions, not 2.` },
   // the army around them
-  tough: { n: 'Hard to hurt', d: 'Never misses a mission to an injury.' },
-  light: { n: 'Light touch', d: 'Repairs to their suit cost half.' },
-  volunteer: { n: 'Volunteer', d: 'Flies for half pay.' },
-  rich: { n: 'Rich family', d: 'The army starts with 5,000 more funds.', early: true },
+  tough: { n: 'Hard to hurt', g: 'army', r: 0, max: 1, teach: true, d: () => 'Never misses a mission to an injury.' },
+  light: { n: 'Light touch', g: 'army', r: 0, max: 3, teach: true, d: l => `Repairs to their suit cost ${Math.round(PART[l] * 100)}% of the usual.` },
+  volunteer: { n: 'Volunteer', g: 'army', r: 0, max: 3, teach: true, d: l => `Flies for ${Math.round(PART[l] * 100)}% of the usual pay.` },
+  rich: { n: 'Rich family', g: 'army', r: 0, max: 3, early: true, d: l => `Sends ${RICH_PAY[l].toLocaleString()} in funds when it is gained.` },
 };
 export const TALENT_KEYS = Object.keys(TALENTS);
+/** Talents the main character can hold at once. Past that, rewards only raise the ones they have. */
+export const TALENT_CAP = 6;
 /** Missions flown together before two pilots count as friends, and as the closest of wingmates. */
-export const FRIEND = 3, CLOSE = 8, MOOD_LASTS = 2, MOOD_LONG = 4, RICH = 5000;
-/** Whether the main character has this talent. */
-export const gift = (c: Campaign, k: string) => c.lead?.talent === k;
+export const FRIEND = 3, CLOSE = 8, MOOD_LASTS = 2;
+/** The level of a talent the main character holds, 0 when they do not. */
+export const gift = (c: Campaign, k: string): number => c.lead?.talents?.[k] ?? 0;
+/** The same for any ace of yours: the main character's own level, or 1 for the one talent a wingmate was taught. */
+export const giftOf = (c: Campaign, h: Hero, k: string): number => (c.lead?.id === h.id ? gift(c, k) : h.learned === k ? 1 : 0);
+/** Share of the usual cost: repairs for a Light touch, pay for a Volunteer. */
+export const partOf = (c: Campaign, h: Hero, k: 'light' | 'volunteer') => PART[giftOf(c, h, k)];
+export const quickMul = (c: Campaign) => QUICK[gift(c, 'quick')];
 /** What a feeling does in battle for this main character: a Berserker's rage is wilder. */
-export const moodOf = (c: Campaign, k: string): { n: string; att: number; def: number } => (k === 'rage' && gift(c, 'berserk') ? { n: MOODS.rage.n, att: 3, def: -2 } : MOODS[k as Mood]);
+export const moodOf = (c: Campaign, k: string): { n: string; att: number; def: number } => (k === 'rage' && gift(c, 'berserk') ? { n: MOODS.rage.n, att: 2 + gift(c, 'berserk'), def: -2 } : MOODS[k as Mood]);
 
 const blank = (): NonNullable<Lead['n']> => ({ missions: 0, kills: 0, downs: 0, saved: 0, lost: 0 });
 /** Fills in what an older save's main character is missing, so every screen can rely on it. */
-export function fullLead(c: Campaign): Lead | undefined { const L = c.lead; if (L) { L.bonds ??= {}; L.story ??= []; L.n ??= blank(); } return L; }
+export function fullLead(c: Campaign): Lead | undefined { const L = c.lead; if (L) { L.bonds ??= {}; L.story ??= []; L.n ??= blank(); L.talents ??= L.talent && TALENTS[L.talent] ? { [L.talent]: 1 } : {}; } return L; }
 export const tell = (c: Campaign, t: string) => { const L = fullLead(c); if (L && !L.end) L.story!.push({ w: c.week, t }); };
 export const leadHero = (c: Campaign): Hero | undefined => (c.lead?.id ? c.heroes.find(h => h.id === c.lead!.id) : undefined);
 export const leadSquad = (c: Campaign): Squad | undefined => (c.lead && !c.lead.id && c.lead.squad ? c.squads.find(s => s.id === c.lead!.squad) : undefined);
 
-/** A new campaign's main character: an ordinary pilot in one of the starting squads. */
-export function newLead(c: Campaign, name: string, variant: VarKey, nature: Nature, talent: string) {
+/** The stats a talent adds once its holder flies a suit of their own, going from one level to another. */
+function train(h: Hero, k: string, from: number, to: number) {
+  const st = h.pilot.stats, cap = h.pilot.rank >= 5 ? 12 : 10, up = (key: 're' | 'pi' | 'sh' | 'me', n: number) => { st[key] = Math.min(Math.max(st[key], cap), st[key] + n); };
+  const total = (l: number) => (l ? l + 1 : 0);
+  if (k === 'born') { up('re', to - from); up('pi', to - from); }
+  else if (k === 'eye') up('sh', total(to) - total(from));
+  else if (k === 'duelist') up('me', total(to) - total(from));
+  else if (k === 'gifted') h.pilot.points += total(to) - total(from);
+}
+/** The main character gains a talent, or a level of one they hold. Returns false when it is already at its highest or there is no room for a new one. */
+export function gainTalent(c: Campaign, k: string, quiet = false): boolean {
+  const L = fullLead(c), T = TALENTS[k]; if (!L || !T) return false;
+  const have = L.talents![k] ?? 0; if (have >= T.max || (!have && Object.keys(L.talents!).length >= TALENT_CAP)) return false;
+  L.talents![k] = have + 1;
+  if (k === 'rich') c.funds += RICH_PAY[have + 1];
+  const h = leadHero(c); if (h) train(h, k, have, have + 1);
+  if (!quiet) tell(c, have ? `Their talent ${T.n} grew to level ${have + 1}` : `Found a new talent: ${T.n}`);
+  return true;
+}
+/** Three talents to choose from, as a contract's reward: rarer ones from harder contracts, never one that cannot be taken. */
+export function talentOffer(c: Campaign, tier: number, r: RNG): string[] {
+  const L = fullLead(c); if (!L || L.fell || L.end) return [];
+  const held = L.talents!, full = Object.keys(held).length >= TALENT_CAP;
+  const pool = TALENT_KEYS.filter(k => {
+    const T = TALENTS[k], lv = held[k] ?? 0;
+    if (T.r > tier || lv >= T.max || (!lv && full)) return false;
+    if (k === 'quick' && L.id) return false; // nothing left to learn faster
+    if ((k === 'wing' && held.loner) || (k === 'loner' && (held.wing || held.company))) return false; // a lone wolf has no wingmates
+    return true;
+  });
+  const out: string[] = [];
+  while (out.length < 3 && pool.length) {
+    const w = pool.map(k => 1 + 2 * Math.max(0, TALENTS[k].r - tier + 1)), sum = w.reduce((a, b) => a + b, 0); // the contract's own rarity comes up most
+    let x = r.next() * sum, i = 0; while (i < pool.length - 1 && (x -= w[i]) > 0) i++;
+    out.push(pool.splice(i, 1)[0]);
+  }
+  return out;
+}
+/** What a closest wingmate could learn from the main character. */
+export const teachable = (c: Campaign, h: Hero) => (h.learned || c.lead?.id === h.id ? [] : Object.keys(fullLead(c)?.talents ?? {}).filter(k => TALENTS[k]?.teach));
+export function teach(c: Campaign, h: Hero, k: string): string {
+  if (!teachable(c, h).includes(k)) return 'They cannot learn that';
+  h.learned = k; train(h, k, 0, 1);
+  h.history.push(`Week ${c.week}: learned ${TALENTS[k].n} from ${c.lead!.name}`); tell(c, `Taught ${h.pilot.name} what they know: ${TALENTS[k].n}`);
+  return '';
+}
+/** A successor's talents: each one the last life held, half of them as it was and half as another of the same family. Levels start again at 1. */
+export function inherit(talents: Record<string, number>, r: RNG): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const k of Object.keys(talents).filter(q => TALENTS[q]).slice(0, TALENT_CAP)) {
+    const kin = TALENT_KEYS.filter(q => TALENTS[q].g === TALENTS[k].g && q !== k && !talents[q] && !out[q] && !(q === 'loner' && (out.wing || out.company || talents.wing || talents.company)) && !(q === 'wing' && (out.loner || talents.loner)));
+    out[kin.length && r.chance(0.5) ? r.pick(kin) : k] = 1;
+  }
+  return out;
+}
+/** A finished life, as it is kept outside the campaign for the lives that follow. */
+export interface Life { id: string; name: string; title: string; how: string; week: number; nature: string; talents: Record<string, number>; story: { w: number; t: string }[]; kills: number; missions: number; life: number; commander: string }
+export function lifeRecord(c: Campaign): Life | undefined {
+  const L = fullLead(c); if (!L) return undefined;
+  return { id: `${c.seed}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? 'left', week: L.end?.week ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name };
+}
+
+/** A new campaign's main character: an ordinary pilot in one of the starting squads. `talent` is the one they start with, or the set a successor inherits. */
+export function newLead(c: Campaign, name: string, variant: VarKey, nature: Nature, talent: string | Record<string, number>, heir?: { name: string; life: number }) {
   const s = c.squads.find(q => q.variant === variant) ?? c.squads[0];
-  c.lead = { id: '', name: name.trim().slice(0, 24) || 'Rookie', since: c.week, squad: s.id, nature, talent: TALENTS[talent] ? talent : TALENT_KEYS[0], bonds: {}, story: [], n: blank() };
-  if (gift(c, 'rich')) c.funds += RICH;
+  c.lead = { id: '', name: name.trim().slice(0, 24) || 'Rookie', since: c.week, squad: s.id, nature, talents: {}, bonds: {}, story: [], n: blank(), life: heir ? heir.life + 1 : 1, heirOf: heir?.name };
+  const start = typeof talent === 'string' ? [TALENTS[talent] ? talent : TALENT_KEYS[0]] : Object.keys(talent).filter(k => TALENTS[k]);
+  for (const k of start) gainTalent(c, k, true);
+  if (heir) tell(c, `Took up the fight after ${heir.name}`);
   tell(c, `Joined ${s.name} squad as a recruit pilot`);
 }
-/** What the main character brings into a battle as attack and defence: the feeling they carry and what their talent adds. `aces` are the aces flying this mission. */
+/** What the main character brings into a battle as attack and defence: the feeling they carry and what their talents add. `aces` are the aces flying this mission. */
 export function leadMods(c: Campaign, aces: string[] = []): { att: number; def: number } {
   const L = c.lead; if (!L) return { att: 0, def: 0 };
   let att = 0, def = 0; const m = L.mood;
   if (m && !(gift(c, 'iron') && (m.k === 'grief' || m.k === 'shaken'))) { const f = moodOf(c, m.k); att += f.att; def += f.def; } // an Iron heart is not slowed by grief
-  if (gift(c, 'glass')) { att += 1; def -= 1; }
-  if (gift(c, 'blaze')) att += 2;
+  if (gift(c, 'glass')) { att += gift(c, 'glass'); def -= 1; }
+  if (gift(c, 'blaze')) att += gift(c, 'blaze') + 1;
   const others = aces.filter(id => id !== L.id);
-  if (gift(c, 'wing') && others.some(id => { const b = L.bonds?.[id]; return !!b && b.n >= FRIEND && !b.lost; })) { att += 1; def += 1; }
-  if (gift(c, 'loner') && !others.length) { att += 1; def += 1; }
+  if (gift(c, 'wing') && others.some(id => { const b = L.bonds?.[id]; return !!b && b.n >= FRIEND && !b.lost; })) { att += gift(c, 'wing'); def += 1; }
+  if (gift(c, 'loner') && !others.length) { att += gift(c, 'loner'); def += 1; }
   return { att, def };
 }
+/** The same for any ace of yours: a wingmate who was taught All or nothing fights that way too. */
+export const aceMods = (c: Campaign, h: Hero, aces: string[] = []) => (c.lead?.id === h.id ? leadMods(c, aces) : h.learned === 'glass' ? { att: 1, def: -1 } : { att: 0, def: 0 });
 /** In the last story contract the record weighs on whether a main character who is shot down lives: Mercy for, Blood against. */
-export const leadFate = (c: Campaign) => { const fx = recordEffects(c); return (fx.mercy - fx.blood) * ECON.fate + (gift(c, 'star') ? 2 : 0) - (gift(c, 'blaze') ? 3 : 0); };
-function feel(c: Campaign, k: Mood) { c.lead!.mood = { k, left: gift(c, 'memory') ? MOOD_LONG : MOOD_LASTS }; }
+export const leadFate = (c: Campaign) => { const fx = recordEffects(c); return (fx.mercy - fx.blood) * ECON.fate + (gift(c, 'star') ? gift(c, 'star') + 1 : 0) - (gift(c, 'blaze') ? 3 : 0); };
+function feel(c: Campaign, k: Mood) { c.lead!.mood = { k, left: gift(c, 'memory') ? gift(c, 'memory') + 3 : MOOD_LASTS }; }
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 
 /** What has to be remembered from before the battle: names of people who may not be there afterwards. */
@@ -143,14 +232,14 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
   }
 
   // friends made: flying the same contract brings people closer (salvage runs count: there is time to talk)
-  const step = (L.talent === 'company' ? 2 : 1) + (grieved && nature === 'heart' ? 1 : 0);
+  const step = 1 + gift(c, 'company') + (grieved && nature === 'heart' ? 1 : 0);
   const near: [string, string][] = [];
   if (!gift(c, 'loner')) for (const u of res.units) if (u.side === 0 && u.type === 'hero' && !u.kia && u.ref !== L.id && snap.heroes[u.ref]) near.push([u.ref, snap.heroes[u.ref]]);
   if (!asAce && !gift(c, 'loner')) { const s = c.squads.find(q => q.id === L.squad); if (s?.elite && !me.eliteKia) near.push([`cmd:${s.id}:${s.elite.name}`, s.elite.name]); }
   for (const [key, name] of near) {
     const b = (B[key] ??= { name, n: 0 }), was = b.n; b.n += step; b.name = name;
     if (was < FRIEND && b.n >= FRIEND) tell(c, `Became friends with ${name}`);
-    if (was < CLOSE && b.n >= CLOSE) tell(c, `${name} is now their closest wingmate`);
+    if (was < CLOSE && b.n >= CLOSE) { tell(c, `${name} is now their closest wingmate`); const mate = c.heroes.find(q => q.id === key), keys = mate ? teachable(c, mate) : []; if (mate && keys.length) (c.picks ??= []).push({ kind: 'teach', hero: mate.id, keys }); } // a closest wingmate can learn one of their talents
   }
 
   // enemies made: someone has sworn to kill them
@@ -170,8 +259,7 @@ export function lifeWeek(c: Campaign) {
 /** A squad pilot's promotion: the main character gets their suit, and what their talent promised. */
 export function leadPromoted(c: Campaign, h: Hero) {
   const L = fullLead(c)!; L.id = h.id; delete L.squad;
-  const st = h.pilot.stats, up = (k: 're' | 'pi' | 'sh' | 'me', n: number) => { st[k] = Math.min(10, st[k] + n); };
-  if (L.talent === 'born') { up('re', 1); up('pi', 1); } else if (L.talent === 'eye') up('sh', 2); else if (L.talent === 'duelist') up('me', 2); else if (L.talent === 'gifted') h.pilot.points += 2;
+  for (const [k, lv] of Object.entries(L.talents!)) train(h, k, 0, lv); // what their talents promised for the day they got a suit
   h.history.push(`Week ${c.week}: the army's main character earned a custom suit`);
   tell(c, `Earned a custom suit and the rank of Ace: a ${LINEAGES[h.suit.lineage].n} frame`);
 }

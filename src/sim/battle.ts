@@ -21,7 +21,7 @@ export interface Unit {
   morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean;
   focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number; wx: number; wy: number; wgx: number; wgy: number; wT: number;
   order: { k: 'attack'; t: Unit } | null; target: Unit | null; fireT: Unit | null; chase: { t: Unit; minD: number; minT: number } | null;
-  ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; gen: number; xp0: number; max0: number; suitHp: number; grow: Stats; ups: StatKey[]; spot: { x: number; y: number; tid: number; until: number } | null;
+  ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; pulled: boolean; shieldHp: number; shieldMax: number; guard: Unit | null; guardT: number; guardCd: number; gen: number; xp0: number; max0: number; suitHp: number; grow: Stats; ups: StatKey[]; spot: { x: number; y: number; tid: number; until: number } | null;
   firedT: number; underT: number; flankT: number; flankL: number; headT: number; backT: number; slowT: number; stunT: number; aiT: number; scanT: number;
   engaged: boolean; auraOn: boolean; fearOn: boolean; awake: boolean;
   sight: number; repair: number; shield: boolean; elite: boolean; aura: number; rival: boolean; col: string;
@@ -38,7 +38,7 @@ export interface BattleSetup {
 export interface Battle {
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
   over: { outcome: BattleResult['outcome']; why: string } | null; stance: [Stance, Stance]; cmdAI: [boolean, boolean]; smart: [boolean, boolean]; cmdT: number; visT: number;
-  msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
+  guards: number; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
   events: { t: number; army: ArmyDef; msg: string }[]; duels: Duel[]; blocks: [number[], number[]]; holdT: number; limit: number;
 }
 
@@ -74,7 +74,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     rad: 10, speed: 0, boost: 0, moving: false, wp: [], arm: 0, tier: 1, mob: 0, st: { re: 3, pi: 3, sh: 3, me: 3, en: 3, co: 0 }, rank: 1,
     attMod: 0, defMod: 0, hp: 1, max: 1, suits: [], morale: 100, routing: false, routs: 0, rallyT: 0, gone: false, dead: false, kia: false, ejected: false, crashed: false, injured: false, eliteKia: false,
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
-    ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
+    ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, shieldHp: 0, shieldMax: 0, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1], rec: newRec(), canT: 2,
@@ -98,7 +98,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   if ((d.tri.melee || 0) >= 3) st.me += 2;
   if ((d.tri.rifle || 0) >= 3 || (d.tri.sniper || 0) >= 3 || (d.tri.artillery || 0) >= 3) st.sh += 2;
   Object.assign(u, { role: 'ace', ref: d.ref, kind: d.look, rad: 3, arm: sp.arm, tier: sp.tier, mob: sp.mob, speed: sp.walk, boost: sp.boost, st, rank: d.rank, attMod: sp.attMod, defMod: sp.defMod,
-    max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield,
+    max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield, shieldHp: sp.shield ? RULES.shieldHp : 0, shieldMax: sp.shield ? RULES.shieldHp : 0,
     ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
     rival: d.rival, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
@@ -131,7 +131,7 @@ function placeArmy(G: Battle, side: Side, a: ArmyDef, edge = false) {
 export function createBattle(s: BattleSetup): Battle {
   const G: Battle = {
     t: 0, nid: 0, rng: new RNG(s.seed), U: [], byId: new Map(), FX: [], fx: s.fx ?? false, terr: s.terrain, type: s.type, phase: s.skipDeploy ? 'fight' : 'deploy', over: null,
-    stance: s.stance ?? ['advance', 'advance'], cmdAI: s.cmdAI ?? [false, true], smart: s.smart ?? [true, true], cmdT: 0, visT: 0, msgs: [], prompts: [],
+    stance: s.stance ?? ['advance', 'advance'], cmdAI: s.cmdAI ?? [false, true], smart: s.smart ?? [true, true], cmdT: 0, visT: 0, guards: 0, msgs: [], prompts: [],
     cps: (s.cps ?? []).map(c => ({ x: c[0], y: c[1], owner: -1, prog: 0 })), score: [0, 0],
     piles: (s.piles ?? []).map(p => ({ ...p, taken: false, by: 0, prog: 0, glint: false })), banked: [],
     events: [...(s.events ?? [])].sort((a, b) => a.t - b.t), duels: [], blocks: [[], []], holdT: s.holdT ?? RULES.holdT, limit: s.type === 'scrap' ? RULES.scrapT : RULES.limit,
@@ -244,6 +244,30 @@ function heroDown(G: Battle, t: Unit, a: Unit, dmg: number, w: Weapon) {
   if (a.type === 'hero') { a.rec.heroKills.push(t.ref); duel(G, a, t, w.method, 'destroyed'); }
   moraleAll(G, t.side, -10); moraleAll(G, a.side, 10);
 }
+/** Damage that lands on a shield: the shield's own strength goes first, whatever is left over reaches the suit. */
+function soak(G: Battle, t: Unit, dmg: number, a: Unit, w: Weapon) {
+  const s = Math.min(t.shieldHp, dmg); t.shieldHp -= s; t.rec.taken += s; t.rec.part = true; a.rec.part = true; t.lastHit.set(a.id, G.t); t.grow.en += s;
+  if (t.shieldHp <= 0 && t.shieldMax > 0 && t.shield) { t.shield = false; fx(G, { k: 'boom', x: t.x, y: t.y, r: 6, ttl: 0.4 }); msg(G, `${t.name}'s shield is broken`); }
+  if (dmg - s > 0.01) applyDamage(G, t, dmg - s, a, w, false);
+}
+/** The guard, if any, that stands in the line of fire from a to t. */
+function coverOf(G: Battle, a: Unit, t: Unit): Unit | null {
+  const dx = t.x - a.x, dy = t.y - a.y, L2 = dx * dx + dy * dy || 1;
+  for (const g of G.U) {
+    if (g.guard !== t || g.side !== t.side || !targetable(g) || g.state !== 'idle') continue;
+    const k = ((g.x - a.x) * dx + (g.y - a.y) * dy) / L2; if (k <= 0.05 || k >= 1) continue;
+    if (hyp(g.x - (a.x + dx * k), g.y - (a.y + dy * k)) <= g.rad + RULES.guardW) return g;
+  }
+  return null;
+}
+/** What a guarded unit most needs covering from: whoever hit it last, or else the nearest enemy in view. */
+function threatTo(G: Battle, wd: Unit): Unit | null {
+  let best: Unit | null = null, bt = G.t - 4;
+  for (const [id, at] of wd.lastHit) { if (at <= bt) continue; const e = G.byId.get(id); if (e && e.side !== wd.side && targetable(e)) { best = e; bt = at; } }
+  if (best) return best;
+  let bd = 260; for (const e of G.U) { if (e.side === wd.side || !targetable(e) || !e.vis[wd.side] || e.type === 'ship') continue; const d = d2(wd, e); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
 function applyDamage(G: Battle, t: Unit, dmg: number, a: Unit, w: Weapon, rand: boolean) {
   if (!alive(t)) return;
   t.rec.taken += dmg; t.rec.part = true; a.rec.part = true; t.lastHit.set(a.id, G.t); t.lastM = w.method; t.grow.en += dmg;
@@ -280,8 +304,22 @@ function splash(G: Battle, a: Unit, x: WInst, t: Unit, px: number, py: number, d
   }
 }
 /** One shot (or swing) from a at t. Returns true on a hit. */
-export function shoot(G: Battle, a: Unit, x: WInst, t: Unit, opt: { weak?: boolean; bonus?: number; mult?: number } = {}): boolean {
-  const w = x.w, p = curve(attScore(G, a, x, t) + (opt.bonus || 0) - defScore(G, t, a, w));
+export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: boolean; bonus?: number; mult?: number } = {}): boolean {
+  const w = x.w; let t = t0;
+  // A guard standing between the shooter and the unit it protects takes the shot. With the shield up it is blocked outright.
+  if (G.guards && !w.melee && !w.blast && t.side !== a.side) {
+    const g = coverOf(G, a, t);
+    if (g) {
+      t = g;
+      if (g.shieldHp > 0) {
+        const raw = w.dmg * x.dmg * (opt.mult || 1), dmg = Math.max(raw * RULES.minDmg, raw - Math.max(0, g.arm + 3 - (w.ap || 0)));
+        g.underT = 0; a.rec.dmg[w.method] += dmg; a.rec.total += dmg; a.rec.hits++; a.grow.sh += dmg;
+        if (G.rng.chance(0.25)) fx(G, { k: 'txt', x: g.x, y: g.y, s: 'BLOCK', ttl: 0.8, col: '#7dd3fc' });
+        soak(G, g, dmg, a, w); return true;
+      }
+    }
+  }
+  const p = curve(attScore(G, a, x, t) + (opt.bonus || 0) - defScore(G, t, a, w));
   t.underT = 0; if (t.type === 'ship') t.att.set(a.id, G.t);
   if (t.type === 'hero') t.rec.shotAt++;
   const hit = G.rng.next() < p, base = w.dmg * x.dmg * (opt.mult || 1) * (a.abOn && a.ability === 'siege' ? 1.5 : 1);
@@ -324,7 +362,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t: Unit, opt: { weak?: boole
   a.rec.dmg[w.method] += dmg; a.rec.total += dmg; a.rec.hits++; if (fl > 0) a.rec.flank += dmg; if (weak) a.rec.weak++;
   a.grow[w.melee ? 'me' : 'sh'] += dmg; if (fl > 0) a.grow.pi += dmg * 0.5;
   if (unit) a.rec.assistXP += dmg * RULES.dmgXP; // damage dealt counts, not only the last hit
-  applyDamage(G, t, dmg, a, w, false);
+  if (t.shieldHp > 0 && fl === 0 && !weak) soak(G, t, dmg, a, w); else applyDamage(G, t, dmg, a, w, false); // a shield takes frontal hits first; a weak-point hit goes past it
   if (w.blast) splash(G, a, x, t, t.x, t.y, base);
   return true;
 }
@@ -426,11 +464,16 @@ function move(G: Battle, u: Unit) {
   if (u.stunT > 0 || (u.abOn && u.ability === 'siege')) { u.moving = false; if (u.type === 'sq') layout(u); return; }
   let tx = u.tx, ty = u.ty, sp = u.speed, boost = false;
   if (u.routing) { tx = u.side ? W + 60 : -60; ty = u.y; sp *= 1.1; }
-  else if (u.withdraw) { tx = u.side ? W + 60 : -60; ty = u.y; }
+  else if (u.withdraw) { tx = u.side ? W + 60 : -60; ty = u.y; if (u.pulled) sp *= RULES.pullSpeed; } // a squad called back burns its thrusters to get clear
+  let guarding = false;
+  if (u.type === 'hero' && u.guard && !u.withdraw && u.state === 'idle' && !u.chase) {
+    const wd = u.guard, th = threatTo(G, wd), ux = th ? th.x - wd.x : u.side ? -1 : 1, uy = th ? th.y - wd.y : 0, d = hyp(ux, uy) || 1, off = wd.rad + u.rad + RULES.guardGap;
+    tx = wd.x + (ux / d) * off; ty = wd.y + (uy / d) * off; u.tfx = ux / d; u.tfy = uy / d; guarding = true;
+  }
   if (u.type === 'hero' && !u.withdraw) {
     const home = u.state === 'returning' ? ship(G, u.side) : null;
     if (home) { tx = home.x; ty = home.y; sp *= 1.25; u.burnT -= DT; } else if (u.chase) { tx = u.chase.t.x; ty = u.chase.t.y; }
-    if ((hyp(tx - u.x, ty - u.y) > 40 || home || u.chase) && !u.hot) { sp = u.boost * (home ? (u.burnT > 0 ? 1.7 : 1.25) : 1); boost = true; }
+    if ((hyp(tx - u.x, ty - u.y) > (guarding ? 10 : 40) || home || u.chase) && !u.hot) { sp = u.boost * (home ? (u.burnT > 0 ? 1.7 : 1.25) : 1); boost = true; }
     if (u.abOn && u.ability === 'transform') { sp = u.boost * 2; boost = false; }
   }
   const dash = u.passT > 0;
@@ -449,7 +492,7 @@ function move(G: Battle, u: Unit) {
   if (u.moving && d > 0.01) {
     const st = Math.min(d, sp * DT); let nx = u.x + (dx / d) * st, ny = u.y + (dy / d) * st;
     if (inBld(G.terr, nx, ny, m)) { if (!inBld(G.terr, nx, u.y, m)) ny = u.y; else if (!inBld(G.terr, u.x, ny, m)) nx = u.x; else { nx = u.x; ny = u.y + (u.y < H / 2 ? -st : st); } }
-    u.x = nx; u.y = ny; turn(u, dx / d, dy / d);
+    u.x = nx; u.y = ny; if (guarding && d < 6) turn(u, u.tfx, u.tfy); else turn(u, dx / d, dy / d);
     if (boost) { u.heat += RULES.boostHeat * DT; u.grow.pi += 6 * DT; }
   } else turn(u, u.tfx, u.tfy);
   if (!u.routing && !u.withdraw) { u.x = clamp(u.x, 5, W - 5); u.y = clamp(u.y, 5, H - 5); }
@@ -714,6 +757,13 @@ export function step(G: Battle) {
   if ((G.visT -= DT) <= 0) { updVis(G); G.visT = 0.25; }
   if ((G.cmdT -= DT) <= 0) { G.cmdT = 4; for (const s of [0, 1] as Side[]) if (G.cmdAI[s]) commander(G, s); }
   for (const u of G.U) { if ((u.type !== 'sq' && u.type !== 'hero') || u.withdraw) continue; if ((u.aiT -= DT) <= 0) { u.aiT = 0.5; if (u.ai) think(G, u); else manual(G, u); } }
+  G.guards = 0;
+  for (const u of G.U) {
+    if (u.guardCd > 0) u.guardCd -= DT;
+    if (!u.guard) continue;
+    u.guardT -= DT; const wd = u.guard;
+    if (!targetable(u) || u.state !== 'idle' || !targetable(wd) || (u.ai && u.guardT <= 0 && !wd.withdraw) || (u.ai && u.shieldHp <= 0 && !wd.withdraw)) { u.guard = null; u.guardCd = RULES.guardCd; } else G.guards++;
+  }
   for (const u of G.U) pass(G, u);
   for (const u of G.U) move(G, u);
   separate(G);
@@ -727,7 +777,7 @@ export function step(G: Battle) {
 
 /* ---------- player orders ---------- */
 const mine = (G: Battle, l: Unit[]) => l.filter(u => u.side === 0 && active(u) && (u.type === 'sq' || u.type === 'hero'));
-function freed(u: Unit) { u.order = null; u.target = null; u.chase = null; u.resup = false; u.withdraw = false; if (u.state === 'returning') { u.state = 'idle'; u.emergency = false; } if (u.abOn && u.ability === 'siege') u.abOn = false; }
+function freed(u: Unit) { u.order = null; u.target = null; u.chase = null; u.resup = false; u.withdraw = false; u.pulled = false; u.guard = null; if (u.state === 'returning') { u.state = 'idle'; u.emergency = false; } if (u.abOn && u.ability === 'siege') u.abOn = false; }
 export function orderMove(G: Battle, l: Unit[], x: number, y: number) {
   const L = mine(G, l); if (!L.length) return;
   let cx = 0, cy = 0; for (const u of L) { cx += u.x; cy += u.y; } cx /= L.length; cy /= L.length;
@@ -737,6 +787,8 @@ export function orderMove(G: Battle, l: Unit[], x: number, y: number) {
 }
 export function orderAttack(G: Battle, l: Unit[], t: Unit) { for (const u of mine(G, l)) { freed(u); u.order = { k: 'attack', t }; u.target = t; u.aiT = 0; } fx(G, { k: 'mark', x: t.x, y: t.y, ttl: 0.6, col: '#fca5a5' }); }
 /** Pull single units out of the battle. They leave by their own map edge, keep their suits, and earn half XP. */
+/** Shield suits in the list guard the given friendly unit: they stay between it and whatever threatens it and take the shots meant for it. */
+export function orderGuard(G: Battle, l: Unit[], ward: Unit | null) { for (const u of mine(G, l)) { if (u.type !== 'hero' || u.shieldMax <= 0 || u === ward) continue; freed(u); if (ward) { u.guard = ward; u.guardT = 1e9; } } }
 export function orderWithdraw(G: Battle, l: Unit[]) { for (const u of mine(G, l)) { freed(u); u.withdraw = true; u.ai = false; u.abOn = false; } }
 export function linePlan(l: Unit[], a: { x: number; y: number }, b: { x: number; y: number }, toward: { x: number; y: number }) {
   let len = hyp(b.x - a.x, b.y - a.y) || 1; const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len; let nx = -uy, ny = ux;
@@ -757,7 +809,7 @@ export function result(G: Battle): BattleResult {
   for (const u of G.U) {
     if (u.type !== 'sq' && u.type !== 'hero') continue;
     units.push({ ref: u.ref, side: u.side, type: u.type, name: u.name, suits: u.type === 'sq' ? nAlive(u) : 0, hpPct: u.type === 'hero' ? clamp(u.hp / u.max, 0, 1) : 1,
-      destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind, withdrew: u.withdraw && u.gone && !u.dead, rank: u.type === 'sq' ? u.sqRank : u.rank, ups: u.ups, grow: u.grow });
+      destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind, withdrew: u.withdraw && u.gone && !u.dead, pulled: u.pulled, rank: u.type === 'sq' ? u.sqRank : u.rank, ups: u.ups, grow: u.grow });
   }
   const lost = (s: Side) => G.U.some(u => u.type === 'ship' && u.side === s && u.hp <= 0);
   return { outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)] };

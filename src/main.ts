@@ -219,13 +219,12 @@ function hangar(c: Campaign): string {
   // Flagship (Gen 3) suits: say in plain sight what stands in the way, not only on hover.
   let why = '';
   if (su.gen < 3 && !su.pending) {
-    const fl = c.heroes.filter(h => h.suit.gen >= 3 || (h.suit.pending?.gen ?? 0) >= 3), full = fl.length >= ECON.maxFlagships, poor = c.funds < ECON.gen3, notes: string[] = [];
-    for (const l of c.blueprints) work += btn('gen3', `${x.id}:${l}`, `Build flagship: ${LINEAGES[l].n} Gen 3 — ${money(ECON.gen3)}, ${ECON.gen3Weeks} weeks`, 'go', full || poor, full ? `An army can keep ${ECON.maxFlagships} flagship suits` : poor ? `A flagship costs ${money(ECON.gen3)}. You have ${money(c.funds)}.` : `Needs Piloting ${LINEAGES[l].req + GEN[3].req}`);
-    notes.push(`Flagship suits: ${fl.length} of ${ECON.maxFlagships}${fl.length ? ` (${fl.map(h => h.pilot.name).join(', ')})` : ''}.`);
-    if (full) notes.push('No more can be built until one is lost.');
+    const fl = c.heroes.filter(h => h.suit.gen >= 3 || (h.suit.pending?.gen ?? 0) >= 3), poor = c.funds < ECON.gen3, notes: string[] = []; // no limit on flagship suits: the blueprint, the price and the pilot's Piloting are what stand in the way
+    for (const l of c.blueprints) work += btn('gen3', `${x.id}:${l}`, `Build flagship: ${LINEAGES[l].n} Gen 3 — ${money(ECON.gen3)}, ${ECON.gen3Weeks} weeks`, 'go', poor, poor ? `A flagship costs ${money(ECON.gen3)}. You have ${money(c.funds)}.` : `Needs Piloting ${LINEAGES[l].req + GEN[3].req}`);
+    notes.push(`Flagship suits in your army: ${fl.length}${fl.length ? ` (${fl.map(h => h.pilot.name).join(', ')})` : ''}. There is no limit.`);
     if (su.lineage !== 'general' && !c.blueprints.includes(su.lineage)) notes.push(`You own no ${LINEAGES[su.lineage].n} blueprint, so this suit cannot become a ${LINEAGES[su.lineage].n} Gen 3.`);
     notes.push(c.blueprints.length ? `Blueprints owned: ${c.blueprints.map(l => LINEAGES[l].n).join(', ')}.` : 'You own no blueprints. They are sold under Headquarters & blueprints.');
-    if (c.blueprints.length && poor && !full) notes.push(`A flagship costs ${money(ECON.gen3)}. You have ${money(c.funds)}.`);
+    if (c.blueprints.length && poor) notes.push(`A flagship costs ${money(ECON.gen3)}. You have ${money(c.funds)}.`);
     why = `<div class="lbl">Flagship (Gen 3)</div>${notes.map(n => `<p class="small dim">${esc(n)}</p>`).join('')}`;
   }
   return `<div class="scr-title">Suit settings<small>${S.slot ? 'Pick a part to fit.' : 'Pick a slot to change its part.'}</small></div>

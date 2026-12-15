@@ -554,3 +554,18 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   parse(JSON.stringify(bloody.cc));
   console.log(`story: main character shot down ${down} of 40 times alone against an army, killed 0, saved from a killing shot ${spared}; Blood +7 and Mercy +6 recorded; in 300 battles each, relatives asking to join / becoming enemy aces: plain record ${plain.join(' / ')}, Mercy record ${merciful.join(' / ')}, Blood record ${bloodied.join(' / ')}`);
 }
+
+/* ---------- flagship (Gen 3) suits: no limit on how many; the blueprint and the price are what stand in the way ---------- */
+{
+  const c = newCampaign('Flag', 0, 3131), st = { re: 8, pi: 9, sh: 8, me: 5, en: 7, co: 3 };
+  const hs = ['Garrick Quinn', 'Wren Rourke', 'Wren Brandt', 'Oren Tanaka'].map((n, i) => newHero(c, n, 5, st, i === 2 ? 'raider' : 'marksman', '#fff', false)); c.heroes.push(...hs);
+  hs[0].suit.gen = 3; hs[1].suit.gen = 3; hs[2].suit.gen = 2; c.blueprints = ['marksman']; c.funds = ECON.gen3 - 1;
+  if (!buildGen3(c, hs[2], 'marksman')) throw new Error('a flagship should not be built without the money');
+  c.funds = ECON.gen3 * 2;
+  if (!buildGen3(c, hs[2], 'raider')) throw new Error('a flagship needs the blueprint for that frame');
+  if (buildGen3(c, hs[2], 'marksman') || hs[2].suit.pending?.gen !== 3) throw new Error('with two flagships already, a third should be built when the blueprint is owned and the money is there');
+  if (buildGen3(c, hs[3], 'marksman') || c.funds !== 0) throw new Error('and a fourth');
+  for (let w = 0; w < ECON.gen3Weeks; w++) endWeek(c);
+  if (c.heroes.filter(h => h.suit.gen === 3).length !== 4) throw new Error('all four should be flagship suits once built');
+  console.log(`flagships: third and fourth Gen 3 suits built for ${ECON.gen3} each with the blueprint owned; refused without the blueprint or the money`);
+}

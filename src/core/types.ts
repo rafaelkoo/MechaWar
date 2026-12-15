@@ -33,7 +33,9 @@ export interface Suit {
   pending: { lineage: Lineage; gen: number; weeks: number } | null;
 }
 export interface HeroSettings { ai: boolean; aggr: number; pursuit: Pursuit; held: boolean }
-export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings; rival: boolean; status: 'active' | 'dead'; scouted: boolean; last: string; history: string[] }
+export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings; rival: boolean; status: 'active' | 'dead'; scouted: boolean; last: string; history: string[];
+  /** Set on an enemy ace who took the field to avenge another: who died, what they were to each other, who killed them and when. */
+  avenges?: { name: string; rel: string; by: string; week: number } }
 export interface Squad {
   id: string; name: string; variant: VarKey; suits: number; xp: number; rank: number; starXP: number; starKill: number;
   elite: Commander | null; kills: number; ai: boolean; aggr: number; gains: (keyof Stats)[]; grow: Stats;

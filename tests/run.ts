@@ -3,7 +3,7 @@ import { DT, RNG, RULES } from '../src/core/config';
 import type { ArmyDef, SquadDef, VarKey } from '../src/core/types';
 import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
-import { heroDef, newCampaign } from '../src/campaign/state';
+import { heroDef, newCampaign, newHero } from '../src/campaign/state';
 
 function skirmish(seed: number, verbose = false, smart: [boolean, boolean] = [true, true], aces = true) {
   const c = newCampaign('Test', 0, seed, true), r = new RNG(seed);
@@ -21,7 +21,7 @@ console.log('heroes shot down', down, '/60, KIA', kia, ', avg kills', (hk / 60).
 console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's', 'cpu', Date.now() - t0, 'ms', 'DT', DT);
 
 /* ---------- auto-played campaigns ---------- */
-import { applyResult, lineageOf } from '../src/campaign/postbattle';
+import { applyResult, lineageOf , avenger, RELATIONS } from '../src/campaign/postbattle';
 import { buildSetup, contractPay, genBoard } from '../src/campaign/missions';
 import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
@@ -378,4 +378,34 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   c.captured!['A:1'] = 3; spareCaptured(c, 'A:1'); if ((c.inv.spare ?? 0) !== spare + 3) throw new Error('keeping captured suits should add one spare part each');
   parse(JSON.stringify(c));
   console.log(`spoils: 3 suits from a broken squad, 9 when the mothership fell with two squads still fighting, 0 in a defeat; crippled mothership sold for ${ECON.shipPrize}; lab copied Gen 2 after ${ECON.capStudy} suits; a captured Gen 2 suit sells for ${capValue(k)}`);
+}
+
+/* ---------- avenger: someone close to a killed enemy ace may take the field, stronger and with a grudge against the killer ---------- */
+{
+  const c = newCampaign('Avenge', 0, 4141), r = new RNG(99);
+  const stats = { re: 7, pi: 6, sh: 8, me: 4, en: 6, co: 3 }, dead = newHero(c, 'Vex Kessler', 4, stats, 'general', '#f00', true), killer = newHero(c, 'Kai Morrow', 4, stats, 'general', '#0f0', false);
+  c.rivals.push(dead); c.heroes.push(killer);
+  const sum6 = (s: typeof stats) => Object.values(s).reduce((a, b) => a + Math.floor(b), 0);
+  let fam = 0;
+  for (let i = 0; i < 30; i++) {
+    const a = avenger(c, dead, killer, r);
+    if (sum6(a.pilot.stats as typeof stats) !== sum6(stats) + ECON.avengeGain) throw new Error(`an avenger should be ${ECON.avengeGain} stat points better than the ace who died: ${sum6(a.pilot.stats as typeof stats)} vs ${sum6(stats)}`);
+    if (a.pilot.rank < dead.pilot.rank || a.suit.lineage !== dead.suit.lineage || !a.rival) throw new Error('an avenger should match the dead ace in rank and frame');
+    if (!a.pilot.scars.some(x => x.k === 'grudge' && x.vs === killer.id)) throw new Error('an avenger should hold a grudge against the ace who made the kill');
+    if (!RELATIONS.includes(a.avenges!.rel) || a.avenges!.name !== 'Vex Kessler' || a.avenges!.by !== 'Kai Morrow' || a.pilot.name === 'Vex Kessler') throw new Error('an avenger should record who they avenge and carry a name of their own');
+    if (a.avenges!.rel === 'brother' || a.avenges!.rel === 'sister') { fam++; if (!a.pilot.name.endsWith(' Kessler')) throw new Error(`family should share the surname: ${a.pilot.name}`); }
+  }
+  const lone = avenger(c, dead, undefined, r); if (lone.pilot.scars.length || lone.avenges!.by) throw new Error('with no ace to blame there should be no grudge');
+  // how often it happens, through the real after-battle code: kill the only enemy ace 200 times
+  const hit = [0, 0];
+  for (const best of [0, 1]) for (let i = 0; i < 200; i++) {
+    const c2 = newCampaign('Av', 0, 5000 + i), top = newHero(c2, 'Vex Kessler', 4, stats, 'general', '#f00', true); c2.rivals.push(top);
+    if (!best) { const other = newHero(c2, 'Rook Holt', 5, stats, 'general', '#00f', true); c2.rivals.push(other); }
+    genBoard(c2); const m = c2.board.find(x => x.type !== 'scrap')!; m.rivals = [top.id];
+    const setup = buildSetup(c2, m, { squads: c2.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true; const G = createBattle(setup), res = result(G);
+    res.outcome = 'win'; const u = res.units.find(x => x.ref === top.id)!; Object.assign(u, { kia: true, destroyed: true });
+    const before = c2.rivals.length; applyResult(c2, m, res); if (c2.rivals.length > before && c2.rivals.some(q => q.avenges)) hit[best]++;
+  }
+  if (hit[1] < 110 || hit[1] > 170 || hit[0] < 35 || hit[0] > 85) throw new Error(`avenger chance off: best ace ${hit[1]} of 200, lesser ace ${hit[0]} of 200`);
+  console.log(`avenger: +${ECON.avengeGain} stat points, same rank and frame, grudge against the killer; family shares the surname (${fam} of 30); appeared after ${hit[1]} of 200 kills of the best enemy ace and ${hit[0]} of 200 kills of a lesser one`);
 }

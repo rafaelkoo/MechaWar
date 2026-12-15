@@ -68,6 +68,22 @@ function scar(loser: Hero, winner: Hero | null, method: Method, kind: 'destroyed
   if (p.scars.length > 4) p.scars.shift();
   return s;
 }
+export const RELATIONS = ['brother', 'sister', 'old wingmate', 'student', 'mentor', 'childhood friend'];
+/** Someone close to a dead enemy ace takes their place: same rank and frame, a few stat points better, and a grudge against the ace who made the kill. */
+export function avenger(c: Campaign, dead: Hero, killer: Hero | undefined, r: RNG): Hero {
+  const rel = r.pick(RELATIONS), family = rel === 'brother' || rel === 'sister', last = dead.pilot.name.split(' ').slice(1).join(' ');
+  let name = pilotName(r); if (family && last) name = `${name.split(' ')[0]} ${last}`;
+  for (let i = 0; i < 8 && [...c.rivals, ...c.heroes].some(q => q.pilot.name === name); i++) name = family && last ? `${pilotName(r).split(' ')[0]} ${last}` : pilotName(r);
+  const dp = dead.pilot, cap = dp.rank >= 5 ? 12 : 10, st = { ...dp.stats }; for (const k of HERO_KEYS) st[k] = Math.floor(st[k]);
+  const order: StatKey[] = ['re', st.me > st.sh ? 'me' : 'sh', 'pi', 'en', st.me > st.sh ? 'sh' : 'me', 'co'];
+  for (let n = ECON.avengeGain, i = 0; n > 0 && i < 24; i++) { const k = order[i % order.length]; if (st[k] < cap) { st[k]++; n--; } }
+  const h = newHero(c, name, Math.max(4, dp.rank), st, dead.suit.lineage, RIVAL_COLS[c.rivals.length % RIVAL_COLS.length], true);
+  h.pilot.xp = Math.max(h.pilot.xp, dp.xp); h.suit.gen = dead.suit.gen;
+  if (killer) h.pilot.scars.push({ k: 'grudge', vs: killer.id, vsName: killer.pilot.name });
+  h.avenges = { name: dp.name, rel, by: killer ? killer.pilot.name : '', week: c.week };
+  h.history.push(`Week ${c.week}: took up arms after ${dp.name} was killed by ${killer ? killer.pilot.name : 'your army'}`);
+  return h;
+}
 function triumph(w: Hero, method: Method): string {
   const t = w.pilot.triumphs, cur = t[method] || 0;
   w.pilot.triumphCount++;
@@ -144,7 +160,17 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     for (const u of res.units.filter(x => x.side === 1 && x.type === 'hero')) {
       const h = c.rivals.find(q => q.id === u.ref); if (!h) continue;
       const p = h.pilot; h.scouted = true; fold(p, u, m.diff); rankUp(p, [], true, u.rank, u.ups);
-      if (u.kia) { h.status = 'dead'; h.history.push(`Week ${c.week}: killed in action`); riv.push(`${p.name} is dead.`); continue; }
+      if (u.kia) {
+        // The best enemy ace you faced is the one most likely to be avenged: someone close to them takes the field, better than they were and with a grudge against the killer.
+        const rate = (q: Hero) => q.pilot.rank * 1e6 + q.pilot.xp, top = !c.rivals.some(q => q !== h && q.status === 'active' && rate(q) > rate(h));
+        h.status = 'dead'; h.history.push(`Week ${c.week}: killed in action`); riv.push(`${p.name} is dead.`);
+        const d = res.duels.find(x => x.lose === h.id && x.kind === 'destroyed'), killer = d ? c.heroes.find(q => q.id === d.win) : undefined;
+        if (c.rivals.filter(q => q.status === 'active').length < 6 && r.chance(ECON.avenge[top ? 1 : 0])) {
+          const a = avenger(c, h, killer, r); c.rivals.push(a);
+          riv.push(`${a.pilot.name}, the ${a.avenges!.rel} of ${p.name}, has sworn revenge on ${killer ? killer.pilot.name : 'your army'} and taken the field.`);
+        }
+        continue;
+      }
       if (u.destroyed) {
         p.injured = 1; const d = res.duels.find(x => x.lose === h.id);
         if (!d) { const s = scar(h, null, u.lastM, 'destroyed', r); if (s) { h.last = s; h.history.push(`Week ${c.week}: shot down, ${s}`); riv.push(`${p.name} was shot down but ejected, and ${s}.`); } else riv.push(`${p.name} was shot down but ejected.`); }

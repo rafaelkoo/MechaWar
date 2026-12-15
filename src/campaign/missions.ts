@@ -58,7 +58,7 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
   m.squads = enemySquads(r, diff, c.week, type === 'hold' ? 1.3 : type === 'story' ? 1.2 : 1);
   m.pay = contractPay(type, m.squads);
   const ready = c.rivals.filter(h => heroReady(h)), max = type === 'story' ? 3 : diff >= 4 ? 2 : 1, p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
-  for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(p))) m.rivals.push(h.id);
+  for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(h.avenges ? Math.min(1, p * 2) : p))) m.rivals.push(h.id); // an avenger comes looking for you
   return m;
 }
 /** Builds this week's board. Everything about each mission is fixed here from its seed, so reloading changes nothing. */

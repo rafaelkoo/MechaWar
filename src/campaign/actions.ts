@@ -75,7 +75,6 @@ export function buyBlueprint(c: Campaign): string { if (!c.bpOffer) return 'No b
 export function buildGen3(c: Campaign, h: Hero, lineage: Lineage): string {
   if (!c.blueprints.includes(lineage)) return 'You do not own that blueprint';
   if (h.suit.gen >= 3 || h.suit.pending) return 'This pilot already has a flagship suit or one on order';
-  if (flagships(c) >= ECON.maxFlagships) return `An army can keep ${ECON.maxFlagships} flagship suits`;
   const e = pay(c, ECON.gen3); if (!e) h.suit.pending = { lineage, gen: 3, weeks: ECON.gen3Weeks }; return e;
 }
 export function spendPoint(h: Hero, k: keyof Stats): string {

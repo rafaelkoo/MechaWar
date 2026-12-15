@@ -263,17 +263,17 @@ span.warn{color:var(--warn)}
 .artfig{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#05090c}
 .artfig .fig.art{filter:none;width:100%;aspect-ratio:1;object-fit:cover}
 .artfig .fig.art.od{box-shadow:inset 0 0 40px rgba(244,114,182,.45)}
-.ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
-.ov .ov-bm{fill:color-mix(in srgb,var(--acc) 70%,#fff);stroke:var(--acc);stroke-width:1.2;filter:drop-shadow(0 0 4px var(--acc))}
-.ov .ov-ht{fill:var(--warn);stroke:#7c2d12;stroke-width:1;filter:drop-shadow(0 0 4px var(--warn))}
-.ov .ov-shd{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:var(--acc);stroke-width:1.4}
-.ov .ov-line{fill:none;stroke:#cbd5e1;stroke-width:2.2}
-.ov .ov-glow{fill:color-mix(in srgb,var(--acc) 35%,transparent);filter:blur(3px)}
-.ov .ov-lim{stroke:#f87171;stroke-width:2.4;stroke-linecap:round;filter:drop-shadow(0 0 3px #f87171)}
-.ov .ov-nl{fill:none;stroke:#4ade80;stroke-width:1.4;opacity:.85;filter:drop-shadow(0 0 3px #4ade80)}
-.ov .ov-halo{fill:none;stroke:#fde047;stroke-width:2;opacity:.8;filter:drop-shadow(0 0 5px #fde047)}
-.ov .ov-wing{fill:rgba(254,249,195,.22);stroke:#fde68a;stroke-width:1.2;filter:drop-shadow(0 0 6px #fde68a)}
-.ov .ovg.hl path{stroke:var(--sel);stroke-width:2.4}
+.sov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.sov .ov-bm{fill:color-mix(in srgb,var(--acc) 70%,#fff);stroke:var(--acc);stroke-width:1.2;filter:drop-shadow(0 0 4px var(--acc))}
+.sov .ov-ht{fill:var(--warn);stroke:#7c2d12;stroke-width:1;filter:drop-shadow(0 0 4px var(--warn))}
+.sov .ov-shd{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:var(--acc);stroke-width:1.4}
+.sov .ov-line{fill:none;stroke:#cbd5e1;stroke-width:2.2}
+.sov .ov-glow{fill:color-mix(in srgb,var(--acc) 35%,transparent);filter:blur(3px)}
+.sov .ov-lim{stroke:#f87171;stroke-width:2.4;stroke-linecap:round;filter:drop-shadow(0 0 3px #f87171)}
+.sov .ov-nl{fill:none;stroke:#4ade80;stroke-width:1.4;opacity:.85;filter:drop-shadow(0 0 3px #4ade80)}
+.sov .ov-halo{fill:none;stroke:#fde047;stroke-width:2;opacity:.8;filter:drop-shadow(0 0 5px #fde047)}
+.sov .ov-wing{fill:rgba(254,249,195,.22);stroke:#fde68a;stroke-width:1.2;filter:drop-shadow(0 0 6px #fde68a)}
+.sov .ovg.hl path{stroke:var(--sel);stroke-width:2.4}
 .gearstrip{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
 .gcard{display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--sheet2);min-width:0}
 .gcard.sel{border-color:var(--sel);box-shadow:0 0 0 1px var(--sel)}.gcard.empty{opacity:.6}

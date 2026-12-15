@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS } from '../core/config';
+import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS } from '../core/config';
 import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -78,7 +78,7 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
   mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
   const wl = f.wl + g.wl;
-  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', selfRepair: bp === 'rep' ? 2 : 0,
+  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', limiter: s.gen >= 6, selfRepair: bp === 'rep' ? 2 : 0,
     ability: f.ability, abLvl: f.ability && s.gen >= 2 ? Math.min(2, s.gen - 1) : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
 /**
@@ -158,6 +158,6 @@ export function parse(s: string): Campaign | null {
 export const statCap = (p: Pilot, c?: Campaign) => (p.rank >= 5 ? 12 : 10) + (c?.meta?.cap ?? 0);
 
 /** The newest generation a custom suit can be in this campaign: Gen 3, or further when the Machine generation upgrade was bought between runs. */
-export const genCeil = (c: Campaign) => Math.max(3, Math.min(5, 1 + (c.meta?.forge ?? 0)));
+export const genCeil = (c: Campaign) => Math.max(3, Math.min(GEN_MAX, 1 + (c.meta?.forge ?? 0)));
 /** The generation a piece of gear needs, 0 when any suit can carry it. `v` is a backpack id, or a weapon as `id:tier`. */
 export const gearGen = (v: string) => GEAR_GEN[v.split(':')[0]] ?? 0;

@@ -2,7 +2,7 @@
 import { COUNTER, H, RULES, SHIP, W, clamp } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
+import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -123,6 +123,11 @@ function heroThink(G: Battle, u: Unit): boolean {
     let foes = 0, friends = 0;
     for (const o of G.U) { if (o.type !== 'sq' || !active(o)) continue; const d = d2(u, o); if (o.side !== u.side && o.vis[u.side] && d < 60) foes++; else if (o.side === u.side && d < 90) friends++; }
     if (foes >= 3 && !friends && !allout && !u.chase) { const p = picture(G); if (p.n[u.side]) { u.target = null; walk(u, p.cx[u.side], p.cy[u.side]); return true; } }
+  }
+  // Limiter release: when an enemy is close, or the suit is hurt and still fighting
+  if (u.lim && u.limCd <= 0 && u.limT <= 0 && u.limX <= 0) {
+    const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), near = nearest(u, en, 400), dn = near ? effD(u, near) : 999;
+    if (dn < Math.max(70, maxRange(u) * 0.8) && (u.target || u.chase || dn < 50)) useLimiter(G, u);
   }
   // Abilities
   if (u.ability && u.abCd <= 0) {

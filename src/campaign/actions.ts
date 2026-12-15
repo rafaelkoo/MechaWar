@@ -1,5 +1,5 @@
 // Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
-import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS } from '../core/config';
+import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX } from '../core/config';
 import { NATURES, Nature, leadPromoted, tell } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
 import { gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
@@ -158,7 +158,7 @@ export function promote(c: Campaign, p: Promotion, choice: string): string {
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
     const heirloom = p.lead && c.lead && !c.lead.id ? c.lead.suit : undefined, lin = heirloom?.lineage ?? p.lineage; // a successor's machine follows the one that was lost
     const h = newHero(c, p.name, 4, ACE_STATS[lin], lin, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
-    h.suit.gen = Math.max(1, Math.min(5, Math.max(heirloom?.gen ?? 1, 1 + (c.meta?.forge ?? 0)))); // bought between runs: custom suits start in a later generation
+    h.suit.gen = Math.max(1, Math.min(GEN_MAX, Math.max(heirloom?.gen ?? 1, 1 + (c.meta?.forge ?? 0)))); // bought between runs: custom suits start in a later generation
     if (p.lead && c.lead && !c.lead.id) leadPromoted(c, h);
     s.xp = Math.round(s.xp * 0.85); return done();
   }

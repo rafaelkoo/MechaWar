@@ -87,7 +87,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
     for (const u of res.units.filter(x => x.side === 0)) {
-      const early = u.withdrew;
+      const early = u.withdrew && !u.pulled; // a squad its AI called back on its last suits fought its fight: full XP
       if (early) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
       enemyDown += u.rec.kills[1] + u.rec.kills[2] + u.rec.kills[3];
       const b = bountyOf(u.rec) + (m.hunt && u.rec.heroKills.includes(m.hunt) ? Math.round(ECON.bounty[4] * (ECON.rivalHuntMul - 1)) : 0); bounty += b;
@@ -96,7 +96,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         // Win and you hold the field: part of what the squad lost is recovered with its crews. Only suits that have to be replaced bring green pilots.
         const fell = s.suits - u.suits, back = win ? Math.floor(fell * ECON.recover) : 0, lost = fell - back, gain = u.rec.killXP + u.rec.assistXP + (RULES.takenXP * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0);
         const before = s.rank, line: UnitLine = { kind: 'sq', name: s.name, type: VARIANTS[s.variant].name, was: s.suits, now: u.suits, back, lv0: before, lv1: before, ups: [], kills: sum(u.rec.kills), xp: Math.round(gain), notes: [] };
-        rep.units!.push(line); if (early) line.notes.push('Withdrew early: half XP');
+        rep.units!.push(line); if (early) line.notes.push('Withdrew early: half XP'); else if (u.withdrew) line.notes.push('Called back on its last suits');
         s.kills += sum(u.rec.kills); s.suits = u.suits + back;
         s.xp = Math.round((s.xp + gain) * (1 - (0.6 * lost) / 5));
         if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare; s.starKill += u.rec.killXP * roadShare; }

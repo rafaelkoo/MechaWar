@@ -83,7 +83,7 @@ export const PARTS = {
 export const BACKPACKS: Record<string, { n: string; wt: number; en: number; price: number; d: string }> = {
   thr: { n: 'Extra thrusters', wt: 8, en: 10, price: 8000, d: 'boost ×1.2, mobility +1, piloting requirement +1' },
   mis: { n: 'Missile pod', wt: 14, en: 8, price: 9000, d: 'adds a homing missile salvo' },
-  shd: { n: 'Heavy shield', wt: 16, en: 2, price: 7000, d: '+2 defence and +3 armour against hits from the front' },
+  shd: { n: 'Heavy shield', wt: 16, en: 2, price: 7000, d: '+2 defence and +3 armour against hits from the front. The shield itself takes 160 damage before it breaks. Lets the suit guard an ally' },
   rep: { n: 'Repair module', wt: 10, en: 12, price: 9000, d: 'repairs 2 HP per second' },
 };
 export const WEAPON_TIER = [null, { dmg: 1, att: 0, price: 1 }, { dmg: 1.15, att: 0, price: 2.2 }, { dmg: 1.3, att: 1, price: 4 }] as const;
@@ -118,7 +118,7 @@ export const TRIUMPH_STEP = ['', 'Enhanced', 'Tailor-made', 'Mastered'];
 export const RULES = {
   flank: [1, 1.25, 1.5], minDmg: 0.1, cool: 4, coolWater: 8, boostHeat: 8,
   // dash-through (melee units run through the enemy instead of only standing and slashing)
-  passCd: 6, passOver: 16, passMax: 60, passT: 2.5, passSpeed: 1.6, passHero: 1.2, passDmg: 1.2, passBonus: 1, passDef: 1, passHeat: 6, passSlow: 1.2, passHits: 3, hotAt: 100, coolTo: 50,
+  shieldHp: 160, guardW: 10, guardGap: 8, guardT: 8, guardCd: 10, guardReach: 180, pullOut: [2, 0, 0], pullSpeed: 1.4, passCd: 6, passOver: 16, passMax: 60, passT: 2.5, passSpeed: 1.6, passHero: 1.2, passDmg: 1.2, passBonus: 1, passDef: 1, passHeat: 6, passSlow: 1.2, passHits: 3, hotAt: 100, coolTo: 50,
   moraleSuit: 10, moraleAce: 0.5, moraleElite: 20, moraleShip: 10, moraleRegen: 1, rallyT: 15, rallyDist: 60, rallyTo: 40,
   dodgeCost: 0.5, focusFire: 1, focusIdle: 3, focusAura: 1, focusPenStep: 0.2, auraBase: 40, auraPer: 6, fearRange: 60,
   capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14, collectXP: 5,

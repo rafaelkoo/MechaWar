@@ -77,7 +77,7 @@ export interface Rec {
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
-  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; rank: number; ups: (keyof Stats)[]; grow: Stats;
+  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; rank: number; ups: (keyof Stats)[]; grow: Stats;
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {

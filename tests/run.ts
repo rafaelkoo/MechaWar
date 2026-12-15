@@ -1,5 +1,5 @@
 // Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
-import { DT, RNG } from '../src/core/config';
+import { DT, RNG, RULES } from '../src/core/config';
 import type { ArmyDef, SquadDef, VarKey } from '../src/core/types';
 import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
@@ -83,7 +83,7 @@ import { beginReturn, resolvePrompt, startFight } from '../src/sim/battle';
 }
 
 /* ---------- getting round buildings ---------- */
-import { orderMove } from '../src/sim/battle';
+import { orderGuard, orderMove } from '../src/sim/battle';
 {
   const walls = { hills: [], forests: [], water: [], blds: [[440, 120, 30, 360], [600, 0, 24, 260], [600, 330, 24, 270]] as [number, number, number, number][] };
   const G = createBattle({ seed: 9, terrain: walls, type: 'skirmish', skipDeploy: true, armies: [{ ship: true, heroes: [], squads: [{ ref: 'a', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1, x: 380, y: 300 }, { ref: 'h', name: 'H', variant: 'H', suits: 5, rank: 0, ai: false, aggr: 1, x: 380, y: 200 }] }, { ship: true, heroes: [], squads: [{ ref: 'e', name: 'A', variant: 'A', suits: 5, rank: 0, ai: false, aggr: 1, x: 900, y: 560 }] }] });
@@ -265,4 +265,25 @@ import { endWeek } from '../src/campaign/postbattle';
   if (rep.units!.find(r => r.name === name)?.out !== 'kia') throw new Error('the debrief should show the ace as killed in action');
   parse(JSON.stringify(c));
   console.log(`killed ace: ${name} removed, ${c.heroes.length} aces left, memorial ${c.memorial.length}`);
+}
+
+/* ---------- a shield has its own strength; a guard takes the shots meant for the unit it covers; Careful squads are called back under cover ---------- */
+{
+  const c = newCampaign('Guard', 0, 4141, true), h = c.heroes[0]; h.suit.parts.bp = 'shd';
+  const sq = (side: number, v: VarKey, n = 5): SquadDef => ({ ref: `${side}${v}`, name: `${v}${side}`, variant: v, suits: n, rank: 1, ai: true, aggr: 1 });
+  const mk = (guard: boolean) => {
+    const G = createBattle({ seed: 77, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', armies: [{ ship: false, squads: [sq(0, 'T')], heroes: [{ ...heroDef(h), ai: false }] }, { ship: false, squads: [sq(1, 'A'), sq(1, 'A')], heroes: [] }], cmdAI: [false, false], skipDeploy: true });
+    const ward = G.U.find(u => u.side === 0 && u.type === 'sq')!, ace = G.U.find(u => u.type === 'hero')!, foes = G.U.filter(u => u.side === 1 && u.type === 'sq');
+    G.stance[0] = 'hold'; G.stance[1] = 'hold'; ward.ai = false;
+    Object.assign(ward, { x: 300, y: 300, tx: 300, ty: 300, ax: 300, ay: 300 }); Object.assign(ace, { x: 280, y: 380, tx: 280, ty: 380, ax: 280, ay: 380 });
+    foes.forEach((f, i) => Object.assign(f, { x: 372, y: 285 + i * 30, tx: 372, ty: 285 + i * 30, ax: 372, ay: 285 + i * 30 }));
+    if (guard) orderGuard(G, [ace], ward);
+    for (let i = 0; i < 20 * 12; i++) step(G);
+    return { ward: ward.suits.reduce((a, s) => a + Math.max(0, s.hp), 0), shield: ace.shieldMax - ace.shieldHp, max: ace.shieldMax, between: ace.x > ward.x && ace.x < 372 };
+  };
+  const alone = mk(false), covered = mk(true);
+  if (covered.max !== RULES.shieldHp) throw new Error('a suit with a Heavy shield should start with a full shield');
+  if (!covered.between || !(covered.shield > 20)) throw new Error(`a guard should stand between its ward and the enemy and take fire on the shield: between ${covered.between}, shield took ${covered.shield.toFixed(0)}`);
+  if (!(covered.ward > alone.ward)) throw new Error(`a guarded squad should end with more health than an unguarded one: ${covered.ward.toFixed(0)} vs ${alone.ward.toFixed(0)}`);
+  console.log(`guard: squad health after 12 s under fire ${alone.ward.toFixed(0)} alone, ${covered.ward.toFixed(0)} with a guard; the shield took ${covered.shield.toFixed(0)} of ${covered.max}`);
 }

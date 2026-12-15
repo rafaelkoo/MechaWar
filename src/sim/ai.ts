@@ -2,7 +2,7 @@
 import { COUNTER, H, RULES, SHIP, W, clamp } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
+import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -104,6 +104,16 @@ function heroThink(G: Battle, u: Unit): boolean {
     beginReturn(G, u, u.hp < u.max * 0.15 && slotsFree(G, u.side) <= 0);
     return true;
   }
+  if (u.guard) return true; // keeping itself between its ward and the enemy is done every tick in move(); it shoots whatever comes into range
+  if (u.shieldHp > 0 && u.guardCd <= 0 && G.phase === 'fight') {
+    // A shield suit looks after whoever near it is in the most trouble.
+    let w: Unit | null = null, ws = 0.6;
+    for (const o of G.U) {
+      if (o === u || o.side !== u.side || (o.type !== 'sq' && o.type !== 'hero') || !active(o) || o.withdraw || o.underT > 2 || d2(u, o) > RULES.guardReach || G.U.some(g => g.guard === o)) continue;
+      const s = strength(o); if (s < ws) { ws = s; w = o; }
+    }
+    if (w) { u.guard = w; u.guardT = RULES.guardT; u.target = null; msg(G, `${u.name} moves to cover ${w.name}`); return true; }
+  }
   if (G.smart[u.side] && home) {
     // Break off a duel that is being lost, and do not stay alone in the middle of the enemy.
     const t = u.target;
@@ -146,6 +156,12 @@ export function think(G: Battle, u: Unit) {
   if (u.type === 'hero' && heroThink(G, u)) return;
   if (!active(u)) return;
   const st = G.stance[u.side], en = visEnemies(G, u.side), home = ship(G, u.side), foe = ship(G, (1 - u.side) as Side);
+  // Called back: a squad on its last suits pulls out of the battle, but only when a shield suit is free to cover the way out. Only squads on Careful orders do this (they leave with two suits or fewer): measured over 120 battles, calling squads back by default cost one win in five. Nobody leaves an all-out attack.
+  if (u.type === 'sq' && G.phase === 'fight' && st !== 'allout' && nAlive(u) > 0 && nAlive(u) < u.suits.length && nAlive(u) <= RULES.pullOut[u.aggr]) {
+    let g: Unit | null = null, gd = RULES.guardReach * 1.5;
+    for (const o of G.U) { if (o.side !== u.side || o.type !== 'hero' || !o.ai || o.shieldHp <= 0 || !active(o) || o.state !== 'idle' || (o.guard && o.guard.withdraw)) continue; const d = d2(u, o); if (d < gd) { gd = d; g = o; } }
+    if (g) { u.withdraw = true; u.pulled = true; u.order = null; u.target = null; g.guard = u; g.guardT = 1e9; g.target = null; msg(G, `${u.name} is pulling out; ${g.name} covers the retreat`); return; }
+  }
   // Out of ammunition with nothing to swing: go back to the ship to rearm.
   const guns = u.wp.filter(x => !x.w.melee), dry = guns.length > 0 && guns.every(x => x.ammo <= 0);
   if (home && (dry || (u.resup && guns.some(x => x.ammo < x.max * 0.8)))) { u.resup = true; goTo(u, home.x + (u.side ? -40 : 40), u.y + (home.y - u.y) * 0.5); return; }

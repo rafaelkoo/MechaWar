@@ -189,7 +189,7 @@ export function think(G: Battle, u: Unit) {
     u.target = nearest(u, en, 40); return;
   }
   if (u.role === 'sniper' || u.role === 'artillery') {
-    const t = nearest(u, pool, R + 60, cb);
+    const t = nearest(u, pool, R + 60, cb) ?? shooter(G, u);
     if (!t) { u.target = null; walk(u, ax, ay); return; }
     u.target = t; const ed = effD(u, t);
     if (ed < 42) backOff(u, t, 40); else if (smart && u.role === 'sniper' && ed <= R * 0.95 && !losBlocked(G.terr, u.x, u.y, t.x, t.y) && friendBlocks(G, u, u.x, u.y, t)) engage(G, u, t, R * 0.85);
@@ -199,11 +199,23 @@ export function think(G: Battle, u: Unit) {
   }
   const aggro = (u.role === 'melee' || u.type === 'hero' ? 230 : 170) + (st === 'allout' ? 120 : 0);
   const t = nearest(u, pool, aggro, u.role === 'melee' ? e => (e.role === 'sniper' || e.role === 'artillery' ? -80 : cb(e)) : cb);
-  if (!t) { u.target = null; walk(u, ax, ay); return; }
+  if (!t) {
+    // Shot at from beyond its usual reach: do not stand there. Go for whoever is doing the shooting.
+    const a = shooter(G, u);
+    if (a) { u.target = a.vis[u.side] ? a : null; if (a.vis[u.side]) engage(G, u, a, wantRange(u)); else goTo(u, a.x, a.y); return; }
+    u.target = null; walk(u, ax, ay); return;
+  }
   u.target = t;
   const busy = t.fireT && t.fireT !== u && t.fireT.side === u.side;
   if (smart && u.role === 'melee' && busy && effD(u, t) > 25 && (t.type === 'sq' || t.type === 'hero')) goTo(u, t.x - t.fx * (t.rad + u.rad + 2), t.y - t.fy * (t.rad + u.rad + 2)); // come in from behind while it is shooting at someone else
   else engage(G, u, t, wantRange(u));
+}
+
+/** The enemy unit that most recently hurt this one, if that was in the last few seconds. */
+function shooter(G: Battle, u: Unit): Unit | null {
+  let best: Unit | null = null, bt = G.t - 6;
+  for (const [id, at] of u.lastHit) { if (at <= bt) continue; const a = G.byId.get(id); if (a && a.side !== u.side && a.type !== 'ship' && targetable(a)) { best = a; bt = at; } }
+  return best;
 }
 
 /** Cards under the player's direct control only carry out the orders they were given. */

@@ -234,3 +234,35 @@ import { endWeek } from '../src/campaign/postbattle';
   if (!fell) throw new Error('the recovery test needs a battle with losses');
   console.log(`field recovery: ${fell} suits lost in the battle, ${back} recovered after a win, 0 after a defeat`);
 }
+
+/* ---------- a unit that has just fired can be seen from anywhere; a squad shot from beyond its reach goes for the shooter ---------- */
+{
+  const mk = (hit: boolean) => {
+    const sq = (side: number, v: VarKey): SquadDef => ({ ref: `${side}`, name: v, variant: v, suits: 5, rank: 1, ai: true, aggr: 1 });
+    const G = createBattle({ seed: 4242, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', armies: [{ ship: false, squads: [sq(0, 'A')], heroes: [] }, { ship: false, squads: [sq(1, 'S')], heroes: [] }], cmdAI: [false, false], skipDeploy: true });
+    const a = G.U.find(u => u.side === 0 && u.type === 'sq')!, s = G.U.find(u => u.side === 1 && u.type === 'sq')!;
+    G.stance[0] = 'hold'; G.stance[1] = 'hold';
+    Object.assign(a, { x: 200, y: 300, tx: 200, ty: 300, ax: 200, ay: 300 }); Object.assign(s, { x: 560, y: 300, tx: 560, ty: 300, ax: 560, ay: 300 });
+    let seen = false;
+    for (let i = 0; i < 20 * 8; i++) { if (hit) { s.firedT = 5; a.lastHit.set(s.id, G.t); } step(G); if (s.vis[0]) seen = true; }
+    return { moved: a.x - 200, seen };
+  };
+  const quiet = mk(false), sniped = mk(true);
+  if (quiet.seen || Math.abs(quiet.moved) > 5) throw new Error(`a squad holding its post with nothing in sight should stay put and see nothing 360 m away: moved ${quiet.moved.toFixed(0)}, seen ${quiet.seen}`);
+  if (!sniped.seen) throw new Error('a unit that has just fired should be visible to the enemy');
+  if (!(sniped.moved > 40)) throw new Error(`a squad being shot from far away should go for the shooter, moved ${sniped.moved.toFixed(0)} m`);
+  console.log(`shot from afar: holding squad moved ${quiet.moved.toFixed(0)} m when left alone, ${sniped.moved.toFixed(0)} m towards a sniper 360 m away in 8 s; the sniper was seen: ${sniped.seen}`);
+}
+
+/* ---------- a killed ace is gone with the suit; nobody takes the seat ---------- */
+{
+  const c = newCampaign('Fallen', 0, 929, true); genBoard(c);
+  const h = c.heroes[0], name = h.pilot.name, m = c.board.find(x => x.diff === 1)!, setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [h.id] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true;
+  const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const res = result(G), u = res.units.find(q => q.ref === h.id)!; u.kia = true; u.destroyed = true;
+  const aces = c.heroes.length, fallen = c.memorial.length, rep = applyResult(c, m, res);
+  if (c.heroes.some(q => q.id === h.id) || c.heroes.length !== aces - 1 || c.memorial.length <= fallen || !c.memorial.some(l => l.startsWith(name))) throw new Error(`a killed ace should leave the roster and be remembered: aces ${aces} → ${c.heroes.length}, memorial ${fallen} → ${c.memorial.length}, still there ${c.heroes.some(q => q.id === h.id)}`);
+  if (rep.units!.find(r => r.name === name)?.out !== 'kia') throw new Error('the debrief should show the ace as killed in action');
+  parse(JSON.stringify(c));
+  console.log(`killed ace: ${name} removed, ${c.heroes.length} aces left, memorial ${c.memorial.length}`);
+}

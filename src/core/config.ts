@@ -136,12 +136,14 @@ export const ASSIST = 0.3;
 /**
  * Contract pay follows the enemy force. foePay: pay for each enemy squad in the contract, by that squad's rank (Recruit … Legend).
  * foeGen: extra share per suit generation above Gen 1. holdPay / storyPay: multipliers for those contract types.
+ * capSell: what a captured suit sells for, as a share of its build price. capStudy: captured suits of one kind the lab needs to copy that generation.
+ * shipTake / shipPrize: an enemy mothership left alive below this share of its strength at a win is captured and sold for the prize.
  * budget: share of the squads' own wages that the faction pays every week (the war budget). Commanders, aces, upkeep, repairs and new suits stay the player's.
  * recover: share of the suits a squad lost that come back, repaired, after a won battle (rounded down per squad).
  * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
-  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, capSell: 0.5, capStudy: 5, shipTake: 0.5, shipPrize: 12000, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,

@@ -2,7 +2,7 @@
 import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
-import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, tooEasy } from './campaign/missions';
 import { Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
@@ -221,7 +221,7 @@ function factory(c: Campaign): string {
   else if (cur === 'research') d = `<div class="lbl">Mass-produced generations</div><p class="small dim">A new generation upgrades every squad of that type at once. Gen 2: HP +20%, armour +1, damage +10%. Gen 3: HP +40%, armour +2, damage +20%, pilot skill +1. Replacement suits cost ${ECON.genRefill * 100}% more per generation. One project at a time.</p>${c.research ? `<p class="acc">In the labs: ${VARIANTS[c.research.variant].name} Gen ${c.research.gen}, ${c.research.weeks} week${c.research.weeks > 1 ? 's' : ''} to go.</p>` : ''}
     ${VAR_KEYS.map(v => { const g = c.gens[v], n = g + 1; return lrow(VARIANTS[v].name, `Now Gen ${g}`, n > 3 ? '<span class="dim small">Top generation</span>' : btn('research', v, `Research Gen ${n} — ${money(ECON.researchCost[n])}, ${ECON.researchWeeks[n]} weeks`, '', !!c.research, c.research ? 'The labs are busy' : '')); }).join('')}`;
   else if (cur === 'shop') d = `<div class="lbl">This week's stock</div>${c.shop.map(q => lrow(esc(itemName(q.id)), '', `<b class="price">${money(itemPrice(q.id))}</b>${btn('buy', q.id, 'Buy')}`)).join('') || '<p class="dim">Sold out until next week.</p>'}<p class="small dim">Parts are fitted in the Hangar.</p>`;
-  else if (cur === 'store') d = `<div class="lbl">In store</div>${inv.map(k => lrow(esc(itemName(k)), `×${c.inv[k]} owned`, btn('sell', k, `Sell one — ${money(itemPrice(k) * ECON.sell)}`))).join('') || '<p class="dim">Empty.</p>'}`;
+  else if (cur === 'store') d = `${capturedPanel(c)}<div class="lbl">In store</div>${inv.map(k => lrow(esc(itemName(k)), `×${c.inv[k]} owned`, btn('sell', k, `Sell one — ${money(itemPrice(k) * ECON.sell)}`))).join('') || '<p class="dim">Empty.</p>'}`;
   else d = `<div class="lbl">Headquarters</div><p>Level ${c.hq}: supports ${c.hq} custom suits. ${c.hq < ECON.hqMax ? btn('hq', '', `Upgrade — ${money(hqCost(c))}`) : 'Top level.'}</p><div class="lbl">Flagship blueprints</div><p>${c.blueprints.length ? `Owned: ${c.blueprints.map(l => tag(LINEAGES[l].n + ' Gen 3', 'y')).join('')}<br>` : ''}
     ${c.bpOffer ? `On offer: <b>${LINEAGES[c.bpOffer].n} Gen 3 blueprint</b> — ${money(ECON.blueprint)}. Once owned, the factory can build that flagship for an ace (Hangar). ${btn('bp', '', 'Buy blueprint')}` : c.week < 6 ? '<span class="dim">No one is selling flagship blueprints yet. Check back from week 6.</span>' : '<span class="dim">Nothing on offer.</span>'}</p>`;
   return `<div class="scr-title">Factory &amp; shop<small>Funds ${money(c.funds)}</small></div><div class="duo"><div class="ulist">${secs.map(q => `<button class="mrow ${q[0] === cur ? 'sel' : ''}" data-a="fsel" data-v="${q[0]}"><i>▸</i><span>${q[1]}</span><em>${q[2]}</em></button>`).join('')}</div><div class="pan det">${d}</div></div>`;
@@ -255,7 +255,7 @@ function log(c: Campaign): string {
 function base(c: Campaign): string {
   const f = FACTIONS[c.faction], body = ({ missions, army, hangar, factory, rivals, log } as Record<string, (c: Campaign) => string>)[S.tab](c);
   return `<div class="page"><div class="bar-top"><div class="hdr"><b>${esc(c.name)}</b><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span>${langBtn()}${themeBtn()}</div>
-    <div class="tabs">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div></div>${body}</div>`;
+    <div class="tabs">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : t[0] === 'factory' && Object.values(c.captured ?? {}).some(n => n > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div></div>${body}</div>`;
 }
 function brief(c: Campaign, m: Mission): string {
   const n = S.sel.squads.length + S.sel.heroes.length;
@@ -268,6 +268,16 @@ function brief(c: Campaign, m: Mission): string {
       ${fieldPreview(genTerrain(m.seed, m.type === 'scrap')).replace('class="field"', 'class="field big"')}<p class="small dim">Your ship starts on the left, the enemy on the right.</p>
       <div class="lbl">Objective</div><p>${esc(m.desc)}</p><div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
+}
+/** Enemy suits taken after won battles and not yet dealt with: sell them, keep them as spare parts, or let the lab copy a newer generation. Shown in the debrief and in the Store. */
+function capturedPanel(c: Campaign): string {
+  const keys = Object.keys(c.captured ?? {}).filter(k => c.captured![k] > 0).sort(), study = Object.entries(c.study ?? {}).filter(q => q[1] > 0);
+  if (!keys.length && !study.length) return '';
+  const row = (k: string) => {
+    const { v, gen } = capKey(k), n = c.captured![k], block = studyBlock(c, k), had = c.study?.[k] ?? 0;
+    return `<div class="lrow cap"><div><b>${n} × ${VARIANTS[v].name} Gen ${gen}</b><small>Sells for ${money(capValue(k))} each</small></div><div class="row">${btn('capsell', k, `Sell all — ${money(n * capValue(k))}`)}${btn('capspare', k, `Keep as spare parts — +${n}`, '', false, 'Each spare part refills one suit in any squad')}${gen >= 2 ? btn('caplab', k, `Give to the lab — ${Math.min(ECON.capStudy, had + n)} / ${ECON.capStudy}`, 'go', !!block, block || `After ${ECON.capStudy} of these, every ${VARIANTS[v].name} squad fields Gen ${gen} with no research to pay for`) : ''}</div></div>`;
+  };
+  return `<div class="pan"><div class="lbl">Captured suits</div><p class="small dim">Enemy squads still on the field when their mothership was destroyed. Decide what to do with each kind.</p>${keys.map(row).join('')}${study.map(([k, n]) => { const { v, gen } = capKey(k); return `<p class="small">The lab is studying ${VARIANTS[v].name} Gen ${gen}: ${n} / ${ECON.capStudy} suits.</p>`; }).join('')}</div>`;
 }
 /** One row of the debrief's army table: suits left as pips (or an ace's suit health as a bar), the level change, what was learned, kills. */
 function unitRow(u: UnitLine): string {
@@ -307,7 +317,7 @@ function report(r: Report): string {
     <div class="duo wide"><div class="pan det">${r.money.length ? `<div class="lbl">Mission earned</div>${rows(r.money)}${total('Mission earned', r.earned)}` : ''}
       ${r.costs.length ? `<div class="lbl">This week's running costs</div><p class="small dim">Paid every week, whatever you do with it. Your faction pays the squads' own wages; commanders and Aces are yours to pay.</p>${rows(r.costs)}` : ''}${total("Week's result", r.net)}
       <div class="row">${btn('continue2', '', S.c ? 'Back to base' : 'Main menu', 'go')}</div></div>
-    <div class="rep-r">${army}<div class="cols">${rest.map(q => `<div><div class="lbl">${esc(q.h)}</div><ul class="small">${q.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div></div></div></div>`;
+    <div class="rep-r">${army}${S.c ? capturedPanel(S.c) : ''}<div class="cols">${rest.map(q => `<div><div class="lbl">${esc(q.h)}</div><ul class="small">${q.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div></div></div></div>`;
 }
 
 /* ---------- battles ---------- */
@@ -375,6 +385,9 @@ function act(a: string, v: string) {
     else if (a === 'buysq') e = buySquad(c, v as VarKey);
     else if (a === 'buy') e = buyItem(c, v);
     else if (a === 'sell') sellItem(c, v);
+    else if (a === 'capsell') e = sellCaptured(c, v);
+    else if (a === 'capspare') e = spareCaptured(c, v);
+    else if (a === 'caplab') e = studyCaptured(c, v);
     else if (a === 'hq') e = upgradeHQ(c);
     else if (a === 'research') e = startResearch(c, v as VarKey);
     else if (a === 'easy') c.easy = v === '1';

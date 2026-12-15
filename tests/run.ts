@@ -23,7 +23,7 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 /* ---------- auto-played campaigns ---------- */
 import { applyResult, lineageOf } from '../src/campaign/postbattle';
 import { buildSetup, contractPay, genBoard } from '../src/campaign/missions';
-import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3 } from '../src/campaign/actions';
+import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
 import { ECON, STAT_KEYS } from '../src/core/config';
 
@@ -351,4 +351,31 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   for (const u of mine) { const d = near(u), k = d.indexOf(Math.min(...d)); goals.add(k); const rear = u.role === 'support' || u.role === 'sniper' || u.role === 'artillery'; if (rear && u.role !== 'support' && !(u.tx < pts[k][0] - 20)) throw new Error(`${u.role} squads should set up behind the capture point, not on it: heading for x ${u.tx.toFixed(0)}`); }
   if (goals.size !== 2 || !goals.has(0)) throw new Error(`the army should go for the middle point and one flank point, got points ${[...goals]}`);
   console.log(`capture plan: ${mine.length} squads heading for ${goals.size} of 3 points (the middle and one flank); sniper and artillery squads set up behind them`);
+}
+
+/* ---------- spoils: broken enemy squads surrender their suits at a win; a crippled mothership is a prize; captured suits can be sold, kept or studied ---------- */
+{
+  const c0 = newCampaign('Spoils', 0, 7272); genBoard(c0);
+  const m = c0.board.find(x => x.diff === 1 && x.type !== 'scrap')!, setup = buildSetup(c0, m, { squads: c0.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
+  const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const base = result(G), foes = base.units.filter(u => u.side === 1 && u.type === 'sq');
+  const play = (edit: (r: typeof base) => void) => { const c: typeof c0 = JSON.parse(JSON.stringify(c0)), r: typeof base = JSON.parse(JSON.stringify(base)); edit(r); const funds = c.funds, rep = applyResult(c, c.board.find(x => x.id === m.id)!, r); return { c, rep, held: Object.values(c.captured ?? {}).reduce((a, b) => a + b, 0), funds }; };
+  const set = (r: typeof base, i: number, o: Partial<typeof foes[number]>) => Object.assign(r.units.filter(u => u.side === 1 && u.type === 'sq')[i], o);
+  const stage = (r: typeof base) => { r.outcome = 'win'; r.shipLost = [false, false]; r.shipHp = [1, 1]; for (const u of r.units) if (u.side === 1 && u.type === 'sq') Object.assign(u, { suits: 0, gone: false, fled: false, morale: 90 }); };
+  const broke = play(r => { stage(r); set(r, 0, { suits: 3, fled: true }); set(r, 1, { suits: 2, fled: true, gone: true }); set(r, 2, { suits: 4, morale: 30 }); });
+  if (broke.held !== 3 || broke.rep.captured !== 3) throw new Error(`only a broken squad still on the field should surrender while the enemy ship stands: ${broke.held}`);
+  const sunk = play(r => { stage(r); r.shipLost = [false, true]; r.shipHp = [1, 0]; set(r, 2, { suits: 4, morale: 30, gen: 2 }); set(r, 3, { suits: 5, morale: 80 }); });
+  if (sunk.held !== 9) throw new Error(`when the mothership falls, every enemy squad still on the field should surrender: ${sunk.held}`);
+  const lost = play(r => { stage(r); r.outcome = 'lose'; set(r, 0, { suits: 3, fled: true }); });
+  if (lost.held !== 0) throw new Error('nothing is captured in a lost battle');
+  const prize = play(r => { stage(r); r.shipHp = [1, 0.3]; }), noPrize = play(r => { stage(r); r.shipHp = [1, 0.8]; });
+  if (!prize.rep.money.some(q => q[0] === 'Captured mothership, sold' && q[1] === ECON.shipPrize) || noPrize.rep.money.some(q => q[0] === 'Captured mothership, sold')) throw new Error('a mothership left below half strength at a win should be sold for the prize, a healthy one not');
+  const c = sunk.c, k = Object.keys(c.captured!).find(q => q.endsWith(':2'))!, v = k.split(':')[0] as VarKey;
+  if (studyBlock(c, k) || c.gens[v] !== 1) throw new Error('the lab should accept captured Gen 2 suits of a type still on Gen 1');
+  studyCaptured(c, k); if (c.gens[v] !== 1 || c.study![k] !== 4) throw new Error('four suits should not be enough for the lab');
+  c.captured![k] = 3; studyCaptured(c, k); if ((c.gens[v] as number) !== 2 || c.captured![k] !== 2 || c.study![k]) throw new Error(`the fifth suit should move the squads up a generation and leave the rest: gen ${c.gens[v] as number}, left ${c.captured![k]}`);
+  const before = c.funds, spare = c.inv.spare ?? 0; sellCaptured(c, k); if (c.funds !== before + 2 * capValue(k) || c.captured![k]) throw new Error('selling should pay the listed price for each suit');
+  c.captured!['A:1'] = 3; spareCaptured(c, 'A:1'); if ((c.inv.spare ?? 0) !== spare + 3) throw new Error('keeping captured suits should add one spare part each');
+  parse(JSON.stringify(c));
+  console.log(`spoils: 3 suits from a broken squad, 9 when the mothership fell with two squads still fighting, 0 in a defeat; crippled mothership sold for ${ECON.shipPrize}; lab copied Gen 2 after ${ECON.capStudy} suits; a captured Gen 2 suit sells for ${capValue(k)}`);
 }

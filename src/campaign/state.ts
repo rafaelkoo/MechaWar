@@ -115,7 +115,7 @@ export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothin
 export function parse(s: string): Campaign | null {
   try {
     const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
-    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; // saves from older builds
+    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; // saves from older builds
     for (const q of c.squads) { q.gains ??= typicalGains(q.variant, q.rank); q.grow ??= newGrow(); }
     for (const h of [...c.heroes, ...c.rivals]) h.pilot.grow ??= newGrow();
     return c;

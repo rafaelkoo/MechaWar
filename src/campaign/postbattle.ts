@@ -7,7 +7,7 @@ import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, rol
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
 export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
-export interface Report { units?: UnitLine[]; title: string; outcome: BattleResult['outcome']; why: string; sections: { h: string; lines: string[] }[]; money: [string, number][]; costs: [string, number][]; net: number; earned: number }
+export interface Report { captured?: number; units?: UnitLine[]; title: string; outcome: BattleResult['outcome']; why: string; sections: { h: string; lines: string[] }[]; money: [string, number][]; costs: [string, number][]; net: number; earned: number }
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const bountyOf = (rec: Rec) => sum(rec.kills.map((n, cls) => n * ECON.bounty[cls]));
 const VAR_LINEAGE: Record<VarKey, Lineage> = { A: 'multilock', M: 'blade', H: 'fortress', S: 'marksman', B: 'fortress', T: 'general' };
@@ -80,7 +80,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const rep: Report = { title: m.name, outcome: res.outcome, why: res.why, sections: [], money: [], costs: [], net: 0, earned: 0, units: [] };
   const sec = (h: string) => { const s = { h, lines: [] as string[] }; rep.sections.push(s); return s.lines; };
   const win = res.outcome === 'win', pay = win ? m.pay : res.outcome === 'lose' ? 0 : Math.round(m.pay * ECON.retreatFee);
-  const army = sec('Your army'), pilots = sec('Pilots'), riv = sec('Rivals'), loot = sec('Salvage');
+  const army = sec('Your army'), pilots = sec('Pilots'), riv = sec('Rivals'), loot = sec('Salvage'), taken = sec('Captured');
   const roadShare = tooEasy(c, m) ? EASY_SHARE : 1; // worked out before the win record changes
   if (roadShare < 1) army.push('This contract was well below your army\'s level: Road to Ace progress was halved');
   let bounty = 0, shares = 0, repairs = 0, enemyDown = 0;
@@ -191,12 +191,25 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     if (scrap) rep.money.push(['Scrap and caches', scrap]);
     c.funds += scrap; rep.net += scrap;
   });
+  // Spoils of a won battle: when the enemy mothership is destroyed, every enemy squad still on the field gives up its suits; so does a broken squad that never got away.
+  // A mothership left alive but crippled, with nothing left to defend it, is taken and sold.
+  let prize = 0;
+  if (win && m.type !== 'scrap') {
+    const got: Record<string, number> = {};
+    for (const u of res.units) {
+      if (u.side !== 1 || u.type !== 'sq' || u.suits <= 0 || u.gone) continue;
+      if (!(u.fled || res.shipLost[1])) continue;
+      const k = `${u.kind}:${u.gen ?? 1}`; got[k] = (got[k] ?? 0) + u.suits;
+    }
+    for (const [k, n] of Object.entries(got)) { const [v, g] = k.split(':'); c.captured ??= {}; c.captured[k] = (c.captured[k] ?? 0) + n; rep.captured = (rep.captured ?? 0) + n; taken.push(`${n} ${VARIANTS[v as VarKey].name} Gen ${g} suit${n > 1 ? 's' : ''} surrendered`); }
+    if (!res.shipLost[1] && (res.shipHp?.[1] ?? -1) >= 0 && res.shipHp![1] < ECON.shipTake) { prize = ECON.shipPrize; taken.push('The enemy mothership was left crippled. It was taken and sold'); rep.money.push(['Captured mothership, sold', prize]); }
+  }
   if (res.shipLost[0]) rep.money.push(['Mothership repairs', -ECON.shipRepair]);
   if (pay) rep.money.unshift([win ? 'Contract pay' : 'Retreat fee', pay]);
   if (bounty) rep.money.push(['Kill bounties', bounty]);
   if (shares) rep.money.push(["Pilots' kill shares", -shares]);
   if (repairs) rep.money.push(['Suit repairs', -repairs]);
-  const delta = pay + bounty - shares - repairs - (res.shipLost[0] ? ECON.shipRepair : 0);
+  const delta = pay + bounty + prize - shares - repairs - (res.shipLost[0] ? ECON.shipRepair : 0);
   c.funds = Math.max(ECON.debtFloor, c.funds + delta); rep.net += delta; // the backers absorb losses beyond the debt limit
   if (m.type !== 'scrap') c.rep = Math.max(0, c.rep + (win ? 1 : -1));
   if (m.story && win) { c.storyDone = m.story; if (m.story >= ECON.storyWeeks.length) c.won = true; }

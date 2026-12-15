@@ -862,8 +862,8 @@ export function result(G: Battle): BattleResult {
   for (const u of G.U) {
     if (u.type !== 'sq' && u.type !== 'hero') continue;
     units.push({ ref: u.ref, side: u.side, type: u.type, name: u.name, suits: u.type === 'sq' ? nAlive(u) : 0, hpPct: u.type === 'hero' ? clamp(u.hp / u.max, 0, 1) : 1,
-      destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind, withdrew: u.withdraw && u.gone && !u.dead, pulled: u.pulled, rank: u.type === 'sq' ? u.sqRank : u.rank, ups: u.ups, grow: u.grow });
+      destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind, withdrew: u.withdraw && u.gone && !u.dead, pulled: u.pulled, gone: u.gone, morale: u.morale, gen: u.gen, rank: u.type === 'sq' ? u.sqRank : u.rank, ups: u.ups, grow: u.grow });
   }
-  const lost = (s: Side) => G.U.some(u => u.type === 'ship' && u.side === s && u.hp <= 0);
-  return { outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)] };
+  const lost = (s: Side) => G.U.some(u => u.type === 'ship' && u.side === s && u.hp <= 0), hp = (s: Side) => { const sh = G.U.find(u => u.type === 'ship' && u.side === s); return sh ? clamp(sh.hp / sh.max, 0, 1) : -1; };
+  return { outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)], shipHp: [hp(0), hp(1)] };
 }

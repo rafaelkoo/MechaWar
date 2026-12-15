@@ -78,7 +78,7 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
   mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
   const wl = f.wl + g.wl;
-  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', limiter: s.gen >= 6, selfRepair: bp === 'rep' ? 2 : 0,
+  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', limiter: s.gen >= 6, sgen: s.gen, selfRepair: bp === 'rep' ? 2 : 0,
     ability: f.ability, abLvl: f.ability && s.gen >= 2 ? Math.min(2, s.gen - 1) : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
 /**

@@ -1,8 +1,8 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
-import { COUNTER, H, RULES, SHIP, W, clamp } from '../core/config';
+import { COUNTER, H, RULES, SHIP, W, clamp, RESONANCE } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, visEnemies } from './battle';
+import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -128,6 +128,12 @@ function heroThink(G: Battle, u: Unit): boolean {
   if (u.lim && u.limCd <= 0 && u.limT <= 0 && u.limX <= 0) {
     const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), near = nearest(u, en, 400), dn = near ? effD(u, near) : 999;
     if (dn < Math.max(70, maxRange(u) * 0.8) && (u.target || u.chase || dn < 50)) useLimiter(G, u);
+  }
+  // Gen 7 to 10: overdrive when hurt or crowded; the resonance field when friends nearby are under fire or the suit is badly hurt
+  if ((u.od && u.odCd <= 0 && u.odT <= 0 && u.odX <= 0) || (u.rs && !u.rsUsed)) {
+    const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), close = en.filter(e => effD(u, e) < Math.max(90, maxRange(u))).length;
+    if (u.od && u.odCd <= 0 && u.odT <= 0 && u.odX <= 0 && close >= 1 && (close >= 3 || u.hp < u.max * 0.6)) useOverdrive(G, u);
+    if (u.rs && !u.rsUsed && close >= 1) { const mates = G.U.filter(f => f.side === u.side && f !== u && (f.type === 'sq' || f.type === 'hero') && active(f) && d2(f, u) < RESONANCE.rad && f.underT < 1).length; if (mates >= 2 || u.hp < u.max * 0.5) useResonance(G, u); }
   }
   // Abilities
   if (u.ability && u.abCd <= 0) {

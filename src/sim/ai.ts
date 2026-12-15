@@ -175,8 +175,12 @@ export function think(G: Battle, u: Unit) {
   else if (st === 'fallback' && home) { ax = home.x + (u.side ? -90 : 90); leash = 60; }
   else if (st === 'protect' && home) { ax = home.x + (u.side ? -70 : 70); ay = home.y + clamp(u.ay - home.y, -110, 110); leash = 120; }
   else if (st === 'objective' && G.cps.length) {
-    const want = G.cps.filter(c => c.owner !== u.side), list = want.length ? want : G.cps, c = list[u.id % list.length];
-    ax = c.x + ((u.id * 37) % 30) - 15; ay = c.y + ((u.id * 53) % 30) - 15; leash = 90;
+    if (!G.smart[u.side]) { const want = G.cps.filter(c => c.owner !== u.side), list = want.length ? want : G.cps, c = list[u.id % list.length]; ax = c.x + ((u.id * 37) % 30) - 15; ay = c.y + ((u.id * 53) % 30) - 15; leash = 90; }
+    else {
+      // Two points win the count, so the army goes for two in two solid groups and keeps each unit on its point, instead of spreading over all three and reshuffling whenever one changes hands.
+      const c = capPoint(G, u), rear = u.role === 'support' || u.role === 'sniper' || u.role === 'artillery';
+      ax = c.x + ((u.id * 37) % 30) - 15 + (rear ? (u.side ? 45 : -45) : 0); ay = c.y + ((u.id * 53) % 30) - 15; leash = rear ? 130 : 90; // repair, sniper and artillery squads work from behind the point, not on it
+    }
   }
   if (u.type === 'hero' && leash > 1e8 && st !== 'allout') {
     // Aces fight alongside the army instead of racing ahead of it alone.
@@ -227,6 +231,15 @@ export function think(G: Battle, u: Unit) {
   else engage(G, u, t, wantRange(u));
 }
 
+/** Which capture point a unit works on: the middle one for three units in five, one flank point for the rest. The flank is the one nearer the army when the plan is made. Once both are held and quiet, the flank group goes for the third. */
+function capPoint(G: Battle, u: Unit) {
+  const s = u.side, pts = [...G.cps].sort((a, b) => a.y - b.y); if (pts.length < 3) return G.cps[u.id % G.cps.length];
+  if (G.capPlan[s] < 0) { let n = 0, sy = 0; for (const o of G.U) if (o.side === s && o.type === 'sq' && active(o)) { n++; sy += o.y; } G.capPlan[s] = n && sy / n > H / 2 ? 2 : 0; }
+  const mid = pts[1], flank = pts[G.capPlan[s]], third = pts[2 - G.capPlan[s]];
+  if (u.id % 5 < 3) return mid;
+  const quiet = (c: { x: number; y: number }) => !G.U.some(e => e.side !== s && (e.type === 'sq' || e.type === 'hero') && active(e) && e.vis[s] && hyp(e.x - c.x, e.y - c.y) < 150);
+  return mid.owner === s && flank.owner === s && third.owner !== s && quiet(mid) && quiet(flank) ? third : flank;
+}
 /** The enemy unit that most recently hurt this one, if that was in the last few seconds. */
 function shooter(G: Battle, u: Unit): Unit | null {
   let best: Unit | null = null, bt = G.t - 6;

@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { ABILITY_CD, ASSIST, AWAKEN, DT, LIMITER, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { ABILITY_CD, ASSIST, AWAKEN, DT, SWARM, LIMITER, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -28,6 +28,7 @@ export interface Unit {
   ability: string | null; abLvl: number; abCd: number; abOn: boolean; abT: number;
   /** Limiter release: has it, seconds left on, seconds spent afterwards, cooldown. */ lim: boolean; limT: number; limX: number; limCd: number;
   /** Gen 7 to 10: overdrive (on, spent, cooldown), neural link, awakening (on, used), resonance field (on, used); `silT` = cannot fire. */
+  /** A swarm unit: never breaks. */ sw: boolean;
   od: boolean; odT: number; odX: number; odCd: number; nl: boolean; aw: boolean; awT: number; awUsed: boolean; rs: boolean; rsT: number; rsUsed: boolean; silT: number;
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
   passT: number; passCd: number; px: number; py: number; passHit: number[]; passN: number; passHitN: number;
@@ -37,10 +38,12 @@ export interface Unit {
 export interface BattleSetup {
   seed: number; terrain: Terrain; type: MType; armies: [ArmyDef, ArmyDef]; cps?: [number, number][]; piles?: { x: number; y: number; loot: Loot }[];
   events?: { t: number; army: ArmyDef; msg: string; side?: Side; edge?: 'top' | 'bottom' }[]; fx?: boolean; cmdAI?: [boolean, boolean]; smart?: [boolean, boolean]; stance?: [Stance, Stance]; skipDeploy?: boolean; holdT?: number;
+  /** The swarm battle: the enemy side is the core and endless waves. `breaker` is the ace the AI sends into the core. */ swarm?: { breaker: string };
 }
 export interface Battle {
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
   over: { outcome: BattleResult['outcome']; why: string } | null; stance: Stance[]; cmdAI: boolean[]; smart: boolean[]; cmdT: number; visT: number;
+  /** The swarm battle: seconds at the core so far, waves sent, when the next comes, the ace the AI sends in. */ swarm?: { prog: number; wave: number; next: number; by: string; told: boolean; downed: number; open: boolean };
   guards: number; /** Resonance fields opened in this battle (a quick check before looking for one). */ rsOn: number; capPlan: number[]; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
   events: { t: number; army: ArmyDef; msg: string; side?: Side; edge?: 'top' | 'bottom' }[]; duels: Duel[]; blocks: number[][]; holdT: number; limit: number;
 }
@@ -80,7 +83,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
-    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
+    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, sw: false, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
@@ -92,8 +95,10 @@ function mkSquad(G: Battle, side: Side, d: SquadDef, x: number, y: number): Unit
     st, xp0: d.xp ?? 0, suitHp: base0, grow: d.grow ? { ...d.grow } : newGrow(), rank: d.elite ? 3 : Math.min(3, 1 + d.rank), sight: v.role === 'sniper' ? 120 : 80, repair: v.repair || 0, shield: !!v.shield,
     elite: !!d.elite, aura: d.elite ? RULES.auraBase + d.elite.co * RULES.auraPer : 0, ai: d.ai, aggr: d.aggr, cap: 3 });
   u.wp = v.w.map(id => wi(WEAPONS[id], d.suits, g.dmg));
-  for (let i = 0; i < d.suits; i++) u.suits.push({ hp, max: hp, x, y: y + (i - 2) * 7, dead: false });
-  u.max = u.hp = u.max0 = hp * d.suits;
+  const hpx = d.swarm ? Math.round(hp * SWARM.hp) : hp;
+  if (d.swarm) { u.sw = true; u.speed *= SWARM.speed; u.boost *= SWARM.speed; u.shield = false; u.arm = 1; u.sight = 140; }
+  for (let i = 0; i < d.suits; i++) u.suits.push({ hp: hpx, max: hpx, x, y: y + (i - 2) * 7, dead: false });
+  u.max = u.hp = u.max0 = hpx * d.suits;
   return u;
 }
 function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
@@ -146,6 +151,11 @@ export function createBattle(s: BattleSetup): Battle {
     if (a.ship) mkShip(G, side);
     placeArmy(G, side, a);
     for (const t of a.turrets ?? []) mkTurret(G, t[0], t[1]);
+  }
+  if (s.swarm) { // the enemy has no army of its own: a core that cannot move, and the waves that come out of it
+    const core = G.U.find(u => u.type === 'ship' && u.side === 1) ?? mkShip(G, 1);
+    Object.assign(core, { name: 'The core', hp: SWARM.coreHp, max: SWARM.coreHp, arm: SWARM.coreArm, rad: SWARM.coreR, x: W - 90, y: H / 2, sight: 220 });
+    G.swarm = { prog: 0, wave: 0, next: SWARM.first, by: s.swarm.breaker, told: false, downed: 0, open: false }; G.limit = SWARM.limit;
   }
   updVis(G);
   return G;
@@ -284,6 +294,7 @@ function threatTo(G: Battle, wd: Unit): Unit | null {
   return best;
 }
 function applyDamage(G: Battle, t: Unit, dmg: number, a: Unit, w: Weapon, rand: boolean) {
+  if (G.swarm && t.type === 'ship' && t.side === 1) return; // the core cannot be destroyed: it can only be reached
   if (!alive(t)) return;
   t.rec.taken += dmg; t.rec.part = true; a.rec.part = true; t.lastHit.set(a.id, G.t); t.lastM = w.method; t.grow.en += dmg;
   if (t.type === 'ship') {
@@ -803,6 +814,7 @@ function upkeep(G: Battle, u: Unit) {
   if (u.flankT > 0) { u.morale -= u.flankL * DT * k; if ((u.flankT -= DT) <= 0) u.flankL = 0; }
   for (const e of G.U) if (e.type === 'hero' && e.side !== u.side && targetable(e) && d2(u, e) < 50) { u.morale -= RULES.moraleAce * DT * k; break; }
   if (u.underT > 5 && !u.routing) u.morale = Math.min(100, u.morale + RULES.moraleRegen * DT);
+  if (u.sw) u.morale = 100; // the swarm never breaks
   if (!u.routing && u.morale <= 0) { u.routing = true; u.routs++; u.order = null; u.target = null; u.rallyT = 0; msg(G, `${sideName(G, u.side)} ${u.name} squad is routing!`); }
   if (u.routing) {
     let near = false; for (const e of G.U) if (e.side !== u.side && targetable(e) && e.type !== 'ship' && d2(u, e) < RULES.rallyDist) { near = true; break; }
@@ -836,10 +848,36 @@ function events(G: Battle) {
     for (const u of G.U) if (u.side === 1 && u.type !== 'turret' && u.x > W - 70) { u.ax = u.tx = u.x; u.ay = u.ty = u.y; }
   }
 }
+/** The swarm battle: send the next wave when it is due, and count the time an ace of yours spends at the core. */
+function swarmTick(G: Battle) {
+  const S = G.swarm!, core = G.U.find(u => u.type === 'ship' && u.side === 1);
+  if (G.t >= S.next) {
+    S.wave++; S.next += SWARM.every;
+    const live = G.U.filter(u => u.sw && alive(u)).length, n = Math.min(SWARM.perWave, SWARM.base + SWARM.grow * (S.wave - 1), SWARM.maxAlive - live);
+    const rank = Math.min(5, Math.floor((S.wave - 1) / SWARM.rankEvery)), gen = Math.min(3, 1 + Math.floor((S.wave - 1) / SWARM.genEvery)), squads: SquadDef[] = [];
+    for (let i = 0; i < n; i++) {
+      const edge = G.rng.int(3), x = edge === 0 ? W - 20 : G.rng.range(W * 0.45, W - 40), y = edge === 0 ? G.rng.range(40, H - 40) : edge === 1 ? 12 : H - 12;
+      squads.push({ ref: `w${S.wave}-${i}`, name: 'Swarm', variant: G.rng.chance(0.7) ? 'M' : 'A', suits: 5, rank, gen, ai: true, aggr: 2, swarm: true, x, y });
+    }
+    if (squads.length) { placeArmy(G, 1, { ship: false, squads, heroes: [] }, true); msg(G, `Wave ${S.wave}: ${squads.length} swarm units`); if (G.fx) fx(G, { k: 'txt', x: W - 140, y: 40, s: `WAVE ${S.wave}`, ttl: 2, col: '#cbd5e1' }); updVis(G); }
+  }
+  if (!core) return;
+  if (!S.open) { S.downed = 0; for (const u of G.U) if (u.sw) for (const x of u.suits) if (x.dead) S.downed++; if (S.downed >= SWARM.openAt) { S.open = true; msg(G, 'The swarm is thinning: the core is open. Send an ace in!'); if (G.fx) fx(G, { k: 'txt', x: core.x, y: core.y - 50, s: 'CORE OPEN', ttl: 2.5, col: '#fde047' }); } else { S.prog = 0; return; } }
+  const at = G.U.some(u => u.side === 0 && u.type === 'hero' && targetable(u) && d2(u, core) < core.rad + SWARM.reach);
+  if (at && !S.told) { S.told = true; msg(G, 'An ace has reached the core. Hold there!'); }
+  S.prog = at ? S.prog + DT : Math.max(0, S.prog - DT * 0.5);
+}
 const hasForce = (G: Battle, s: Side) => G.U.some(u => u.side === s && (u.type === 'hero' ? !u.dead && !u.gone : u.type === 'sq' && alive(u) && !u.routing));
 function end(G: Battle, outcome: BattleResult['outcome'], why: string) { if (!G.over) G.over = { outcome, why }; }
 function checkEnd(G: Battle) {
   const s0 = G.U.find(u => u.type === 'ship' && u.side === 0), s1 = G.U.find(u => u.type === 'ship' && u.side === 1);
+  if (G.swarm) {
+    if (s0 && s0.hp <= 0) return end(G, 'lose', 'your mothership was destroyed');
+    if (!hasForce(G, 0)) return end(G, 'lose', 'all your units were destroyed');
+    if (G.swarm.prog >= SWARM.need) return end(G, 'win', 'an ace reached the core');
+    if (G.t >= G.limit) end(G, 'lose', 'the swarm wore your army down');
+    return;
+  }
   if (s0 && s0.hp <= 0) return end(G, 'lose', 'your mothership was destroyed');
   if (!hasForce(G, 0)) return end(G, 'lose', 'all your units were destroyed or routed');
   if (G.type === 'scrap') {
@@ -860,6 +898,7 @@ export function step(G: Battle) {
   if (G.phase !== 'fight' || G.over) return;
   G.t += DT;
   events(G);
+  if (G.swarm) swarmTick(G);
   if ((G.visT -= DT) <= 0) { updVis(G); G.visT = 0.25; }
   if ((G.cmdT -= DT) <= 0) { G.cmdT = 4; for (const s of [0, 1] as Side[]) if (G.cmdAI[s]) commander(G, s); }
   for (const u of G.U) { if ((u.type !== 'sq' && u.type !== 'hero') || u.withdraw) continue; if ((u.aiT -= DT) <= 0) { u.aiT = 0.5; if (u.ai) think(G, u); else manual(G, u); } }

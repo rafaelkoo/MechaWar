@@ -166,6 +166,9 @@ function collect(G: Battle, u: Unit, en: Unit[]): boolean {
 }
 
 export function think(G: Battle, u: Unit) {
+  if (G.swarm && u.type === 'hero' && u.side === 0 && u.ref === G.swarm.by && G.swarm.open && u.state === 'idle' && !u.dead) { // the swarm battle: this ace goes for the core
+    const core = ship(G, 1); if (core) { walk(u, core.x - core.rad - 8, core.y); if (!u.target || d2(u, u.target) > 40) u.target = null; return; }
+  }
   if (u.type === 'hero' && heroThink(G, u)) return;
   if (!active(u)) return;
   const st = G.stance[u.side], en = visEnemies(G, u.side), home = ship(G, u.side), foe = ship(G, (1 - u.side) as Side);

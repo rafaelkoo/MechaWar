@@ -198,7 +198,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         c.memorial.push(`${p.name}, ${RANK_NAMES[p.rank]} — ${p.kills} kills — week ${c.week}`);
         c.heroes = c.heroes.filter(q => q !== h);
         pilots.push(`${p.name} was killed in action. The ${LINEAGES[h.suit.lineage].n} suit was lost with its pilot`);
-        if (c.lead?.id === h.id) { c.lead.fell = c.week; c.lead.last = { lineage: h.suit.lineage, gen: h.suit.gen }; pilots.push(`${p.name} was your main character. Their story ends here`); }
+        if (c.lead?.id === h.id) { c.lead.fell = c.week; c.lead.last = { lineage: h.suit.lineage, gen: h.suit.gen }; c.lead.lastPilot = { rank: p.rank, stats: { ...p.stats }, lineage: h.suit.lineage, gen: h.suit.gen, parts: { ...h.suit.parts } }; pilots.push(`${p.name} was your main character. Their story ends here`); }
         continue;
       }
       if (u.destroyed) { h.suit.repair = 2; h.suit.hpPct = 1; repairs += Math.round(value * 0.5 * fix); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }

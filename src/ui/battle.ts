@@ -1,7 +1,7 @@
 // Battle screen: draws the simulation on a canvas and turns mouse / touch input into orders.
 // It only reads the Battle state and calls the order functions, so the renderer can be replaced later.
 import { setNames, tr } from './i18n';
-import { DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN } from '../core/config';
+import { DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN, SWARM } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
 import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, neural } from '../sim/battle';
 import { esc } from './dom';
@@ -107,7 +107,14 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       if (u.side !== 0 && !u.vis[0] && G.phase === 'fight') continue;
       if (u.side !== 0 && G.phase === 'deploy' && u.type !== 'ship') continue;
       const C = o.colors[u.side] ?? THIRD_COL, fac = u.side === 2 ? '-third' : `-f${(o.factions ?? [0, 1])[u.side]}`;
-      if (u.type === 'ship') {
+      if (u.type === 'ship' && G.swarm && u.side === 1) { // the swarm's core: a ring that pulses, sealed (grey) or open (yellow), with the breach progress
+        const S = G.swarm, open = S.open, pulse = 1 + 0.06 * Math.sin(G.t * 3), r = u.rad * pulse;
+        cx.beginPath(); cx.arc(u.x, u.y, r, 0, Math.PI * 2); cx.fillStyle = '#1e293b'; cx.fill(); cx.lineWidth = 3 * lw; cx.strokeStyle = open ? '#fde047' : '#94a3b8'; cx.stroke();
+        cx.beginPath(); cx.arc(u.x, u.y, r * 0.55, 0, Math.PI * 2); cx.fillStyle = open ? '#fde04755' : '#47556988'; cx.fill();
+        cx.setLineDash([4 * lw, 4 * lw]); cx.beginPath(); cx.arc(u.x, u.y, u.rad + SWARM.reach, 0, Math.PI * 2); cx.strokeStyle = open ? '#fde047aa' : '#94a3b855'; cx.lineWidth = 1.2 * lw; cx.stroke(); cx.setLineDash([]);
+        if (open && S.prog > 0) { cx.beginPath(); cx.arc(u.x, u.y, u.rad + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, S.prog / SWARM.need)); cx.strokeStyle = '#4ade80'; cx.lineWidth = 4 * lw; cx.stroke(); }
+        lab(u.x, u.y, open ? 'CORE OPEN' : 'CORE SEALED', '#e6edf3', -u.rad - 10);
+      } else if (u.type === 'ship') {
         const fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 30, Wd = 13, sp = sprite('ship' + fac, 'ship');
         if (sp) drawSprite(cx, sp, u.x, u.y, fx, fy, SPRITE_LEN.ship);
         else { cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
@@ -287,7 +294,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (G.cps.length) extra = ` · Objective ${Math.floor(G.score[0])} – ${Math.floor(G.score[1])} (first to ${RULES.capTarget})`;
     else if (G.type === 'hold') extra = ` · Hold for ${fmt(Math.max(0, G.holdT - G.t))}`;
     else if (G.type === 'scrap') extra = ` · Salvage banked ${G.banked.length} · piles left ${G.piles.filter(p => !p.taken).length} · ${fmt(Math.max(0, G.limit - G.t))} left`;
-    q('.stat').textContent = `${fmt(G.t)} · Your ship ${pct(s0)}${G.type === 'scrap' ? '' : ' · Enemy ship ' + pct(s1)}${extra}`;
+    if (G.swarm) extra = ` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${SWARM.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
+    q('.stat').textContent = `${fmt(G.t)} · Your ship ${pct(s0)}${G.type === 'scrap' || G.swarm ? '' : ' · Enemy ship ' + pct(s1)}${extra}`;
     const L = [...sel].filter(alive); let h = '';
     if (L.length === 1) {
       const u = L[0], ammo = u.wp.map(x => `${esc(x.w.n)}${isFinite(x.max) ? ` ${Math.ceil(x.ammo)}/${x.max}` : ''}`).join(' · ');

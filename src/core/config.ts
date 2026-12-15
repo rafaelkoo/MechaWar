@@ -104,6 +104,15 @@ export const NEURAL = { gen: 8, steps: [0.5, 0.8] };
 export const AWAKEN = { gen: 9, hp: 0.4, t: 20, att: 3, def: 3 };
 /** Resonance field (Gen 10): once a battle, for `t` s within `rad` m of the suit: no ranged shot hits a friendly unit, and enemy units cannot fire. */
 export const RESONANCE = { gen: 10, t: 8, rad: 60 };
+/**
+ * The swarm battle (main menu): every ace ever kept, plus a fixed army of veteran squads, against endless waves of light, fearless swarm units.
+ * The core is sealed until `openAt` swarm suits have been destroyed. Then win by keeping an ace at the core (within `coreR` + `reach` m) for `need` seconds; lose if the mothership falls, the army is gone, or `limit` seconds pass.
+ * Waves: the first at `first` s, then every `every` s; `base` + `grow` × wave squads (at most `perWave`), never more than `maxAlive` swarm squads at once,
+ * rank +1 every `rankEvery` waves and a generation every `genEvery`. Swarm suits have `hp` of an ordinary suit's health and move `speed` × as fast.
+ * `army`: the squads that fly with the aces, whatever the number of aces (like the film: a mass fleet around a few named machines). The AI sends `breaker` in once the core is open.
+ */
+export const SWARM = { openAt: 400, need: 15, reach: 22, limit: 900, coreHp: 40000, coreArm: 6, coreR: 46, first: 8, every: 18, base: 8, grow: 3, perWave: 20, maxAlive: 40, rankEvery: 2, genEvery: 3, hp: 0.7, speed: 1.35,
+  army: { A: 6, M: 2, H: 3, S: 2, B: 1, T: 2 } as Record<string, number>, rank: 3, gen: 3 };
 export const LIMITER = { t: 12, after: 8, cd: 45, att: 3, def: 2, melee: 1.4, shot: 1.15, speed: 1.3, xAtt: 1, xDef: 3, xSpeed: 0.7 };
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
 export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5 };

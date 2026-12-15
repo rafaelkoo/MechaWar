@@ -1,6 +1,6 @@
 // Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
 import { DT, RNG, RULES } from '../src/core/config';
-import type { ArmyDef, BattleResult, Campaign, Mission, SquadDef, VarKey } from '../src/core/types';
+import type { ArmyDef, BattleResult, Campaign, Life, Mission, SquadDef, VarKey } from '../src/core/types';
 import { RICH, TALENTS, TALENT_CAP, TALENT_KEYS, aceMods, gainTalent, gift, giftOf, inherit, leadFate, leadMods, lifeRecord, lifeTitle, newLead, talentOffer, teach } from '../src/campaign/life';
 import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
@@ -900,6 +900,40 @@ import { neural, shoot, useOverdrive, useResonance } from '../src/sim/battle';
   if (!after) throw new Error('shots should hit again once the field closes');
   parse(JSON.stringify(c));
   console.log(`gen 7-10: Gen 10 suit health ${sp.hp}, Piloting need ${sp.req}; overdrive defence +${OVERDRIVE.def}; neural link 0/1/2; awakening attack ${a0} → ${a1}; resonance field: 0 of ${shots} shots hit inside, ${after} after`);
+}
+
+/* ---------- the swarm battle: every kept ace, a core that must be reached ---------- */
+import { SWARM } from '../src/core/config';
+import { swarmRoster, swarmSetup } from '../src/campaign/swarm';
+{
+  // a finished run now keeps the main character as a pilot and every ace's parts
+  const lc = newCampaign('Life', 0, 8100, false, { forge: 3 }); newLead(lc, 'Neil Varga', 'A', 'ice', 'eye'); lc.funds = 1e6;
+  const lp = lc.pending.find(p => p.lead) ?? { squadId: lc.squads.find(q => q.id === lc.lead!.squad)!.id, name: 'Neil Varga', path: 'ace' as const, lineage: 'blade' as const, lead: true }; if (!lc.pending.includes(lp)) lc.pending.push(lp); promote(lc, lp, 'new');
+  const rec = lifeRecord(lc)!; if (!rec.pilot || rec.pilot.gen !== 4 || !rec.aces?.[0]?.parts) throw new Error(`a finished life should keep the main character's pilot and each ace's parts: ${JSON.stringify(rec.pilot)}`);
+  const st = (k: number) => ({ re: k, pi: k + 1, sh: k, me: k, en: k, co: 4 });
+  const life = (i: number, gen: number, extra: { name: string }[] = []): Life => ({ id: `L${i}`, name: `Lead ${i} Morrow`, title: 'x', how: 'won', week: 9, nature: 'ice', talents: {}, story: [], kills: 0, missions: 0, life: 1, commander: 'C',
+    pilot: { rank: 5, stats: st(10), lineage: 'blade', gen, parts: { head: 3, gen: 3, legs: 3, bp: 'thr', w1: 'saber', w1t: 3, w2: 'mg', w2t: 2 } },
+    aces: [{ name: `Lead ${i} Morrow`, rank: 5, lineage: 'blade', gen, stats: st(10) }, { name: `Wing ${i} Holt`, rank: 5, lineage: 'general', gen, stats: st(9) }, ...extra.map(e => ({ name: e.name, rank: 4, lineage: 'fortress' as const, gen, stats: st(8) }))] });
+  const old: Life = { ...life(9, 2), pilot: undefined, suit: { lineage: 'marksman', gen: 2 } };
+  const lives = [old, life(1, 3, [{ name: 'Wing 1 Holt' }]), life(2, 6, [{ name: 'Rook Cho' }])];
+  const roster = swarmRoster(lives);
+  if (roster.length !== 7 || roster[0].name !== 'Lead 2 Morrow' || !roster[0].lead || new Set(roster.map(a => a.name)).size !== roster.length || roster.find(a => a.name === 'Lead 9 Morrow')?.gen !== 2) throw new Error(`the roster should hold every kept ace once, latest main character first: ${roster.map(a => a.name)}`);
+  if (swarmRoster([]).length) throw new Error('no kept lives, no aces');
+  const { setup } = swarmSetup(lives, 4242); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [true, true];
+  const nSq = Object.values(SWARM.army).reduce((a, b) => a + b, 0);
+  if (setup.armies[0].squads.length !== nSq || setup.armies[0].heroes.length !== roster.length || setup.armies[0].heroes.some(h => h.spec.hp <= 0)) throw new Error('the swarm army should be every kept ace and a fixed set of squads');
+  if (swarmSetup([...lives, life(3, 3), life(4, 3)], 1).setup.armies[0].squads.length !== nSq) throw new Error('the squads should not depend on the number of aces');
+  const G = createBattle(setup), core = G.U.find(u => u.type === 'ship' && u.side === 1)!;
+  const hp0 = core.hp; const shooter = G.U.find(u => u.side === 0 && u.type === 'hero')!; for (let i = 0; i < 30; i++) shoot(G, shooter, shooter.wp[0], core, { mult: 50 });
+  if (core.hp !== hp0) throw new Error('the core should not take damage');
+  // sealed: an ace at the core does not count yet
+  shooter.x = core.x - core.rad - 5; shooter.y = core.y; for (let i = 0; i < 20 * 3; i++) step(G); if (G.swarm!.prog > 0 || G.swarm!.open) throw new Error('the core should be sealed at first');
+  let k = 0; while (!G.over && k++ < 20 * 60 * 16) step(G);
+  const res = result(G); if (!G.swarm!.wave || (res.outcome === 'win' && (!G.swarm!.open || G.swarm!.downed < SWARM.openAt))) throw new Error(`a swarm win should need the core open: ${res.outcome} ${G.swarm!.downed}`);
+  // waves keep coming, and time runs out
+  const H2 = createBattle({ ...swarmSetup([life(5, 1)], 9).setup, fx: false, skipDeploy: true, cmdAI: [true, true] }); H2.limit = 60; let j = 0; while (!H2.over && j++ < 20 * 120) step(H2);
+  if (H2.over?.outcome === 'win' || H2.swarm!.wave < 3) throw new Error(`a short swarm battle should not be won and should send waves: ${H2.over?.outcome} wave ${H2.swarm!.wave}`);
+  console.log(`swarm: ${roster.length} kept aces + ${nSq} squads; ${res.outcome} in ${Math.round(G.t)} s after ${G.swarm!.wave} waves, ${G.swarm!.downed} swarm suits destroyed (core opens at ${SWARM.openAt})`);
 }
 
 /* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */

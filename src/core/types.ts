@@ -6,7 +6,7 @@ export type Lineage = 'general' | 'blade' | 'marksman' | 'raider' | 'fortress' |
 export type VarKey = 'A' | 'M' | 'H' | 'S' | 'B' | 'T';
 export type Stance = 'advance' | 'hold' | 'fallback' | 'protect' | 'objective' | 'allout';
 export type Pursuit = 'ask' | 'judge' | 'always' | 'never';
-export type MType = 'assault' | 'capture' | 'hold' | 'hunt' | 'scrap' | 'story' | 'skirmish';
+export type MType = 'assault' | 'capture' | 'hold' | 'hunt' | 'scrap' | 'story' | 'skirmish' | 'swarm';
 
 export interface Stats { re: number; pi: number; sh: number; me: number; en: number; co: number }
 
@@ -64,8 +64,11 @@ export interface Mission {
 /** A finished life, as it is kept for the lives that follow: in the campaign while a run lasts, and outside it between runs. `aces` are the aces who flew with them at the end. */
 export interface Life {
   id: string; name: string; title: string; how: string; week: number; nature: string; talents: Record<string, number>; story: { w: number; t: string }[]; kills: number; missions: number; life: number; commander: string;
-  suit?: { lineage: Lineage; gen: number }; aces?: { name: string; rank: number; lineage: Lineage; gen: number; stats: Stats; learned?: string }[];
+  suit?: { lineage: Lineage; gen: number }; aces?: { name: string; rank: number; lineage: Lineage; gen: number; stats: Stats; learned?: string; parts?: SuitParts }[];
+  /** The main character as a pilot when the life ended (alive, or at the moment they were killed), for the swarm battle. */
+  pilot?: PilotSnap;
 }
+export interface PilotSnap { rank: number; stats: Stats; lineage: Lineage; gen: number; parts: SuitParts }
 /** A choice waiting for the player at the base: a talent for the main character (one of `keys`), or one of the main character's talents for an ace to learn. */
 export type Pick = { kind: 'talent'; keys: string[]; tier: number } | { kind: 'teach'; hero: string; keys: string[] };
 export interface ShopItem { id: string; price: number }
@@ -82,7 +85,7 @@ export interface Lead {
   /** Talents held, by level (1 to 3). `talent` is the single talent of saves from before talents could be gathered. `life` counts the lives of this line, `heirOf` names the one before. */
   talents?: Record<string, number>; life?: number; heirOf?: string;
   /** `last`: the custom suit they flew, kept when they are killed. `suit`: the successor machine promised to them, built in the same style and generation as their predecessor's. */
-  last?: { lineage: Lineage; gen: number }; suit?: { lineage: Lineage; gen: number };
+  last?: { lineage: Lineage; gen: number }; suit?: { lineage: Lineage; gen: number }; /** The main character as a pilot at the moment they were killed. */ lastPilot?: PilotSnap;
   bonds?: Record<string, { name: string; n: number; lost?: number }>; mood?: { k: string; left: number }; story?: { w: number; t: string }[];
   n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
@@ -120,7 +123,7 @@ export interface HeroSpec {
   attMod: number; defMod: number; shield: boolean; /** The shield covers every side, not only the front. */ shieldAll?: boolean; /** Gen 6 and later: the Limiter release. */ limiter?: boolean; /** The suit's generation: later systems (Gen 7 to 10) follow it. */ sgen?: number; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
-export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number }
+export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number; /** A unit of the swarm: light, fast, never breaks. */ swarm?: boolean }
 export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;

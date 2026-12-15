@@ -12,14 +12,14 @@ import { SQUAD_RANK_XP } from '../core/config';
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
 const NOUN = ['Anvil', 'Harbour', 'Lantern', 'Ridge', 'Crossing', 'Orchard', 'Gate', 'Spire', 'Reach', 'Foundry', 'Causeway', 'Hollow'];
 const AREAS = ['Kessel junkyard', 'the Varn wreck field', 'Old Harrow depot', 'the Salt Flats graveyard', 'Tannis breaker yard'];
-export const TYPE_NAMES: Record<MType, string> = { assault: 'Assault', capture: 'Capture', hold: 'Hold the line', hunt: 'Rival hunt', scrap: 'Scrap collection', story: 'Story mission', skirmish: 'Skirmish' };
+export const TYPE_NAMES: Record<MType, string> = { assault: 'Assault', capture: 'Capture', hold: 'Hold the line', hunt: 'Rival hunt', scrap: 'Scrap collection', story: 'Story mission', skirmish: 'Skirmish', swarm: 'The Swarm' };
 const TYPE_DESC: Record<MType, string> = {
   assault: 'Destroy the enemy mothership, or break every enemy unit.',
   capture: `Hold the three marked points. First side to ${RULES.capTarget} objective points wins.`,
   hold: `A larger force is coming. Keep your mothership alive for ${RULES.holdT / 60} minutes.`,
   hunt: 'A known enemy ace is in this force. Bring them down for a bigger bounty.',
   scrap: 'Collect salvage from the piles and bring it back to your ship. Low pay, low risk, and once in a long while a real find.',
-  story: 'A decisive battle. Winning it moves the war forward.', skirmish: '',
+  story: 'A decisive battle. Winning it moves the war forward.', skirmish: '', swarm: '',
 };
 
 /** The enemy force of a contract. A war level (`war`) adds squads and suit generations on top of what the stars and the week give. */

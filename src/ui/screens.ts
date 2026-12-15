@@ -114,7 +114,7 @@ export function suitOverlay(gen: number, bp: string, hl: string): string {
     gen >= 9 ? '<circle class="ov-halo" cx="100" cy="34" r="24"/>' : '',
     gen >= 10 ? '<path class="ov-wing" d="M84 62c-30-30-60-36-78-30c18 10 30 26 34 48c12-10 26-14 44-18z"/><path class="ov-wing" d="M116 62c30-30 60-36 78-30c-18 10-30 26-34 48c-12-10-26-14-44-18z"/>' : '',
   ].join('');
-  return `<svg class="ov gen${gen >= 7 ? ' od' : ''}" viewBox="0 0 200 200" aria-hidden="true"><g>${g}</g><g class="ovg${k('bp')}">${drones[bp] ?? ''}</g></svg>`;
+  return `<svg class="sov gen${gen >= 7 ? ' od' : ''}" viewBox="0 0 200 200" aria-hidden="true"><g>${g}</g><g class="ovg${k('bp')}">${drones[bp] ?? ''}</g></svg>`;
 }
 
 /** A mothership from above, drawn by its parts (Mk 1 to 3 each): a longer hull, more defence turrets, a heavier cannon, more engines, more hangar pods. */

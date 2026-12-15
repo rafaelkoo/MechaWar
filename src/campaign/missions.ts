@@ -5,7 +5,7 @@ import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
 import { heroDef, heroReady, nid, recordEffects, roll } from './state';
 import { typicalGains } from '../core/levels';
-import { leadFate, leadMods } from './life';
+import { aceMods, leadFate } from './life';
 import { SQUAD_RANK_XP } from '../core/config';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
@@ -70,8 +70,25 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
 export const armyLevel = (c: Campaign) => Math.min(4, 1 + Math.floor(c.rep / 2));
 /** True when a contract is far enough below the army's level that it only gives part of the Road to Ace progress. Story missions and rival hunts always count in full. */
 export const tooEasy = (c: Campaign, m: Mission) => m.type !== 'story' && m.type !== 'hunt' && m.diff <= armyLevel(c) - EASY_GAP;
+/** What a contract's reward is worth: it follows the stars. 1 and 2 stars common, 3 rare, 4 and 5 legendary. */
+export const lootTier = (m: Mission) => (m.diff <= 2 ? 0 : m.diff === 3 ? 1 : 2);
+/**
+ * Every contract but a salvage run and the final battle shows a reward before it is taken: funds, a rare part, or a talent for the main character.
+ * It is fixed from the contract's own seed. While the main character lives there is always at least one talent on the board.
+ */
+function setLoot(c: Campaign) {
+  const alive = !!c.lead && !c.lead.fell && !c.lead.end, fresh = c.board.filter(m => m.type !== 'scrap' && !m.final && !m.loot);
+  for (const m of fresh) { const x = new RNG(m.seed ^ 0x10075).next(); m.loot = { k: alive && (m.type === 'story' || x < 0.4) ? 'talent' : x < 0.7 ? 'part' : 'funds', tier: lootTier(m) }; }
+  if (alive && fresh.length && !c.board.some(m => m.loot?.k === 'talent')) fresh[c.week % fresh.length].loot!.k = 'talent';
+}
 export function genBoard(c: Campaign) {
   roll(c, r => {
+    if (c.final) { // the front is at one end: nothing is left but the battle that decides the war
+      const m = mission(c, r, 'story', 5); m.story = ECON.storyWeeks.length; m.final = c.final; m.intel = 2; m.third = undefined;
+      m.name = c.final === 'attack' ? 'The Last Line' : 'The Last Stand';
+      m.desc = c.final === 'attack' ? 'The enemy army has nothing left but this base. Win here and the war is won. Lose and they take ground back.' : 'Hostile forces hold almost everything. Hold here and they are thrown back. Lose and the war is lost.';
+      c.board = [m];
+    } else {
     const base = armyLevel(c), types: MType[] = ['assault', 'assault', 'capture', 'hold'];
     const keep = c.board.filter(m => m.type === 'story');
     c.board = [mission(c, r, 'scrap', 0)];
@@ -84,7 +101,8 @@ export function genBoard(c: Campaign) {
     if (known.length && r.chance(0.45)) { const t = r.pick(known), m = mission(c, r, 'hunt', Math.max(2, base)); m.hunt = t.id; m.rivals = [t.id]; m.intel = 2; m.name = `Hunt: ${t.pilot.name}`; c.board.push(m); }
     const next = c.storyDone + 1;
     if (keep.length) c.board.push(...keep);
-    else if (next <= ECON.storyWeeks.length && c.week >= ECON.storyWeeks[next - 1]) { const m = mission(c, r, 'story', 2 + next); m.story = next; m.intel = 2; m.name = ['The Breakthrough', 'The Long Ridge', 'The Last Line'][next - 1]; c.board.push(m); }
+    else if (next < ECON.storyWeeks.length && c.week >= ECON.storyWeeks[next - 1]) { const m = mission(c, r, 'story', 2 + next); m.story = next; m.intel = 2; m.name = ['The Breakthrough', 'The Long Ridge'][next - 1]; c.board.push(m); } // the last great battle is the final one, and comes when the front says so
+    }
     if (c.week >= 6 && !c.bpOffer) { const free = LINEAGE_KEYS.filter(l => l !== 'general' && !c.blueprints.includes(l)); if (free.length) c.bpOffer = r.pick(free); }
     const stock = ['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2', 'bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare'];
     const top = ['w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3'];
@@ -93,7 +111,10 @@ export function genBoard(c: Campaign) {
     c.shop = basics.map(id => ({ id, price: 0 }));
     while (c.shop.length < basics.length + 5) { const id = c.week >= 6 && r.chance(0.2) ? r.pick(top) : r.pick(stock); if (!seen.has(id)) { seen.add(id); c.shop.push({ id, price: 0 }); } }
   });
+  setLoot(c);
 }
+/** The parts a contract can give as its reward, by tier. */
+export const LOOT_PARTS = [['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2'], ['w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3']];
 
 export interface Selection { squads: string[]; heroes: string[] }
 const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, xp: p.rank ? SQUAD_RANK_XP[p.rank - 1] : 0, gains: typicalGains(p.variant, p.rank), elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
@@ -136,7 +157,7 @@ const STORY: Record<'blood' | 'mercy' | 'even', string>[] = [
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
   const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
-    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = heroDef(h); if (h.id !== c.lead?.id) return d; const md = leadMods(c, all.map(q => q.id)); return { ...d, spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, lead: leadSafe(c, m), fate: lastStory(m) ? leadFate(c) : 0 }; }) }; // Headquarters sets how many aces can fly in one mission
+    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = heroDef(h), mine = h.id === c.lead?.id, md = aceMods(c, h, all.map(q => q.id)); if (!mine && !md.att && !md.def) return d; return { ...d, spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, ...(mine ? { lead: leadSafe(c, m), fate: lastStory(m) ? leadFate(c) : 0 } : {}) }; }) }; // Headquarters sets how many aces can fly in one mission
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
   const foe: ArmyDef = { ship: m.type !== 'scrap' && m.foe !== 'third', squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third })) };
   const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],

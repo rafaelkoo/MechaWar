@@ -195,7 +195,7 @@ export const ZH: Record<string, string> = {
   'Salvage run:': '回收行動：', 'The Breakthrough': '突破戰', 'The Long Ridge': '長嶺之戰', 'Hunt:': '狩獵：',
   // ---- after-battle report
   '# kills': '擊墜 #', '# kill': '擊墜 #', 'Suits lost': '損失機體', 'Units levelled up': '升級單位', 'Enemy suits shot down': '擊墜敵機', 'Lv #': '# 級', 'Lv # ▲ #': '# 級 ▲ # 級', 'Lv # ▼ #': '# 級 ▼ # 級', '~ ▲ ~': '~ ▲ ~',
-  'Killed in action': '陣亡', 'Suit destroyed': '機體被毀', 'In service': '仍可作戰', 'Lost in this battle': '本場損失', 'Empty place': '空缺', '# of # suits left, # lost': '剩餘 # / # 機，損失 # 機', 'Suit health #%': '機體狀態 #%', 'Withdrew early: half XP': '提早撤出：經驗減半', '# loads of scrap sold': '售出 # 批廢料', '+# XP': '+# 經驗', 'dodged # shots': '閃避 # 發',
+  'Killed in action': '陣亡', 'Suit destroyed': '機體被毀', 'In service': '仍可作戰', 'Lost in this battle': '本場損失', 'Empty place': '空缺', '# of # suits left, # lost, # recovered': '剩餘 # / # 機，損失 # 機，回收 # 機', 'Recovered after the win': '戰後回收', 'Suit health #%': '機體狀態 #%', 'Withdrew early: half XP': '提早撤出：經驗減半', '# loads of scrap sold': '售出 # 批廢料', '+# XP': '+# 經驗', 'dodged # shots': '閃避 # 發',
   'lost # suit': '損失 # 機', 'lost # suits': '損失 # 機', 'no losses': '無損失', 'lost a level to green replacements': '因補入新兵而降一級',
   '@ beat @ with ~ and earned:': '@ 以~擊敗 @，取得：', '~ ~ weapon.': '~~武器。', '@ grew from how they fought:': '@ 從戰鬥方式中成長：',
   '@ is dead.': '@ 已陣亡。', '@ is getting stronger': '@ 正在變強', '@ is injured and misses the next mission': '@ 負傷，缺席下次任務',

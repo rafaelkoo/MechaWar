@@ -213,6 +213,23 @@ import { endWeek } from '../src/campaign/postbattle';
   const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
   const rep = applyResult(c, m, result(G)), rows = rep.units ?? [];
   if (rows.length !== before.size) throw new Error(`the debrief should have a row for each of the ${before.size} squads, got ${rows.length}`);
-  for (const r of rows) { const b = before.get(r.name)!, s = c.squads.find(q => q.name === r.name)!; if (r.was !== b.suits || r.now !== s.suits || r.lv0 !== b.rank || r.lv1 !== s.rank || (r.lv1 > r.lv0) !== (r.ups.length > 0)) throw new Error('debrief row does not match the squad: ' + JSON.stringify(r)); }
+  for (const r of rows) { const b = before.get(r.name)!, s = c.squads.find(q => q.name === r.name)!; if (r.was !== b.suits || r.now + r.back !== s.suits || r.lv0 !== b.rank || r.lv1 !== s.rank || (r.lv1 > r.lv0) !== (r.ups.length > 0)) throw new Error('debrief row does not match the squad: ' + JSON.stringify(r)); }
   console.log(`debrief rows: ${rows.length} squads, ${rows.reduce((a, r) => a + r.was - r.now, 0)} suits lost, ${rows.filter(r => r.lv1 > r.lv0).length} levelled up`);
+}
+
+/* ---------- after a won battle, half of each squad's lost suits come back; after a lost one, none ---------- */
+{
+  const c0 = newCampaign('Recover', 0, 717); genBoard(c0);
+  const m = c0.board.find(x => x.diff === 2)!, setup = buildSetup(c0, m, { squads: c0.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
+  const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const res = result(G), left = new Map(res.units.filter(u => u.side === 0 && u.type === 'sq').map(u => [u.ref, u.suits]));
+  const run = (outcome: 'win' | 'lose') => { const c: typeof c0 = JSON.parse(JSON.stringify(c0)); applyResult(c, c.board.find(x => x.id === m.id)!, { ...JSON.parse(JSON.stringify(res)), outcome }); return c; };
+  const won = run('win'), lostC = run('lose'); let fell = 0, back = 0;
+  for (const s of c0.squads) {
+    const f = s.suits - left.get(s.id)!, w = won.squads.find(q => q.id === s.id)!, l = lostC.squads.find(q => q.id === s.id)!; fell += f; back += w.suits - left.get(s.id)!;
+    if (w.suits !== left.get(s.id)! + Math.floor(f * ECON.recover)) throw new Error(`${s.name} lost ${f} suits in a won battle and should get ${Math.floor(f * ECON.recover)} back, has ${w.suits}`);
+    if (l.suits !== left.get(s.id)!) throw new Error('nothing should be recovered after a lost battle');
+  }
+  if (!fell) throw new Error('the recovery test needs a battle with losses');
+  console.log(`field recovery: ${fell} suits lost in the battle, ${back} recovered after a win, 0 after a defeat`);
 }

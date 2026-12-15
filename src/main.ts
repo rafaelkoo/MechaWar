@@ -232,20 +232,20 @@ function unitRow(u: UnitLine): string {
   const lv = u.lv1 > u.lv0 ? `<span class="lv up">${nm(u.lv0)} ▲ ${ace ? nm(u.lv1) : u.lv1}</span>` : u.lv1 < u.lv0 ? `<span class="lv down">${nm(u.lv0)} ▼ ${u.lv1}</span>` : `<span class="lv">${nm(u.lv1)}</span>`;
   const state = ace
     ? (u.out === 'kia' ? '<b class="bad">Killed in action</b>' : u.out === 'destroyed' ? '<b class="bad">Suit destroyed</b>' : `<span class="hpb${pct < 35 ? ' low' : ''}" role="img" aria-label="Suit health ${pct}%"><i style="width:${pct}%"></i></span><b>${pct}%</b>`)
-    : `<span class="pips" role="img" aria-label="${u.now} of 5 suits left, ${lost} lost">${[0, 1, 2, 3, 4].map(i => `<i class="${i < u.now ? 'on' : i < u.was ? 'lost' : ''}"></i>`).join('')}</span>${lost ? `<b class="bad">−${lost}</b>` : ''}`;
+    : `<span class="pips" role="img" aria-label="${u.now} of 5 suits left, ${lost} lost, ${u.back} recovered">${[0, 1, 2, 3, 4].map(i => `<i class="${i < u.now ? 'on' : i < u.now + u.back ? 'back' : i < u.was ? 'lost' : ''}"></i>`).join('')}</span>${lost ? `<b class="bad">−${lost}</b>` : ''}${u.back ? `<b class="good">+${u.back}</b>` : ''}`;
   const chips = [...n].map(([k, c]) => `<em>+${c} ${STAT_LABEL[k as keyof typeof STAT_LABEL]}</em>`).join('') + (ace && u.xp ? `<em class="n">+${u.xp} XP</em>` : '');
   const quiet = !lost && u.lv1 === u.lv0 && !u.notes.length && !u.out && !ace;
   return `<div class="ur${quiet ? ' quiet' : ''}${ace ? ' ace' : ''}"><span class="ur-n"><b>${esc(u.name)}</b><i>${esc(ace ? `${u.type} · Ace` : u.type)}</i></span><span class="ur-p">${state}</span>${lv}<span class="chips">${chips}</span><span class="ur-k">${u.kills} kill${u.kills === 1 ? '' : 's'}</span>${u.notes.length ? `<span class="ur-x">${u.notes.map(esc).join(' · ')}</span>` : ''}</div>`;
 }
 function armyPanel(r: Report): string {
   const us = r.units ?? [], sq = us.filter(u => u.kind === 'sq'), was = sq.reduce((a, u) => a + u.was, 0), lost = sq.reduce((a, u) => a + u.was - u.now, 0);
-  const ups = us.filter(u => u.lv1 > u.lv0).length, kills = us.reduce((a, u) => a + u.kills, 0), notes = r.sections.find(q => q.h === 'Your army')?.lines ?? [];
+  const back = sq.reduce((a, u) => a + u.back, 0), ups = us.filter(u => u.lv1 > u.lv0).length, kills = us.reduce((a, u) => a + u.kills, 0), notes = r.sections.find(q => q.h === 'Your army')?.lines ?? [];
   const tile = (v: string, l: string, cls = '') => `<div class="tile ${cls}"><b>${v}</b><span>${l}</span></div>`;
   return `<div class="pan"><div class="lbl">Your army</div>
-    <div class="tiles">${tile(`${lost} / ${was}`, 'Suits lost', lost ? 'bad' : '')}${tile(String(ups), 'Units levelled up', ups ? 'good' : '')}${tile(String(kills), 'Enemy suits shot down')}</div>
+    <div class="tiles">${tile(`${lost} / ${was}`, 'Suits lost', lost ? 'bad' : '')}${tile(String(back), 'Recovered after the win', back ? 'good' : '')}${tile(String(ups), 'Units levelled up', ups ? 'good' : '')}${tile(String(kills), 'Enemy suits shot down')}</div>
     ${notes.map(l => `<p class="small dim">${esc(l)}</p>`).join('')}
     <div class="urs">${us.map(unitRow).join('')}</div>
-    <p class="key small dim"><span class="pips"><i class="on"></i></span> In service <span class="pips"><i class="lost"></i></span> Lost in this battle <span class="pips"><i></i></span> Empty place</p></div>`;
+    <p class="key small dim"><span class="pips"><i class="on"></i></span> In service <span class="pips"><i class="back"></i></span> Recovered after the win <span class="pips"><i class="lost"></i></span> Lost in this battle <span class="pips"><i></i></span> Empty place</p></div>`;
 }
 function report(r: Report): string {
   const title = r.outcome === 'win' ? 'Mission complete' : r.outcome === 'lose' ? 'Mission failed' : r.outcome === 'retreat' ? 'Retreated' : 'Draw';

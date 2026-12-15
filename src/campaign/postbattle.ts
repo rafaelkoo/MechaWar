@@ -1,5 +1,5 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
-import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
+import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { genBoard, tooEasy } from './missions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
@@ -83,6 +83,15 @@ export function featsOf(u: UnitResult, kills0: number, kills1: number, fallen: n
 }
 const featText = (f: [string, number][]) => f.map(([k, n]) => (n > 1 ? `${FEATS[k]} ×${n}` : FEATS[k])).join(', ');
 function award(p: Pilot, f: [string, number][]): number { let n = 0; p.feats ??= {}; for (const [k, v] of f) { p.feats[k] = (p.feats[k] ?? 0) + v; n += v * RULES.featPoint; } return n; }
+/** A third-force ace: a Legend in a Gen 3 suit with the best parts. Far better than a squad suit, and better than most aces. */
+export function thirdAce(c: Campaign, r: RNG, name = ''): Hero {
+  const lin = r.pick(LINEAGE_KEYS.filter(l => l !== 'fortress')), f = LINEAGES[lin], blade = lin === 'blade';
+  if (!name) { name = pilotName(r); for (let i = 0; i < 8 && [...c.rivals, ...c.heroes].some(q => q.pilot.name === name); i++) name = pilotName(r); }
+  const h = newHero(c, name, 5, { re: 10 + r.int(2), pi: Math.max(f.req + 3, 9 + r.int(2)), sh: blade ? 6 : 10 + r.int(2), me: blade ? 11 : 7 + r.int(2), en: 10 + r.int(2), co: 5 }, lin, '#e879f9', true);
+  h.third = true; h.suit.gen = 3; Object.assign(h.suit.parts, { head: 3, gen: 3, legs: 3, w1t: 3, w2t: 3 });
+  h.pilot.stats.pi = Math.min(12, Math.max(h.pilot.stats.pi, suitSpec(h.pilot, h.suit).req)); // they can fly what they are given
+  return h;
+}
 export const KIN = ['brother', 'sister', 'son', 'daughter', 'childhood friend', 'old wingmate'];
 /** A relative or friend of an ordinary enemy pilot you killed: trains for a few weeks, then flies as an enemy ace with a grudge. */
 export function kinAce(c: Campaign, variant: VarKey, rel: string, name: string, killer: Hero | undefined, r: RNG): Hero {
@@ -103,8 +112,9 @@ export function avenger(c: Campaign, dead: Hero, killer: Hero | undefined, r: RN
   const dp = dead.pilot, cap = dp.rank >= 5 ? 12 : 10, st = { ...dp.stats }; for (const k of HERO_KEYS) st[k] = Math.floor(st[k]);
   const order: StatKey[] = ['re', st.me > st.sh ? 'me' : 'sh', 'pi', 'en', st.me > st.sh ? 'sh' : 'me', 'co'];
   for (let n = ECON.avengeGain, i = 0; n > 0 && i < 24; i++) { const k = order[i % order.length]; if (st[k] < cap) { st[k]++; n--; } }
-  const h = newHero(c, name, Math.max(4, dp.rank), st, dead.suit.lineage, RIVAL_COLS[c.rivals.length % RIVAL_COLS.length], true);
+  const h = newHero(c, name, Math.max(4, dp.rank), st, dead.suit.lineage, dead.third ? dead.suit.col : RIVAL_COLS[c.rivals.length % RIVAL_COLS.length], true);
   h.pilot.xp = Math.max(h.pilot.xp, dp.xp); h.suit.gen = dead.suit.gen;
+  if (dead.third) { h.third = true; h.suit.parts = { ...dead.suit.parts }; } // the third force looks after its own
   if (killer) h.pilot.scars.push({ k: 'grudge', vs: killer.id, vsName: killer.pilot.name });
   h.avenges = { name: dp.name, rel, by: killer ? killer.pilot.name : '', week: c.week };
   h.history.push(`Week ${c.week}: took up arms after ${dp.name} was killed by ${killer ? killer.pilot.name : 'your army'}`);
@@ -128,7 +138,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   let bounty = 0, shares = 0, repairs = 0, enemyDown = 0;
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
-    const fallen = [0, 1].map(s => res.units.filter(x => x.side === s && x.type === 'hero' && x.kia).length);
+    const fallen = [0, 1, 2].map(s => res.units.filter(x => x.side === s && x.type === 'hero' && x.kia).length);
     for (const u of res.units.filter(x => x.side === 0)) {
       const early = u.withdrew && !u.pulled; // a squad its AI called back on its last suits fought its fight: full XP
       if (early) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
@@ -186,17 +196,17 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       if (u.injured) { p.injured = 2; pilots.push(`${p.name} is injured and misses the next mission`); } // the week of the battle counts one down, so 2 keeps them out of next week's mission
     }
     // Enemy aces: they grow, get hurt, die or come back changed.
-    for (const u of res.units.filter(x => x.side === 1 && x.type === 'hero')) {
+    for (const u of res.units.filter(x => x.side !== 0 && x.type === 'hero')) {
       const h = c.rivals.find(q => q.id === u.ref); if (!h) continue;
       const p = h.pilot; h.scouted = true; fold(p, u, m.diff); rankUp(p, [], true, u.rank, u.ups);
-      const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[1]);
+      const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[u.side]);
       if (ft.length) { const n = award(p, ft), cap = p.rank >= 5 ? 12 : 10; for (const k of allocate(p.grow, n, HERO_KEYS, p.stats, cap, ['re', 'sh'])) p.stats[k] = Math.min(cap, Math.floor(p.stats[k]) + 1); riv.push(`${p.name} grew stronger: ${featText(ft)}`); }
       if (u.kia) {
         // The best enemy ace you faced is the one most likely to be avenged: someone close to them takes the field, better than they were and with a grudge against the killer.
         const rate = (q: Hero) => q.pilot.rank * 1e6 + q.pilot.xp, top = !c.rivals.some(q => q !== h && q.status === 'active' && rate(q) > rate(h));
         h.status = 'dead'; h.history.push(`Week ${c.week}: killed in action`); riv.push(`${p.name} is dead.`);
         const d = res.duels.find(x => x.lose === h.id && x.kind === 'destroyed'), killer = d ? c.heroes.find(q => q.id === d.win) : undefined;
-        if (c.rivals.filter(q => q.status === 'active').length < 6 && r.chance(ECON.avenge[top ? 1 : 0])) {
+        if (c.rivals.filter(q => q.status === 'active' && !q.third === !h.third).length < (h.third ? ECON.thirdMax : 6) && r.chance(ECON.avenge[top ? 1 : 0])) {
           const a = avenger(c, h, killer, r); c.rivals.push(a);
           riv.push(`${a.pilot.name}, the ${a.avenges!.rel} of ${p.name}, has sworn revenge on ${killer ? killer.pilot.name : 'your army'} and taken the field.`);
         }
@@ -220,7 +230,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       }
     }
     // A squad that did well on the other side may produce a new named ace.
-    const active = c.rivals.filter(h => h.status === 'active');
+    const active = c.rivals.filter(h => h.status === 'active' && !h.third);
     const star = res.units.filter(u => u.side === 1 && u.type === 'sq' && u.suits > 0 && sum(u.rec.kills) >= 6).sort((a, b) => b.rec.killXP - a.rec.killXP)[0];
     if (star && active.length < 6 && r.chance(0.5)) {
       const lin = VAR_LINEAGE[(star.kind as VarKey)] ?? 'general', f = LINEAGES[lin];
@@ -233,10 +243,14 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       const worst = res.units.filter(u => u.side === 1 && u.type === 'sq').sort((a, b) => a.suits - b.suits)[0], v = (worst?.kind ?? 'A') as VarKey, unit = VARIANTS[v].name;
       const rel = r.pick(KIN); let name = pilotName(r); for (let i = 0; i < 8 && [...c.rivals, ...c.heroes].some(q => q.pilot.name === name); i++) name = pilotName(r);
       const top = res.units.filter(u => u.side === 0 && u.type === 'hero' && sum(u.rec.kills) > 0).sort((a, b) => sum(b.rec.kills) - sum(a.rec.kills))[0], killer = top ? c.heroes.find(q => q.id === top.ref) : undefined;
-      if (r.chance(ECON.kinJoin)) {
+      const roll3 = r.next(), tfN = c.rivals.filter(h => h.third && h.status === 'active').length;
+      if (roll3 < ECON.kinThird && tfN > 0 && tfN < ECON.thirdMax) { // only once the third force exists
+        const h = thirdAce(c, r, name); h.pilot.injured = ECON.kinWeeks + 1; h.avenges = { name: '', unit, rel, by: '', week: c.week }; h.history.push(`Week ${c.week}: joined the third force after their ${rel}, an enemy ${unit} pilot, was killed`); c.rivals.push(h);
+        riv.push(`${name}, the ${rel} of an enemy ${unit} pilot killed in this battle, has turned against both armies and joined the third force.`);
+      } else if (r.chance(ECON.kinJoin)) {
         c.pending.push({ squadId: '', name, path: 'ace', lineage: VAR_LINEAGE[v] ?? 'general', join: { rel, unit, week: c.week } });
         pilots.push(`${name}, the ${rel} of an enemy ${unit} pilot killed in this battle, blames their own command and asks to fly for you — decide it at the base`);
-      } else if (c.rivals.filter(h => h.status === 'active').length < 6) {
+      } else if (c.rivals.filter(h => h.status === 'active' && !h.third).length < 6) {
         c.rivals.push(kinAce(c, v, rel, name, killer, r));
         riv.push(`${name}, the ${rel} of an enemy ${unit} pilot killed in this battle, has begun training as an ace to take revenge on ${killer ? killer.pilot.name : 'your army'}.`);
       }
@@ -253,9 +267,9 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     if (m.type === 'scrap') { c.pity = res.banked.some(l => l.k === 'part' || l.k === 'cash' || l.k === 'proto') ? 0 : c.pity + 0.005; c.scrapStreak++; if (c.scrapStreak >= 3) { c.scrapStreak = 0; c.scrapArea++; } } else c.scrapStreak = 0;
     if (win && m.type !== 'scrap') {
       for (let i = Math.floor(enemyDown / 15); i > 0; i--) got({ k: 'spare' });
-      for (const u of res.units.filter(x => x.side === 1 && x.type === 'hero' && x.destroyed)) {
-        const h = c.rivals.find(q => q.id === u.ref); if (!h || !r.chance(0.5)) continue;
-        const best = Math.max(0, ...Object.values(h.pilot.triumphs)); got({ k: 'part', id: `w_${h.suit.parts.w1}_${best >= 2 ? 3 : 2}` });
+      for (const u of res.units.filter(x => x.side !== 0 && x.type === 'hero' && x.destroyed)) {
+        const h = c.rivals.find(q => q.id === u.ref); if (!h || !r.chance(h.third ? 1 : 0.5)) continue; // a third-force machine always leaves its weapon behind, and it is the best kind
+        const best = Math.max(0, ...Object.values(h.pilot.triumphs)); got({ k: 'part', id: `w_${h.suit.parts.w1}_${best >= 2 || h.third ? 3 : 2}` });
       }
     }
     if (scrap) rep.money.push(['Scrap and caches', scrap]);
@@ -322,5 +336,7 @@ export function endWeek(c: Campaign, rep?: Report, flew: string[] = []) {
   if (c.funds < 0 && c.squads.filter(s => s.suits > 0).length < 4 && c.squads.length < ECON.maxSquads) roll(c, r => { const s = newSquad(c, 'A', r); c.squads.push(s); lines.push(`Out of money: your backers lent you ${s.name}, an Assault squad`); });
   c.log.push({ week: c.week, lines, net: rep ? rep.net : -paid }); if (c.log.length > 60) c.log.shift();
   c.week++;
+  // The third force: from this week a small group with machines far better than either army's starts breaking into battles and attacking both sides.
+  if (c.week >= ECON.thirdWeek && !c.rivals.some(h => h.third)) roll(c, r => { for (let i = 0; i < ECON.thirdStart; i++) { const h = thirdAce(c, r); h.history.push(`Week ${c.week}: first seen with the third force`); c.rivals.push(h); } c.log[c.log.length - 1]?.lines.push('A third force has appeared. It says it will end the war by attacking both armies, and its machines are far better than anything in the field'); });
   genBoard(c);
 }

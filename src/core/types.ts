@@ -1,5 +1,5 @@
 // Shared types for the simulation and the campaign.
-export type Side = 0 | 1;
+export type Side = 0 | 1 | 2; // 0 the player, 1 the enemy army, 2 the third force (aces only: no ship, no squads, it fights both)
 export type Role = 'assault' | 'melee' | 'heavy' | 'sniper' | 'artillery' | 'support' | 'ace';
 export type Method = 'melee' | 'rifle' | 'sniper' | 'artillery';
 export type Lineage = 'general' | 'blade' | 'marksman' | 'raider' | 'fortress' | 'multilock';
@@ -37,7 +37,9 @@ export interface Suit {
 export interface HeroSettings { ai: boolean; aggr: number; pursuit: Pursuit; held: boolean }
 export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings; rival: boolean; status: 'active' | 'dead'; scouted: boolean; last: string; history: string[];
   /** Set on an enemy ace who took the field to avenge another: who died, what they were to each other, who killed them and when. */
-  avenges?: { name: string; rel: string; by: string; week: number; unit?: string } }
+  avenges?: { name: string; rel: string; by: string; week: number; unit?: string };
+  /** Flies for the third force: turns up in other people's battles and attacks both sides. */
+  third?: boolean }
 export interface Squad {
   id: string; name: string; variant: VarKey; suits: number; xp: number; rank: number; starXP: number; starKill: number;
   elite: Commander | null; kills: number; ai: boolean; aggr: number; gains: (keyof Stats)[]; grow: Stats;
@@ -49,6 +51,8 @@ export interface EnemySquadPlan { variant: VarKey; rank: number; elite?: boolean
 export interface Mission {
   id: string; seed: number; type: MType; diff: number; pay: number; name: string; desc: string; intel: number;
   squads: EnemySquadPlan[]; rivals: string[]; hunt?: string; story?: number;
+  /** Third-force aces expected to break into this battle. */
+  third?: string[];
   piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
 }
 export interface ShopItem { id: string; price: number }

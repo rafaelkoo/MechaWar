@@ -25,18 +25,18 @@ function nearest(u: Unit, list: Unit[], maxD: number, bias?: (e: Unit) => number
   return b;
 }
 /* ---------- shared picture of the fight, refreshed a few times a second ---------- */
-interface Picture { t: number; aimed: Map<number, number>; cx: [number, number]; cy: [number, number]; n: [number, number] }
+interface Picture { t: number; aimed: Map<number, number>; cx: number[]; cy: number[]; n: number[] } // one entry per side
 const pictures = new WeakMap<Battle, Picture>();
 function picture(G: Battle): Picture {
   let p = pictures.get(G);
   if (p && G.t - p.t < 0.2) return p;
-  p = { t: G.t, aimed: new Map(), cx: [0, 0], cy: [0, 0], n: [0, 0] };
+  p = { t: G.t, aimed: new Map(), cx: [0, 0, 0], cy: [0, 0, 0], n: [0, 0, 0] };
   for (const u of G.U) {
     if ((u.type !== 'sq' && u.type !== 'hero') || !active(u)) continue;
     if (u.target) p.aimed.set(u.target.id, (p.aimed.get(u.target.id) || 0) + 1);
     if (u.type === 'sq' && u.role !== 'support' && u.role !== 'artillery' && u.role !== 'sniper') { p.cx[u.side] += u.x; p.cy[u.side] += u.y; p.n[u.side]++; }
   }
-  for (const s of [0, 1] as Side[]) if (p.n[s]) { p.cx[s] /= p.n[s]; p.cy[s] /= p.n[s]; }
+  for (const s of [0, 1, 2] as Side[]) if (p.n[s]) { p.cx[s] /= p.n[s]; p.cy[s] /= p.n[s]; }
   pictures.set(G, p); return p;
 }
 const strength = (e: Unit) => (e.type === 'sq' ? nAlive(e) / 5 : e.hp / e.max);
@@ -98,6 +98,8 @@ function heroThink(G: Battle, u: Unit): boolean {
   if (u.state !== 'idle') return true;
   if (u.chase) { u.target = u.chase.t; return true; }
   const allout = G.stance[u.side] === 'allout', home = ship(G, u.side);
+  // The third force has no ship on the field: an ace that is badly hurt breaks off and leaves the way it came.
+  if (u.side === 2) { if (!u.withdraw && u.hp < u.max * RULES.thirdLeave) { if (u.abOn) useAbility(G, u); u.withdraw = true; u.target = null; u.order = null; u.chase = null; msg(G, `${u.name} breaks off and leaves the field`); } if (u.withdraw) return true; }
   const hpAt = allout ? 0.1 : [0.55, 0.4, 0.2][u.aggr], fAt = allout ? 0 : [0.35, 0.25, 0.1][u.aggr];
   if (home && (u.hp < u.max * hpAt || u.focus < u.maxF * fAt || (u.fearOn && u.hp < u.max * 0.6))) {
     if (u.abOn) useAbility(G, u);

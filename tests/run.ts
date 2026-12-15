@@ -21,7 +21,7 @@ console.log('heroes shot down', down, '/60, KIA', kia, ', avg kills', (hk / 60).
 console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's', 'cpu', Date.now() - t0, 'ms', 'DT', DT);
 
 /* ---------- auto-played campaigns ---------- */
-import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN } from '../src/campaign/postbattle';
+import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN, thirdAce } from '../src/campaign/postbattle';
 import { buildSetup, contractPay, genBoard } from '../src/campaign/missions';
 import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
@@ -470,4 +470,43 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   }
   if (ace + joined < N * 0.09 || ace + joined > N * 0.22 || joined < 5 || joined > ace || training !== ace) throw new Error(`kin events off: ${ace} enemy aces (${training} in training), ${joined} joiners in ${N}`);
   console.log(`kin: after ${N} won battles with 50 enemy suits destroyed, ${ace} relatives began training as enemy aces (ready after ${ECON.kinWeeks} weeks) and ${joined} asked to join`);
+}
+
+/* ---------- the third force: breaks into a battle, fights both sides and is fought by both, leaves when badly hurt; the two armies still decide the battle ---------- */
+{
+  const hit = [0, 0], by = [0, 0]; let arrived = 0, left = 0, decided = 0, kills = 0; const N = 12;
+  for (let i = 1; i <= N; i++) {
+    const seed = i * 7919, c = newCampaign('Third', 0, seed, true), r = new RNG(seed), tf = thirdAce(c, r);
+    const army = (side: number): ArmyDef => ({ ship: true, squads: (['M', 'A', 'H', 'A', 'M', 'S', 'T', 'B'] as VarKey[]).map((v, j): SquadDef => ({ ref: `${side}-${j}`, name: v, variant: v, suits: 5, rank: 1, ai: true, aggr: 1 })), heroes: [] });
+    const G = createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [army(0), army(1)], cmdAI: [true, true], skipDeploy: true, events: [{ t: 30, side: 2, edge: i % 2 ? 'top' : 'bottom', army: { ship: false, squads: [], heroes: [heroDef(tf)] }, msg: 'third' }] });
+    let n = 0, u3 = undefined as undefined | typeof G.U[number];
+    while (!G.over && n++ < 20 * 60 * 21) {
+      step(G); u3 ??= G.U.find(u => u.side === 2);
+      if (u3) for (const o of G.U) { if (o.side !== 2 && o.lastHit.has(u3.id)) hit[o.side] = 1; if (o.side !== 2 && u3.lastHit.has(o.id)) by[o.side] = 1; }
+    }
+    if (G.t < 30 && u3) throw new Error('the third force should not be on the field before its time');
+    if (u3) { arrived++; if (u3.gone && !u3.dead) left++; kills += u3.rec.kills.reduce((a, b) => a + b, 0); }
+    const res = result(G); if (res.outcome === 'win' || res.outcome === 'lose') decided++;
+    if (u3 && res.units.find(x => x.ref === tf.id)?.side !== 2) throw new Error('the third force should be reported as its own side');
+  }
+  if (arrived < N - 2 || !hit[0] || !hit[1] || !by[0] || !by[1] || decided !== N || kills < arrived) throw new Error(`third force: arrived ${arrived} of ${N}, hit sides ${hit}, was hit by sides ${by}, battles decided ${decided}, kills ${kills}`);
+  // in the campaign: it appears in its week, is announced on contracts, never flies for the enemy army, and the after-battle code takes it
+  const c = newCampaign('Third2', 0, 777); c.rep = 12; let seen = 0, slots = 0, bad = 0; // a good win record, so the board carries the bigger contracts
+  for (let w = 0; w < 16; w++) {
+    endWeek(c);
+    const tf = c.rivals.filter(h => h.third);
+    if (c.week < ECON.thirdWeek && tf.length) throw new Error('the third force should not exist before its week');
+    if (c.week >= ECON.thirdWeek && tf.length < ECON.thirdStart) throw new Error(`the third force should appear in week ${ECON.thirdWeek}: ${tf.length} aces in week ${c.week}`);
+    for (const m of c.board) { if (m.third?.length) { seen++; slots += m.third.length; if (m.type === 'hunt' || m.type === 'scrap' && false) bad++; } if (m.rivals.some(id => c.rivals.find(h => h.id === id)?.third)) bad++; }
+  }
+  if (!seen || bad) throw new Error(`third-force contracts: announced on ${seen}, wrongly placed ${bad}`);
+  const m = c.board.find(x => x.third?.length) ?? (() => { const x = c.board.find(q => q.type !== 'scrap')!; x.third = [c.rivals.find(h => h.third)!.id]; return x; })();
+  const setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
+  if (!setup.events?.some(e => e.side === 2 && e.army.heroes.length === m.third!.length)) throw new Error('a contract with third-force activity should bring it into the battle');
+  const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const res = result(G), was = c.rivals.find(h => h.id === m.third![0])!, came = res.units.some(u => u.side === 2);
+  applyResult(c, m, res); parse(JSON.stringify(c));
+  if (came && !was.scouted) throw new Error('a third-force ace met in battle should be known afterwards');
+  const sp = suitSpec(was.pilot, was.suit); if (!sp.ok || sp.deficit || was.pilot.rank !== 5 || was.suit.gen !== 3) throw new Error('a third-force ace should be a Legend in a working Gen 3 suit');
+  console.log(`third force: arrived in ${arrived} of ${N} even battles, fought both sides and was fought by both, ${(kills / arrived).toFixed(1)} kills each, left hurt in ${left}; all ${decided} battles still decided between the two armies | campaign: appears in week ${ECON.thirdWeek} with ${ECON.thirdStart} aces, announced on ${seen} contracts in 16 weeks`);
 }

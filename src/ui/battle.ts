@@ -7,7 +7,9 @@ import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFi
 import { esc } from './dom';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
-export interface BattleOpts { title: string; objective: string; colors: [{ col: string; dark: string }, { col: string; dark: string }]; onEnd: (r: BattleResult) => void; canRetreat: boolean; factions?: [number, number] }
+/** The third force is drawn in its own colour whatever the two factions are. */
+const THIRD_COL = { col: '#e879f9', dark: '#701a75' };
+export interface BattleOpts { title: string; objective: string; colors: { col: string; dark: string }[]; onEnd: (r: BattleResult) => void; canRetreat: boolean; factions?: [number, number] }
 const STANCES: [Stance, string][] = [['advance', 'Advance'], ['hold', 'Hold the line'], ['fallback', 'Fall back'], ['protect', 'Protect the ship'], ['objective', 'Take the objective'], ['allout', 'All-out attack']];
 const fmt = (t: number) => `${(t / 60) | 0}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -23,7 +25,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     <div class="ov help hidden"><div class="box"><h2>${esc(o.title)}</h2><p>${esc(o.objective)}</p>
       <h3>PC</h3><ul><li>Left click a unit or its card to select; drag to box-select; Shift adds.</li><li>Right click ground = move; right click enemy = attack; <b>right-drag</b> = formation line.</li><li>Space pause · R return to ship · F ability · Q/E rotate · T tilt · wheel zoom · WASD pan · Ctrl+1–9 save group.</li></ul>
       <h3>Phone</h3><ul><li>Tap a unit or card to select; tap ground = move; tap enemy = attack.</li><li><b>Long-press then drag</b> = formation line. One finger pans, two fingers zoom and rotate.</li></ul>
-      <h3>How it works</h3><ul><li>Each card is either under your orders or run by the AI. AI cards follow the army order in the top bar.</li><li>Aces dodge using <b>Focus</b>. When it runs low, send them back to the ship to rest (${SHIP.rest} s). An emergency landing is instant but can damage or wreck the suit.</li><li>Squads break and run when morale hits zero. Hits from the side and rear hurt more and scare them faster.</li><li>Units within ${SHIP.resupply} m of your ship rearm.</li><li>Units level up during the fight from what they do: ranged damage raises Shooting, close combat Melee, taking hits Toughness, avoided fire Reaction. The enemy's units do the same.</li><li>Melee squads and blade aces dash through the enemy: they run out the far side, striking everything they cross, then turn and come again. A dashing unit is harder to shoot.</li><li>Squads cannot shoot through a friendly squad in the way (artillery fires over; a squad on a hill fires over those below). Spread your line.</li><li>A suit with a Heavy shield can guard an ally: select it, press Guard, then pick the ally (or right click the ally). It stands in the line of fire and the shield takes the shots until it breaks. Weak-point hits go past a shield.</li><li>Support squads repair nearby suits and work on the nearest enemy every few seconds: jammed legs slow it, a jammed weapon stops its main gun, a flash shell lowers its aim. A flash blinds your own units too if they stand where it lands.</li><li>Two ways to take spoils. Destroy the enemy mothership while its squads are still fighting and every squad left on the field surrenders its suits to you. Destroy every enemy suit instead and the mothership surrenders and is sold. The less damage it has taken, the more it sells for.</li></ul>
+      <h3>How it works</h3><ul><li>Each card is either under your orders or run by the AI. AI cards follow the army order in the top bar.</li><li>Aces dodge using <b>Focus</b>. When it runs low, send them back to the ship to rest (${SHIP.rest} s). An emergency landing is instant but can damage or wreck the suit.</li><li>Squads break and run when morale hits zero. Hits from the side and rear hurt more and scare them faster.</li><li>Units within ${SHIP.resupply} m of your ship rearm.</li><li>Units level up during the fight from what they do: ranged damage raises Shooting, close combat Melee, taking hits Toughness, avoided fire Reaction. The enemy's units do the same.</li><li>Melee squads and blade aces dash through the enemy: they run out the far side, striking everything they cross, then turn and come again. A dashing unit is harder to shoot.</li><li>Squads cannot shoot through a friendly squad in the way (artillery fires over; a squad on a hill fires over those below). Spread your line.</li><li>A suit with a Heavy shield can guard an ally: select it, press Guard, then pick the ally (or right click the ally). It stands in the line of fire and the shield takes the shots until it breaks. Weak-point hits go past a shield.</li><li>Support squads repair nearby suits and work on the nearest enemy every few seconds: jammed legs slow it, a jammed weapon stops its main gun, a flash shell lowers its aim. A flash blinds your own units too if they stand where it lands.</li><li>Two ways to take spoils. Destroy the enemy mothership while its squads are still fighting and every squad left on the field surrenders its suits to you. Destroy every enemy suit instead and the mothership surrenders and is sold. The less damage it has taken, the more it sells for.</li><li>The third force (drawn in magenta) belongs to neither army. When it breaks into a battle its aces attack whoever is nearest, yours or the enemy's, and the enemy fights them too. They leave when badly hurt. You can order attacks on them like on any enemy.</li></ul>
       <button data-b="closehelp" class="go">Close</button></div></div>
     <div class="ov end hidden"><div class="box" style="text-align:center"><h1></h1><p></p><button data-b="finish" class="go">Continue</button></div></div></div>`;
   setNames(G.U.map(u => u.name));
@@ -102,9 +104,9 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     const blink = ((tick / 300) | 0) % 2;
     for (const u of G.U) {
       if (!alive(u) || u.state === 'docked') continue;
-      if (u.side === 1 && !u.vis[0] && G.phase === 'fight') continue;
-      if (u.side === 1 && G.phase === 'deploy' && u.type !== 'ship') continue;
-      const C = o.colors[u.side], fac = `-f${(o.factions ?? [0, 1])[u.side]}`;
+      if (u.side !== 0 && !u.vis[0] && G.phase === 'fight') continue;
+      if (u.side !== 0 && G.phase === 'deploy' && u.type !== 'ship') continue;
+      const C = o.colors[u.side] ?? THIRD_COL, fac = u.side === 2 ? '-third' : `-f${(o.factions ?? [0, 1])[u.side]}`;
       if (u.type === 'ship') {
         const fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 30, Wd = 13, sp = sprite('ship' + fac, 'ship');
         if (sp) drawSprite(cx, sp, u.x, u.y, fx, fy, SPRITE_LEN.ship);
@@ -169,7 +171,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   function unitAt(w: { x: number; y: number }, rad: number): Unit | null {
     let best: Unit | null = null, bd = 1e9;
     for (const u of G.U) {
-      if (!targetable(u) || (u.side === 1 && (!u.vis[0] || G.phase === 'deploy'))) continue;
+      if (!targetable(u) || (u.side !== 0 && (!u.vis[0] || G.phase === 'deploy'))) continue;
       let d = d2(w, u);
       if (u.type === 'ship') d = Math.abs(w.x - u.x) < 38 && Math.abs(w.y - u.y) < 16 ? 20 : 1e9;
       else if (u.type === 'sq') { for (const s of u.suits) if (!s.dead) d = Math.min(d, d2(w, s)); if (d > 8 + rad) d = 1e9; }
@@ -224,10 +226,10 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       const x0 = Math.min(g.sx, g.x), x1 = Math.max(g.sx, g.x), y0 = Math.min(g.sy, g.y), y1 = Math.max(g.sy, g.y); if (!g.add) sel.clear(); updM();
       for (const m of mineAll()) { if (!active(m)) continue; const p = toS(m.x, m.y); if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) sel.add(m); }
       if (boxMode) boxMode = false;
-    } else if (g.k === 'order') { if (g.drag) doLine(toW(g.sx, g.sy), w); else if (u && u.side === 1 && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else if (canGuard(u) && !sel.has(u)) (take(selList()), orderGuard(G, selList(), u)); else doMove(w); }
+    } else if (g.k === 'order') { if (g.drag) doLine(toW(g.sx, g.sy), w); else if (u && u.side !== 0 && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else if (canGuard(u) && !sel.has(u)) (take(selList()), orderGuard(G, selList(), u)); else doMove(w); }
     else if (g.k === 'tap') {
       if (u && u.side === 0 && u.type !== 'ship') { if (sel.size === 1 && sel.has(u)) sel.clear(); else { sel.clear(); sel.add(u); } }
-      else if (u && u.side === 1 && selList().length && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else if (selList().length) doMove(w);
+      else if (u && u.side !== 0 && selList().length && G.phase === 'fight') (take(selList()), orderAttack(G, selList(), u)); else if (selList().length) doMove(w);
     }
     sync();
   };

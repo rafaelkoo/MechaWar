@@ -29,17 +29,17 @@ export interface Unit {
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
   passT: number; passCd: number; px: number; py: number; passHit: number[]; passN: number; passHitN: number;
   grudge: string[]; fear: string[]; adapted: Method[]; tri: Partial<Record<Method, number>>; traits: string[]; shots: number; counterT: number; lastM: Method;
-  load: Loot[]; cap: number; pile: Pile | null; lastHit: Map<number, number>; att: Map<number, number>; vis: [boolean, boolean]; rec: Rec; canT: number;
+  load: Loot[]; cap: number; pile: Pile | null; lastHit: Map<number, number>; att: Map<number, number>; vis: boolean[]; rec: Rec; canT: number;
 }
 export interface BattleSetup {
   seed: number; terrain: Terrain; type: MType; armies: [ArmyDef, ArmyDef]; cps?: [number, number][]; piles?: { x: number; y: number; loot: Loot }[];
-  events?: { t: number; army: ArmyDef; msg: string }[]; fx?: boolean; cmdAI?: [boolean, boolean]; smart?: [boolean, boolean]; stance?: [Stance, Stance]; skipDeploy?: boolean; holdT?: number;
+  events?: { t: number; army: ArmyDef; msg: string; side?: Side; edge?: 'top' | 'bottom' }[]; fx?: boolean; cmdAI?: [boolean, boolean]; smart?: [boolean, boolean]; stance?: [Stance, Stance]; skipDeploy?: boolean; holdT?: number;
 }
 export interface Battle {
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
-  over: { outcome: BattleResult['outcome']; why: string } | null; stance: [Stance, Stance]; cmdAI: [boolean, boolean]; smart: [boolean, boolean]; cmdT: number; visT: number;
-  guards: number; capPlan: [number, number]; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
-  events: { t: number; army: ArmyDef; msg: string }[]; duels: Duel[]; blocks: [number[], number[]]; holdT: number; limit: number;
+  over: { outcome: BattleResult['outcome']; why: string } | null; stance: Stance[]; cmdAI: boolean[]; smart: boolean[]; cmdT: number; visT: number;
+  guards: number; capPlan: number[]; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
+  events: { t: number; army: ArmyDef; msg: string; side?: Side; edge?: 'top' | 'bottom' }[]; duels: Duel[]; blocks: number[][]; holdT: number; limit: number;
 }
 
 /* ---------- small helpers ---------- */
@@ -64,7 +64,8 @@ export function maxRange(u: Unit): number { let m = 0; for (const x of u.wp) if 
 export function msg(G: Battle, s: string) { G.msgs.push({ s, t: G.t }); if (G.msgs.length > 40) G.msgs.shift(); }
 function fx(G: Battle, f: Partial<Fx> & { k: Fx['k']; ttl: number }) { if (G.fx && G.FX.length < 800) G.FX.push({ x: 0, y: 0, x2: 0, y2: 0, r: 0, s: '', col: '#fff', max: f.ttl, ...f }); }
 const newRec = (): Rec => ({ kills: [0, 0, 0, 0, 0, 0], killXP: 0, assistXP: 0, taken: 0, dmg: { melee: 0, rifle: 0, sniper: 0, artillery: 0 }, flank: 0, total: 0, hits: 0, weak: 0, dodged: 0, shotAt: 0, minHp: 1, lost: 0, heroKills: [], part: false });
-const sideName = (G: Battle, s: Side) => (s === 0 ? 'Your' : 'Enemy');
+const sideName = (G: Battle, s: Side) => (s === 0 ? 'Your' : s === 1 ? 'Enemy' : 'Third-force');
+const SIDES: Side[] = [0, 1, 2];
 
 /* ---------- building units ---------- */
 function base(G: Battle, side: Side, type: UType, name: string, x: number, y: number): Unit {
@@ -77,7 +78,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
-    load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1], rec: newRec(), canT: 2,
+    load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
 }
@@ -108,7 +109,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
 }
 function mkShip(G: Battle, side: Side): Unit {
   const u = base(G, side, 'ship', side ? 'Enemy mothership' : 'Your mothership', side ? W - 60 : 60, H / 2);
-  Object.assign(u, { hp: SHIP.hp, max: SHIP.hp, arm: SHIP.arm, tier: 5, rad: 28, sight: 150, vis: [true, true], wp: [wi(SHIP.aa, 4), wi(SHIP.cannon, 2)] });
+  Object.assign(u, { hp: SHIP.hp, max: SHIP.hp, arm: SHIP.arm, tier: 5, rad: 28, sight: 150, vis: [true, true, true], wp: [wi(SHIP.aa, 4), wi(SHIP.cannon, 2)] });
   return u;
 }
 function mkTurret(G: Battle, x: number, y: number): Unit {
@@ -129,14 +130,15 @@ function placeArmy(G: Battle, side: Side, a: ArmyDef, edge = false) {
 }
 
 export function createBattle(s: BattleSetup): Battle {
+  // stance, cmdAI and smart carry a third entry for the third force: no commander, always attacking
   const G: Battle = {
     t: 0, nid: 0, rng: new RNG(s.seed), U: [], byId: new Map(), FX: [], fx: s.fx ?? false, terr: s.terrain, type: s.type, phase: s.skipDeploy ? 'fight' : 'deploy', over: null,
-    stance: s.stance ?? ['advance', 'advance'], cmdAI: s.cmdAI ?? [false, true], smart: s.smart ?? [true, true], cmdT: 0, visT: 0, guards: 0, capPlan: [-1, -1], msgs: [], prompts: [],
+    stance: [...(s.stance ?? ['advance', 'advance']), 'allout'], cmdAI: [...(s.cmdAI ?? [false, true]), false], smart: [...(s.smart ?? [true, true]), true], cmdT: 0, visT: 0, guards: 0, capPlan: [-1, -1, -1], msgs: [], prompts: [],
     cps: (s.cps ?? []).map(c => ({ x: c[0], y: c[1], owner: -1, prog: 0 })), score: [0, 0],
     piles: (s.piles ?? []).map(p => ({ ...p, taken: false, by: 0, prog: 0, glint: false })), banked: [],
-    events: [...(s.events ?? [])].sort((a, b) => a.t - b.t), duels: [], blocks: [[], []], holdT: s.holdT ?? RULES.holdT, limit: s.type === 'scrap' ? RULES.scrapT : RULES.limit,
+    events: [...(s.events ?? [])].sort((a, b) => a.t - b.t), duels: [], blocks: [[], [], []], holdT: s.holdT ?? RULES.holdT, limit: s.type === 'scrap' ? RULES.scrapT : RULES.limit,
   };
-  for (const side of [0, 1] as Side[]) {
+  for (const side of [0, 1] as const) {
     const a = s.armies[side];
     if (a.ship) mkShip(G, side);
     placeArmy(G, side, a);
@@ -149,10 +151,12 @@ export function startFight(G: Battle) { G.phase = 'fight'; for (const u of G.U) 
 
 /* ---------- sight ---------- */
 function updVis(G: Battle) {
-  const T = G.terr;
+  const T = G.terr, third = G.U.some(w => w.side === 2); // without a third force on the field nobody needs to be seen by it
   for (const u of G.U) {
     if (u.type === 'ship') continue;
-    const o = (1 - u.side) as Side; u.vis[u.side] = true;
+    u.vis[u.side] = true;
+    for (const o of SIDES) {
+    if (o === u.side || (o === 2 && !third)) continue;
     if (!targetable(u)) { u.vis[o] = false; continue; }
     const hid = u.type !== 'turret' && inForest(T, u.x, u.y) && u.firedT <= 0; let v = u.firedT > 0 && u.type !== 'turret'; // muzzle flash: whoever has just fired can be seen, however far away
     if (v) { u.vis[o] = true; continue; }
@@ -165,6 +169,7 @@ function updVis(G: Battle) {
       v = true; break;
     }
     u.vis[o] = v;
+    }
   }
   // Elite auras and fear are refreshed on the same slow clock.
   for (const u of G.U) {
@@ -487,7 +492,8 @@ function move(G: Battle, u: Unit) {
   if ((u.type !== 'sq' && u.type !== 'hero') || !targetable(u)) return;
   if (u.stunT > 0 || (u.abOn && u.ability === 'siege')) { u.moving = false; if (u.type === 'sq') layout(u); return; }
   let tx = u.tx, ty = u.ty, sp = u.speed, boost = false;
-  if (u.routing) { tx = u.side ? W + 60 : -60; ty = u.y; sp *= 1.1; }
+  if (u.side === 2 && (u.routing || u.withdraw)) { tx = u.x; ty = u.y < H / 2 ? -60 : H + 60; } // the third force leaves by the nearer of the top and bottom edges
+  else if (u.routing) { tx = u.side ? W + 60 : -60; ty = u.y; sp *= 1.1; }
   else if (u.withdraw) { tx = u.side ? W + 60 : -60; ty = u.y; if (u.pulled) sp *= RULES.pullSpeed; } // a squad called back burns its thrusters to get clear
   let guarding = false;
   if (u.type === 'hero' && u.guard && !u.withdraw && u.state === 'idle' && !u.chase) {
@@ -520,7 +526,7 @@ function move(G: Battle, u: Unit) {
     if (boost) { u.heat += RULES.boostHeat * DT; u.grow.pi += 6 * DT; }
   } else turn(u, u.tfx, u.tfy);
   if (!u.routing && !u.withdraw) { u.x = clamp(u.x, 5, W - 5); u.y = clamp(u.y, 5, H - 5); }
-  else if (u.x < -10 || u.x > W + 10) { u.gone = true; u.chase = null; msg(G, u.routing ? `${sideName(G, u.side)} ${u.name} squad fled the field` : `${u.name} withdrew from the battle`); }
+  else if (u.x < -10 || u.x > W + 10 || (u.side === 2 && (u.y < -10 || u.y > H + 10))) { u.gone = true; u.chase = null; msg(G, u.routing ? `${sideName(G, u.side)} ${u.name} squad fled the field` : `${u.name} withdrew from the battle`); }
   if (u.type === 'sq') layout(u);
 }
 /** Does this unit fight by closing in? Melee squads, and aces whose main weapon is a blade or whose guns are empty. */
@@ -766,7 +772,7 @@ function upkeep(G: Battle, u: Unit) {
 }
 function objectives(G: Battle) {
   for (const c of G.cps) {
-    const n = [0, 0];
+    const n = [0, 0, 0]; // the third force holds no ground
     for (const u of G.U) if ((u.type === 'sq' || u.type === 'hero') && active(u) && d2(u, c) < RULES.capR + u.rad) n[u.side] += u.type === 'sq' ? 1 : 0.3;
     if (n[0] > 0 !== n[1] > 0) {
       const s = n[0] > 0 ? 0 : 1, dir = s === 0 ? 1 : -1;
@@ -779,7 +785,13 @@ function objectives(G: Battle) {
 }
 function events(G: Battle) {
   while (G.events.length && G.events[0].t <= G.t) {
-    const e = G.events.shift()!; placeArmy(G, 1, e.army, true); msg(G, e.msg);
+    const e = G.events.shift()!;
+    if (e.side === 2) { // the third force: aces only, in from the top or bottom edge at the middle of the field, attacking whoever is there
+      e.army.heroes.forEach((h, i) => { const u = mkHero(G, 2, h, clamp(W / 2 + (i - (e.army.heroes.length - 1) / 2) * 46, 30, W - 30), e.edge === 'bottom' ? H - 8 : 8); u.fy = e.edge === 'bottom' ? -1 : 1; u.fx = 0; u.tx = u.ax = u.x; u.ty = u.ay = H / 2; });
+      if (G.fx) fx(G, { k: 'txt', x: W / 2, y: e.edge === 'bottom' ? H - 30 : 30, s: 'THIRD FORCE', ttl: 2.5, col: '#f0abfc' });
+      updVis(G);
+    } else placeArmy(G, 1, e.army, true);
+    msg(G, e.msg);
     for (const u of G.U) if (u.side === 1 && u.type !== 'turret' && u.x > W - 70) { u.ax = u.tx = u.x; u.ay = u.ty = u.y; }
   }
 }
@@ -795,9 +807,9 @@ function checkEnd(G: Battle) {
     return;
   }
   if (s1 && s1.hp <= 0) return end(G, 'win', 'the enemy mothership was destroyed');
-  if (!hasForce(G, 1) && !G.events.length) return end(G, 'win', 'all enemy units were destroyed or routed');
+  if (!hasForce(G, 1) && !G.events.some(e => e.side !== 2)) return end(G, 'win', 'all enemy units were destroyed or routed');
   if (G.type === 'hold' && G.t >= G.holdT) return end(G, 'win', 'you held the line');
-  if (G.cps.length) for (const s of [0, 1] as Side[]) if (G.score[s] >= RULES.capTarget) return end(G, s === 0 ? 'win' : 'lose', s === 0 ? 'you held the objectives' : 'the enemy held the objectives');
+  if (G.cps.length) for (const s of [0, 1] as const) if (G.score[s] >= RULES.capTarget) return end(G, s === 0 ? 'win' : 'lose', s === 0 ? 'you held the objectives' : 'the enemy held the objectives');
   if (G.t >= G.limit) { if (G.cps.length && G.score[0] !== G.score[1]) end(G, G.score[0] > G.score[1] ? 'win' : 'lose', 'time ran out'); else end(G, 'draw', 'time ran out — both sides pulled back'); }
 }
 /** Player pulls the whole army out: the mission fails but the retreat fee is paid. */

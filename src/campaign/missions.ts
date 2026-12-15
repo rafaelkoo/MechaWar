@@ -57,8 +57,11 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
   }
   m.squads = enemySquads(r, diff, c.week, type === 'hold' ? 1.3 : type === 'story' ? 1.2 : 1);
   m.pay = contractPay(type, m.squads);
-  const ready = c.rivals.filter(h => heroReady(h)), max = type === 'story' ? 3 : diff >= 4 ? 2 : 1, p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
+  const ready = c.rivals.filter(h => heroReady(h) && !h.third), max = type === 'story' ? 3 : diff >= 4 ? 2 : 1, p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
   for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(h.avenges ? Math.min(1, p * 2) : p))) m.rivals.push(h.id); // an avenger comes looking for you
+  // The third force breaks into other people's battles: one ace, two on the big contracts. It is announced, so the player can plan for it.
+  const tf = c.rivals.filter(h => h.third && heroReady(h));
+  if (tf.length && type !== 'hunt' && r.chance(Math.min(1, (ECON.thirdChance[diff] ?? 0) * (type === 'story' ? 2 : 1)))) { const n = Math.min(tf.length, diff >= 4 ? 2 : 1), pool = [...tf]; m.third = []; for (let i = 0; i < n; i++) m.third.push(pool.splice(r.int(pool.length), 1)[0].id); }
   return m;
 }
 /** Builds this week's board. Everything about each mission is fixed here from its seed, so reloading changes nothing. */
@@ -72,7 +75,7 @@ export function genBoard(c: Campaign) {
     const keep = c.board.filter(m => m.type === 'story');
     c.board = [mission(c, r, 'scrap', 0)];
     for (let d = 1; d <= Math.min(5, base + 1); d++) c.board.push(mission(c, r, r.pick(types), d)); // every step up to one above the army's level, so there is always a next rung
-    const known = c.rivals.filter(h => heroReady(h) && h.scouted);
+    const known = c.rivals.filter(h => heroReady(h) && h.scouted && !h.third);
     if (known.length && r.chance(0.45)) { const t = r.pick(known), m = mission(c, r, 'hunt', Math.max(2, base)); m.hunt = t.id; m.rivals = [t.id]; m.intel = 2; m.name = `Hunt: ${t.pilot.name}`; c.board.push(m); }
     const next = c.storyDone + 1;
     if (keep.length) c.board.push(...keep);
@@ -106,5 +109,7 @@ export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup
     if (m.event === 'ambush') s.events.push({ t: r.range(70, 130), army: gang(5 + Math.floor(c.week / 5), 1, true), msg: 'Ambush! An enemy patrol is moving in.' });
     if (m.event === 'turrets') { const cx = r.range(480, W - 200), cy = r.range(150, H - 150); foe.turrets = [[cx - 30, cy - 30], [cx + 30, cy - 30], [cx - 30, cy + 30], [cx + 30, cy + 30]]; }
   }
+  const tf = (m.third ?? []).map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h));
+  if (tf.length) (s.events ??= []).push({ t: r.range(ECON.thirdAt[0], ECON.thirdAt[1]), side: 2, edge: r.chance(0.5) ? 'top' : 'bottom', army: { ship: false, squads: [], heroes: tf.map(heroDef) }, msg: 'A third force has broken into the battle. It is attacking both sides' });
   return s;
 }

@@ -38,7 +38,7 @@ export interface BattleSetup {
 export interface Battle {
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
   over: { outcome: BattleResult['outcome']; why: string } | null; stance: [Stance, Stance]; cmdAI: [boolean, boolean]; smart: [boolean, boolean]; cmdT: number; visT: number;
-  guards: number; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
+  guards: number; capPlan: [number, number]; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
   events: { t: number; army: ArmyDef; msg: string }[]; duels: Duel[]; blocks: [number[], number[]]; holdT: number; limit: number;
 }
 
@@ -131,7 +131,7 @@ function placeArmy(G: Battle, side: Side, a: ArmyDef, edge = false) {
 export function createBattle(s: BattleSetup): Battle {
   const G: Battle = {
     t: 0, nid: 0, rng: new RNG(s.seed), U: [], byId: new Map(), FX: [], fx: s.fx ?? false, terr: s.terrain, type: s.type, phase: s.skipDeploy ? 'fight' : 'deploy', over: null,
-    stance: s.stance ?? ['advance', 'advance'], cmdAI: s.cmdAI ?? [false, true], smart: s.smart ?? [true, true], cmdT: 0, visT: 0, guards: 0, msgs: [], prompts: [],
+    stance: s.stance ?? ['advance', 'advance'], cmdAI: s.cmdAI ?? [false, true], smart: s.smart ?? [true, true], cmdT: 0, visT: 0, guards: 0, capPlan: [-1, -1], msgs: [], prompts: [],
     cps: (s.cps ?? []).map(c => ({ x: c[0], y: c[1], owner: -1, prog: 0 })), score: [0, 0],
     piles: (s.piles ?? []).map(p => ({ ...p, taken: false, by: 0, prog: 0, glint: false })), banked: [],
     events: [...(s.events ?? [])].sort((a, b) => a.t - b.t), duels: [], blocks: [[], []], holdT: s.holdT ?? RULES.holdT, limit: s.type === 'scrap' ? RULES.scrapT : RULES.limit,

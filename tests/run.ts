@@ -339,3 +339,16 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (before - c.funds !== own + ECON.upkeep) throw new Error(`a week should cost the player only commanders, aces and upkeep: paid ${before - c.funds}, expected ${own + ECON.upkeep}`);
   console.log(`war budget: wages ${w.wages}, of which the faction pays ${w.budget}; the player paid ${before - c.funds} for the week (commanders, aces, upkeep)`);
 }
+
+/* ---------- capture missions: the army goes for two points in two groups, and repair, sniper and artillery squads stay behind the point ---------- */
+{
+  const sq = (side: number, v: VarKey, i: number): SquadDef => ({ ref: `${side}${v}${i}`, name: `${v}${side}${i}`, variant: v, suits: 5, rank: 1, ai: true, aggr: 1 });
+  const army = (side: number): ArmyDef => ({ ship: true, squads: (['A', 'A', 'M', 'H', 'A', 'M', 'S', 'T', 'B', 'T'] as VarKey[]).map((v, i) => sq(side, v, i)), heroes: [] });
+  const pts: [number, number][] = [[480, 300], [480, 120], [480, 480]];
+  const G = createBattle({ seed: 2025, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'capture', cps: pts, armies: [army(0), army(1)], cmdAI: [true, true], skipDeploy: true });
+  for (let i = 0; i < 20 * 9; i++) step(G);
+  const mine = G.U.filter(u => u.side === 0 && u.type === 'sq'), near = (u: { tx: number; ty: number }) => pts.map(p => Math.hypot(u.tx - p[0], u.ty - p[1])), goals = new Set<number>();
+  for (const u of mine) { const d = near(u), k = d.indexOf(Math.min(...d)); goals.add(k); const rear = u.role === 'support' || u.role === 'sniper' || u.role === 'artillery'; if (rear && u.role !== 'support' && !(u.tx < pts[k][0] - 20)) throw new Error(`${u.role} squads should set up behind the capture point, not on it: heading for x ${u.tx.toFixed(0)}`); }
+  if (goals.size !== 2 || !goals.has(0)) throw new Error(`the army should go for the middle point and one flank point, got points ${[...goals]}`);
+  console.log(`capture plan: ${mine.length} squads heading for ${goals.size} of 3 points (the middle and one flank); sniper and artillery squads set up behind them`);
+}

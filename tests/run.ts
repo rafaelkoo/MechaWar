@@ -200,5 +200,19 @@ import { endWeek } from '../src/campaign/postbattle';
   for (const m of early.board) if (m.type !== 'scrap' && m.pay !== contractPay(m.type, m.squads)) throw new Error('contract pay should come from the enemy force');
   if (!(pay(late, 3) > pay(early, 3) * 1.3)) throw new Error('3-star pay should grow as the enemy escalates over the weeks');
   if (pay(early, 1) > 16000 || pay(early, 2) > 26000) throw new Error('easy contracts should stay cheap');
+  const size = (c: typeof early, d: number) => { const m = c.board.find(x => x.diff === d && (x.type === 'assault' || x.type === 'capture' || x.type === 'hold'))!; return m.squads.length / (m.type === 'hold' ? 1.3 : 1); };
+  if (Math.round(size(late, 3)) !== 9 || !(size(late, 4) > size(early, 4))) throw new Error(`3-star contracts should stay the same size while 4-star ones grow: ${size(late, 3)}, ${size(early, 4)} → ${size(late, 4)}`);
   console.log(`contract pay: week 1 ${[1, 2, 3, 4, 5].map(d => Math.round(pay(early, d) / 100) / 10 + 'k').join(' / ')}; week 24 ${[1, 2, 3, 4, 5].map(d => Math.round(pay(late, d) / 100) / 10 + 'k').join(' / ')} (1 to 5 stars, hold bonus removed)`);
+}
+
+/* ---------- the debrief carries one row per unit that fought ---------- */
+{
+  const c = newCampaign('Rows', 0, 515); genBoard(c);
+  const m = c.board.find(x => x.diff === 1)!, setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
+  const before = new Map(c.squads.map(s => [s.name, { suits: s.suits, rank: s.rank }]));
+  const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+  const rep = applyResult(c, m, result(G)), rows = rep.units ?? [];
+  if (rows.length !== before.size) throw new Error(`the debrief should have a row for each of the ${before.size} squads, got ${rows.length}`);
+  for (const r of rows) { const b = before.get(r.name)!, s = c.squads.find(q => q.name === r.name)!; if (r.was !== b.suits || r.now !== s.suits || r.lv0 !== b.rank || r.lv1 !== s.rank || (r.lv1 > r.lv0) !== (r.ups.length > 0)) throw new Error('debrief row does not match the squad: ' + JSON.stringify(r)); }
+  console.log(`debrief rows: ${rows.length} squads, ${rows.reduce((a, r) => a + r.was - r.now, 0)} suits lost, ${rows.filter(r => r.lv1 > r.lv0).length} levelled up`);
 }

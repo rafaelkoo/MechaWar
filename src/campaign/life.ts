@@ -142,7 +142,8 @@ export function lifeRecord(c: Campaign): Life | undefined {
   const L = fullLead(c); if (!L) return undefined;
   const h = leadHero(c), suit = h ? { lineage: h.suit.lineage, gen: h.suit.gen } : L.last;
   return { id: `${c.seed}:${L.life ?? 1}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? (L.fell ? 'died' : 'left'), week: L.end?.week ?? L.fell ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name, suit,
-    aces: c.heroes.map(q => ({ name: q.pilot.name, rank: q.pilot.rank, lineage: q.suit.lineage, gen: q.suit.gen, stats: { ...q.pilot.stats }, learned: q.learned })) };
+    aces: c.heroes.map(q => ({ name: q.pilot.name, rank: q.pilot.rank, lineage: q.suit.lineage, gen: q.suit.gen, stats: { ...q.pilot.stats }, learned: q.learned, parts: { ...q.suit.parts } })),
+    pilot: h ? { rank: h.pilot.rank, stats: { ...h.pilot.stats }, lineage: h.suit.lineage, gen: h.suit.gen, parts: { ...h.suit.parts } } : L.lastPilot };
 }
 
 /** A new campaign's main character: an ordinary pilot in one of the starting squads. `talent` is the one they start with, or the set a successor inherits. */

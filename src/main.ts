@@ -1,10 +1,11 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
 import './ui/style.css';
-import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
+import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
+import { swarmRoster, swarmSetup } from './campaign/swarm';
 import { GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
@@ -129,7 +130,7 @@ function prepHeir(): Life | null {
   return heir;
 }
 function menu(): string {
-  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['skirmish', 'Quick battle', ''], ['save', 'Move a save', '']];
+  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['swarm', 'The Swarm', `${swarmRoster(legacy()).length} aces`], ['skirmish', 'Quick battle', ''], ['save', 'Move a save', '']];
   const cur = items.some(i => i[0] === S.menu) ? S.menu : items[0][0];
   let d = '';
   if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${FACTIONS[sv.faction].n}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
@@ -156,6 +157,15 @@ function menu(): string {
       <div class="lbl">War level</div><div class="sr"><span>Highest level open</span><b>${m.war ?? 0} of ${WAR.max}</b></div><p class="small dim">${(m.war ?? 0) >= WAR.max ? 'Every war level is open.' : `Win the final battle at level ${m.war ?? 0} to open level ${(m.war ?? 0) + 1}.`} Each level gives the enemy more aces, in later suits with better gear, and pays ${Math.round(WAR.pts * 100)}% more points. You choose the level when you start a campaign.</p>
       <div class="lbl">Past lives ${past.length}</div>${past.length ? past.slice().reverse().slice(0, 8).map(l => `<div class="sr"><span>${esc(l.name)} · ${l.title}</span><b>${(l.aces ?? []).length} aces</b></div>`).join('') : '<p class="small dim">None yet.</p>'}
       <p class="small dim">Every main character and the aces who flew with them at the end are kept here, for the endless mode that is still to be built.</p>`;
+  }
+  else if (cur === 'swarm') {
+    const aces = swarmRoster(legacy()), best = swarmBest();
+    d = `<div class="lbl">The Swarm</div><p>Every ace your runs have kept flies again, in the suit they had then, with ${Object.values(SWARM.army).reduce((a, b) => a + b, 0)} veteran Gen ${SWARM.gen} squads. Against them, a core that cannot be destroyed and swarm units that never stop coming.</p>
+      <p class="small">Hold the line until ${SWARM.openAt} swarm suits are destroyed and the core opens. Then keep one ace at the core for ${SWARM.need} seconds. You lose if the mothership falls, the army is gone, or ${SWARM.limit / 60} minutes pass.</p>
+      <div class="sr"><span>Aces who will fly</span><b>${aces.length}</b></div>${best ? `<div class="sr"><span>Best</span><b>${best.won ? `Core reached in ${fmtT(best.t)}` : `${best.wave} waves held`}</b></div>` : ''}
+      ${aces.length ? `<div class="lbl">Who flies</div>${aces.slice(0, 24).map(a => `<div class="sr"><span>${esc(a.name)}</span><b>${a.lead ? 'Main character' : 'Ace'} · ${LINEAGES[a.lineage].n} Gen ${a.gen}</b></div>`).join('')}${aces.length > 24 ? `<p class="small dim">And ${aces.length - 24} more.</p>` : ''}` : ''}
+      <div class="row">${btn('swarm', '', 'Fight', 'go', !aces.length, aces.length ? '' : 'No aces kept yet. Finish a run first: its main characters and the aces with them are kept for this battle.')}</div>${aces.length ? '' : '<p class="small dim">No aces kept yet. Finish a run first: its main characters and the aces with them are kept for this battle.</p>'}
+      <p class="small dim">The more runs you finish, the more aces fly here. A win here does not pay points yet.</p>`;
   }
   else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div>`;
   else d = `<div class="lbl">Move a save</div><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea><div class="row">${btn('import', '', 'Load this save', 'go')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a save code')}</div>`}`;
@@ -499,6 +509,24 @@ function fight(c: Campaign, m: Mission) {
     S.report = applyResult(c, m, res); save(c); S.mission = null; S.screen = 'report'; render();
   } });
 }
+/** The best swarm battle so far, kept in the browser. */
+const SWARMKEY = 'mechawar.swarm';
+type SwarmBest = { won: boolean; t: number; wave: number };
+function swarmBest(): SwarmBest | null { try { const b = JSON.parse(localStorage.getItem(SWARMKEY) ?? 'null'); return b && typeof b.t === 'number' ? b : null; } catch { return null; } }
+const fmtT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function swarmFight() {
+  const seed = (Math.random() * 2 ** 31) | 0, { setup, aces } = swarmSetup(legacy(), seed); if (!aces.length) return;
+  const G = createBattle(setup);
+  S.screen = 'battle'; root.innerHTML = '';
+  S.unmount = mountBattle(root, G, { title: 'The Swarm', objective: `Destroy ${SWARM.openAt} swarm suits to open the core, then keep an ace there for ${SWARM.need} seconds.`, colors: [FACTIONS[0], { col: '#cbd5e1', dark: '#475569' }], canRetreat: true, onEnd: res => {
+    S.unmount?.(); S.unmount = null; const sw = G.swarm!, won = res.outcome === 'win', prev = swarmBest();
+    const better = !prev || (won && (!prev.won || G.t < prev.t)) || (!won && !prev.won && sw.wave > prev.wave);
+    if (better) try { localStorage.setItem(SWARMKEY, JSON.stringify({ won, t: Math.round(G.t), wave: sw.wave })); } catch { /* not remembered */ }
+    const fell = res.units.filter(u => u.side === 0 && u.type === 'hero' && u.destroyed).map(u => u.name), lost = res.units.filter(u => u.side === 0 && u.type === 'sq').reduce((n, u) => n + (5 - u.suits), 0);
+    S.report = { title: 'The Swarm', outcome: res.outcome, why: res.why, costs: [], earned: 0, sections: [{ h: 'The battle', lines: [`Time: ${fmtT(G.t)}`, `Waves: ${sw.wave}`, `Swarm suits destroyed: ${sw.downed}`, sw.open ? 'The core was opened' : 'The core stayed sealed', `Squad suits lost: ${lost}`, fell.length ? `Aces shot down: ${fell.join(', ')}` : 'No ace was shot down', better ? 'A new best' : ''].filter(Boolean) }], money: [], net: 0 };
+    S.screen = 'report'; render();
+  } });
+}
 function skirmish() {
   const seed = (Math.random() * 2 ** 31) | 0, c = newCampaign('Skirmish', 0, seed, true), r = new RNG(seed);
   const armyOf = (side: number): ArmyDef => ({ ship: true, squads: (['M', 'A', 'H', 'A', 'M', 'S', 'T', 'B'] as VarKey[]).map((v, i): SquadDef => ({ ref: `${side}-${i}`, name: VARIANTS[v].name, variant: v, suits: 5, rank: r.int(2), ai: side === 1, aggr: 1, elite: i === 3 ? { name: 'Cdr', co: 5 } : null })),
@@ -533,6 +561,7 @@ function act(a: string, v: string) {
   else if (a === 'war') S.war = +v;
   else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.heirTalents, { name: heir.name, life: heir.life, suit: heir.suit }); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
+  else if (a === 'swarm') { S.c = null; swarmFight(); return; }
   else if (a === 'showimport') S.showImport = true;
   else if (a === 'import') { let p: Campaign | null = null; try { p = parse(decodeURIComponent(escape(atob((document.getElementById('imp') as HTMLTextAreaElement).value.trim())))); } catch { p = null; } if (p) { S.c = p; save(p); S.screen = 'base'; } else return toast('That save code could not be read'); }
   else if (a === 'continue2') { S.report = null; S.screen = S.c ? 'base' : 'menu'; S.tab = 'missions'; if (S.c?.lead?.end && !S.c.lead.end.seen) S.screen = 'ending'; }
@@ -608,7 +637,7 @@ function render() {
   if (S.screen === 'battle') return;
   if (S.c) settle(S.c);
   if (S.screen === 'menu' || !S.c) prepHeir();
-  setNames([S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)])]);
+  setNames([...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'ending' && S.c?.lead ? ending(S.c) : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;

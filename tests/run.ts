@@ -23,7 +23,8 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 
 /* ---------- auto-played campaigns ---------- */
 import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN, thirdAce } from '../src/campaign/postbattle';
-import { buildSetup, contractPay, genBoard, lastStory, leadSafe, lootTier, storyNote, frontSwing, frontOf, hostile } from '../src/campaign/missions';
+import { buildSetup, contractPay, genBoard, lastStory, lootTier, storyNote } from '../src/campaign/missions';
+import { EVADE, blankMeta, buyMeta, runPoints } from '../src/campaign/meta';
 import { refit, restyle, setPart, takeFitNote, buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead, disband } from '../src/campaign/actions';
 import type { Slot } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
@@ -33,13 +34,14 @@ function campaign(seed: number, weeks: number, verbose: boolean) {
   let c = newCampaign('Auto', (seed % 2) as 0 | 1, seed); genBoard(c);
   const out: Record<string, number> = {};
   for (let w = 0; w < weeks; w++) {
+    if (c.over) break; // the run has had its final battle
     for (const s of c.squads) if (s.suits < 5) refill(c, s);
     for (const p of [...c.pending]) { if (p.path === 'ace' && c.heroes.length >= c.hq) upgradeHQ(c); if (promote(c, p, p.path === 'ace' ? 'new' : 'elite')) promote(c, p, 'stay'); }
     for (const h of c.heroes) { while (h.pilot.points > 0) if (spendPoint(h, STAT_KEYS[(h.pilot.points + w) % 5])) break; if (gen2Ready(h) && c.funds > 40000) upgradeGen2(c, h, lineageOf(h.pilot.profile), false); }
     if (c.bpOffer && c.funds > 200000 && c.heroes[0]) { const l = c.bpOffer; buyBlueprint(c); buildGen3(c, c.heroes[0], l); }
     while (c.funds > 25000 && c.squads.length < 14) buySquad(c, (['A', 'M', 'H', 'S', 'B', 'T'] as const)[c.squads.length % 6]);
     const strength = c.squads.reduce((n, s) => n + s.suits, 0);
-    const pick = c.board.filter(m => m.type !== 'scrap' && m.squads.length * 5 <= strength * 1.15).sort((a, b) => b.pay - a.pay)[0] ?? c.board.find(m => m.type === 'scrap')!;
+    const pick = c.board.filter(m => m.type !== 'scrap' && m.squads.length * 5 <= strength * 1.15).sort((a, b) => b.pay - a.pay)[0] ?? c.board.find(m => m.type === 'scrap') ?? c.board[0];
     const setup = buildSetup(c, pick, { squads: c.squads.map(s => s.id), heroes: c.heroes.filter(heroReady).map(h => h.id) });
     setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true; for (const h of setup.armies[0].heroes) { h.ai = true; h.pursuit = 'judge'; }
     const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
@@ -178,7 +180,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
 /* ---------- Road to Ace counts half on a contract far below the army's level; commanders grow ---------- */
 {
   const c0 = newCampaign('Grind', 0, 606); genBoard(c0);
-  const m = c0.board.find(x => x.type !== 'scrap' && x.type !== 'story' && x.type !== 'hunt' && !x.foe)!; m.diff = 1;
+  const m = c0.board.find(x => x.type !== 'scrap' && x.type !== 'story' && x.type !== 'hunt' )!; m.diff = 1;
   const setup = buildSetup(c0, m, { squads: c0.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const s of setup.armies[0].squads) s.ai = true;
   const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
   const res = result(G), alive = res.units.find(u => u.side === 0 && u.type === 'sq' && u.suits > 0)!;
@@ -517,19 +519,12 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
 {
   const stats = { re: 7, pi: 6, sh: 8, me: 4, en: 6, co: 3 };
   const mk = (seed: number) => { const c = newCampaign('Story', 0, seed), me = newHero(c, 'Kai Morrow', 4, stats, 'general', '#0f0', false), foe = newHero(c, 'Vex Kessler', 4, stats, 'general', '#f00', true); c.heroes.push(me); c.rivals.push(foe); c.hq = 2; genBoard(c); return { c, me, foe }; };
-  // the main character: one ace, once; survives every killing shot except in the last story contract
+  // the main character: one ace, once; an ace like any other, with the war record weighing on them only in the final battle
   const { c, me, foe } = mk(9191);
   if (setLead(c, me) || c.lead?.id !== me.id || !setLead(c, me)) throw new Error('one main character can be named, once');
-  let down = 0, dead = 0, spared = 0;
-  for (let i = 0; i < 40; i++) {
-    const m = c.board.find(x => x.type !== 'scrap' && !x.foe)!, setup = buildSetup(c, m, { squads: [], heroes: [me.id] }); setup.fx = false; setup.skipDeploy = true; setup.seed = 100 + i; setup.armies[0].heroes[0].ai = true; setup.cmdAI = [true, true];
-    if (!setup.armies[0].heroes[0].lead) throw new Error('the main character should be protected in an ordinary contract');
-    const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 6) step(G);
-    const u = result(G).units.find(x => x.ref === me.id)!; if (u.destroyed) down++; if (u.kia) dead++; if (u.spared) spared++;
-  }
-  if (dead || down < 8 || !spared) throw new Error(`alone against an army the main character should be shot down often, never killed, and sometimes only just saved: down ${down}, killed ${dead}, saved ${spared}`);
-  const last: Mission = { ...c.board.find(x => x.type !== 'scrap')!, type: 'story', story: ECON.storyWeeks.length };
-  if (buildSetup(c, last, { squads: [], heroes: [me.id] }).armies[0].heroes[0].lead || !lastStory(last) || leadSafe(c, last)) throw new Error('the last story contract is where the main character can die');
+  const ordinary = c.board.find(x => x.type !== 'scrap')!, od = buildSetup(c, ordinary, { squads: [], heroes: [me.id] }).armies[0].heroes[0];
+  const last: Mission = { ...ordinary, type: 'story', story: ECON.storyWeeks.length, final: true };
+  if (od.fate || od.evade || lastStory(ordinary) || !lastStory(last)) throw new Error('an ordinary contract should treat the main character like any ace');
   // the war record: a battle with many kills and a dead enemy ace adds Blood; captures and an ace let go add Mercy
   const m = c.board.find(x => x.type !== 'scrap')!; m.rivals = [foe.id];
   const setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [me.id] }); setup.fx = false; setup.skipDeploy = true;
@@ -554,7 +549,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   const plain = joins({ blood: 0, mercy: 0 }), merciful = joins({ blood: 0, mercy: 50 }), bloodied = joins({ blood: 100, mercy: 0 });
   if (!(merciful[0] > plain[0] * 1.5) || !(bloodied[1] > plain[1] * 1.4)) throw new Error(`Mercy should bring more people over and Blood more avenging relatives: plain ${plain}, mercy ${merciful}, blood ${bloodied}`);
   parse(JSON.stringify(bloody.cc));
-  console.log(`story: main character shot down ${down} of 40 times alone against an army, killed 0, saved from a killing shot ${spared}; Blood +7 and Mercy +6 recorded; in 300 battles each, relatives asking to join / becoming enemy aces: plain record ${plain.join(' / ')}, Mercy record ${merciful.join(' / ')}, Blood record ${bloodied.join(' / ')}`);
+  console.log(`story: Blood +7 and Mercy +6 recorded; in 300 battles each, relatives asking to join / becoming enemy aces: plain record ${plain.join(' / ')}, Mercy record ${merciful.join(' / ')}, Blood record ${bloodied.join(' / ')}`);
 }
 
 /* ---------- flagship (Gen 3) suits: no limit on how many; the blueprint and the price are what stand in the way ---------- */
@@ -570,25 +565,6 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   for (let w = 0; w < ECON.gen3Weeks; w++) endWeek(c);
   if (c.heroes.filter(h => h.suit.gen === 3).length !== 4) throw new Error('all four should be flagship suits once built');
   console.log(`flagships: third and fourth Gen 3 suits built for ${ECON.gen3} each with the blueprint owned; refused without the blueprint or the money`);
-}
-
-/* ---------- the front: the enemy's share of the world. Weeks let it rise, won contracts push it back, 100 loses the war ---------- */
-{
-  const c = newCampaign('Front', 0, 2727); genBoard(c);
-  if (c.front !== ECON.frontStart) throw new Error('a campaign should start with the front at its starting share');
-  endWeek(c); if (Math.abs(c.front! - (ECON.frontStart + ECON.frontDrift)) > 1e-9) throw new Error('a week without a contract should let the enemy advance by the weekly drift');
-  const m = c.board.find(x => x.type !== 'scrap' && !x.foe)!, sw = frontSwing(m), setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true;
-  const base = result(createBattle(setup));
-  const play = (out: 'win' | 'lose' | 'retreat') => { const cc: typeof c = JSON.parse(JSON.stringify(c)), r: typeof base = JSON.parse(JSON.stringify(base)); r.outcome = out; const f = cc.front!; const rep = applyResult(cc, cc.board.find(x => x.id === m.id)!, r); return { d: cc.front! - f, rep }; };
-  const w = play('win'), l = play('lose'), q = play('retreat');
-  if (Math.abs(w.d - (ECON.frontDrift - sw.win)) > 1e-9 || Math.abs(l.d - (ECON.frontDrift + sw.lose)) > 1e-9 || Math.abs(q.d - l.d) > 1e-9) throw new Error(`a won contract should push the front back and a lost or abandoned one let it rise: ${w.d} ${l.d} ${q.d}`);
-  if (!w.rep.sections.some(s => s.h === 'The front')) throw new Error('the debrief should say what happened to the front');
-  if (frontSwing(c.board.find(x => x.type === 'scrap')!).win !== 0 || !(frontSwing({ ...m, diff: 5 }).win > frontSwing({ ...m, diff: 2 }).win)) throw new Error('salvage runs should not move the front, and more stars should push it further');
-  const lost: typeof c = JSON.parse(JSON.stringify(c)); lost.front = 99.5; endWeek(lost); if (lost.final !== 'defend' || lost.over || hostile(lost) < 100) throw new Error('when hostile forces hold everything only the last stand should be left');
-  const won: typeof c = JSON.parse(JSON.stringify(c)); won.front = 0.5; const mw = won.board.find(x => x.id === m.id)!, rw: typeof base = JSON.parse(JSON.stringify(base)); rw.outcome = 'win'; mw.diff = 5; applyResult(won, mw, rw);
-  if (won.final !== 'attack' || won.over || won.won) throw new Error('at 0 only the final assault should be left');
-  parse(JSON.stringify(lost));
-  console.log(`front: starts at ${ECON.frontStart}%, +${ECON.frontDrift} a week; a won ${m.diff}★ contract moved it ${w.d.toFixed(1)} in its week, a lost one +${l.d.toFixed(1)}; 5★ pushes back ${frontSwing({ ...m, diff: 5 }).win}; the final battle at 100 or 0`);
 }
 
 /* ---------- the main character's life: from squad pilot to Ace, friends, what a loss does to each nature, and how the story ends ---------- */
@@ -622,7 +598,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (!lines(c).includes('Their friend Lena Holt was killed by Vex Kessler') || !lines(c).includes('They flew the next sorties in a rage') || !lines(c).includes('The mothership was destroyed under them') || c.lead!.mood?.k !== 'rage' || !c.lead!.bonds![mate.id].lost) throw new Error(`a friend's death and a lost ship should be written down and felt: ${lines(c).slice(-5)}`);
   if (!me.pilot.scars.some(s => s.k === 'grudge' && s.vs === foe.id)) throw new Error('a hot-blooded main character should hold a grudge against the ace who killed their friend');
   const m1 = c.board.find(x => x.type !== 'scrap')!, raged = buildSetup(c, m1, { squads: [], heroes: [me.id] }).armies[0].heroes[0], calm = heroDef(me);
-  if (raged.spec.attMod !== calm.spec.attMod + 2 || raged.spec.defMod !== calm.spec.defMod - 1 || !raged.lead) throw new Error('rage should be carried into the next battle as +2 attack and -1 defence');
+  if (raged.spec.attMod !== calm.spec.attMod + 2 || raged.spec.defMod !== calm.spec.defMod - 1 ) throw new Error('rage should be carried into the next battle as +2 attack and -1 defence');
   // the feeling passes after two missions flown
   me.pilot.injured = 0; me.suit.repair = 0; fly(c, [me.id]); me.pilot.injured = 0; me.suit.repair = 0; fly(c, [me.id]);
   if (c.lead!.mood) throw new Error('a feeling should pass after two missions');
@@ -668,17 +644,17 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (!(lf > gf)) throw new Error(`a Light touch should halve what their suit costs to repair: ${lf} against ${gf}`);
   if (aceWage(vol.me, vol.c2) !== Math.round(ECON.heroWage[vol.me.pilot.rank] / 2) || weeklyCost(vol.c2, [vol.me.id]).aces !== aceWage(vol.me, vol.c2) || aceWage(blaze.me, blaze.c2) !== ECON.heroWage[blaze.me.pilot.rank]) throw new Error('a Volunteer should fly for half pay');
   console.log(`talents: ${TALENT_KEYS.length} in all; Rich family +${RICH}; Duelist Melee ${base.me.pilot.stats.me} to ${duel.me.pilot.stats.me}; Gifted +2 points; Burning bright attack +2, last battle ${leadFate(blaze.c2) - fate0}; Lucky star +${leadFate(base.c2) - fate0}; Wingmate +1/+1 with a friend; Lone wolf no friends, +1/+1 alone; Berserker rage +${wild.mods.att}/${wild.mods.def}; Long memory ${long.c2.lead!.mood?.left} missions; Ace hunter ${hp} points for an ace against ${pp}; Light touch kept ${lf - gf} more after a destroyed suit; Volunteer paid ${aceWage(vol.me, vol.c2)}`);
-  // still a squad pilot when the squad is wiped out: the only one to walk away
-  const w = mk('heart', 'survivor'); fly(w, [], r => Object.assign(r.units.find(u => u.ref === w.lead!.squad)!, { suits: 0 }), 'lose');
+  // still a squad pilot when the squad is wiped out in a battle that is won: the only one to walk away
+  const w = mk('heart', 'survivor'); fly(w, [], r => Object.assign(r.units.find(u => u.ref === w.lead!.squad)!, { suits: 0 }), 'win');
   if (!lines(w).some(l => l.includes('was the only one to walk away')) || w.lead!.mood?.k !== 'grief' || w.lead!.n!.lost !== 1) throw new Error('a main character whose squad is wiped out should walk away and carry it');
-  // endings: killed in the last story contract, or the war decided; the record leans on the roll to live there
-  const last: Mission = { ...c.board.find(x => x.type !== 'scrap')!, id: 'last', type: 'story', story: ECON.storyWeeks.length }; c.board.push(last);
+  // endings: killed in the final battle, or the war decided; the record leans on the roll to live there
+  const last: Mission = { ...c.board.find(x => x.type !== 'scrap')!, id: 'last', type: 'story', story: ECON.storyWeeks.length, final: true }; c.board.push(last);
   c.record = { blood: 60, mercy: 0, met: 0, hunted: 0 }; const doomed = buildSetup(c, last, { squads: [], heroes: [me.id] }).armies[0].heroes[0];
   c.record = { blood: 0, mercy: 30, met: 0, hunted: 0 }; const blessed = buildSetup(c, last, { squads: [], heroes: [me.id] }).armies[0].heroes[0];
-  if (doomed.lead || !(doomed.fate! < -2) || !(blessed.fate! > 2)) throw new Error(`in the last story contract Blood should weigh against the main character's life and Mercy for it: ${doomed.fate} ${blessed.fate}`);
+  if (!(doomed.fate! < -2) || !(blessed.fate! > 2)) throw new Error(`in the last story contract Blood should weigh against the main character's life and Mercy for it: ${doomed.fate} ${blessed.fate}`);
   me.pilot.injured = 0; me.suit.repair = 0;
   fly(c, [me.id], r => Object.assign(r.units.find(u => u.ref === me.id)!, { kia: true, destroyed: true }), 'lose', last);
-  if (c.lead!.end?.how !== 'died' || !c.lead!.fell || c.heroes.includes(me) || lines(c)[lines(c).length - 1] !== 'Killed in action on the last line' || !lifeTitle(c)) throw new Error(`death on the last line should end the story: ${JSON.stringify(c.lead!.end)} ${lines(c).slice(-2)}`);
+  if (c.lead!.end?.how !== 'died' || !c.lead!.fell || c.heroes.includes(me) || lines(c)[lines(c).length - 1] !== 'Killed in action in the final battle' || !lifeTitle(c)) throw new Error(`death in the final battle should end the story: ${JSON.stringify(c.lead!.end)} ${lines(c).slice(-2)}`);
   const n = lines(c).length; fly(c, []); if (lines(c).length !== n) throw new Error('nothing more is written once the story is over');
   const lost = mk('ice', 'born'); lost.over = 'lost'; endWeek(lost); if (lost.lead!.end?.how !== 'lost' || lifeTitle(lost) !== 'The Rank and File') throw new Error('a lost war should end the story of a pilot who never left the squad');
   parse(JSON.stringify(c)); parse(JSON.stringify(w));
@@ -690,7 +666,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   const stats = { re: 7, pi: 7, sh: 7, me: 6, en: 6, co: 4 };
   const start = (seed: number, talent = 'eye') => { const c = newCampaign('Run', 0, seed); newLead(c, 'Neil Varga', 'S', 'ice', talent); c.rep = 8; genBoard(c); return c; };
   const fly = (c: Campaign, m: Mission, out: BattleResult['outcome'] = 'win', heroes: string[] = []) => { const setup = buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes }); setup.fx = false; setup.skipDeploy = true; const r = result(createBattle(setup)); r.outcome = out; for (const u of r.units) u.rec.part = true; return applyResult(c, m, r); };
-  const plain = (c: Campaign) => c.board.find(m => m.type !== 'scrap' && m.type !== 'story' && m.type !== 'hunt' && !m.foe)!;
+  const plain = (c: Campaign) => c.board.find(m => m.type !== 'scrap' && m.type !== 'story' && m.type !== 'hunt' )!;
   // every contract shows its reward, worth more at more stars; a talent is always on offer while the main character lives
   const kinds: Record<string, number> = { funds: 0, part: 0, talent: 0 };
   for (let i = 0; i < 40; i++) {
@@ -735,18 +711,41 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (!(changed / total > 0.3 && changed / total < 0.7)) throw new Error(`about half of the inherited talents should change: ${changed} of ${total}`);
   const rec = lifeRecord(one)!, heirC = newCampaign('Next', 0, 8500); newLead(heirC, 'Lyle Varga', 'A', 'fire', inherit(rec.talents, new RNG(5)), { name: rec.name, life: rec.life });
   if (heirC.lead!.life !== 2 || heirC.lead!.heirOf !== 'Neil Varga' || Object.keys(heirC.lead!.talents!).length !== TALENT_CAP || !heirC.lead!.story![0].t.startsWith('Took up the fight after')) throw new Error('a successor should start a second life with the inherited talents');
-  // the final battle: at 0 an assault that wins the war or throws you back; at 100 a last stand that saves the war or loses it
-  const f = start(8600); f.front = 0.3; fly(f, plain(f));
-  if (f.final !== 'attack' || f.over || f.board.length !== 1 || f.board[0].final !== 'attack' || f.board[0].loot || !lastStory(f.board[0])) throw new Error(`pushing the enemy army to nothing should leave only the final assault: ${f.final} ${f.board.map(x => x.name)}`);
-  const fr = f.front; endWeek(f); if (f.front !== fr || f.board[0].final !== 'attack') throw new Error('nothing should move while the final battle waits');
+  // a run: ten contracts (salvage counts), then one battle that wins the war or loses it
+  const f = start(8600); if (f.run!.len !== ECON.runLen || f.run!.done) throw new Error('a run should start with ten contracts to go');
+  for (let i = 0; i < ECON.runLen - 1; i++) fly(f, plain(f), i % 3 ? 'win' : 'lose');
+  if (f.final || f.over || f.run!.done !== ECON.runLen - 1 || f.run!.won !== 6) throw new Error(`nine contracts in, the final battle should not be there yet: ${JSON.stringify(f.run)}`);
+  fly(f, f.board.find(x => x.type === 'scrap')!);
+  if (!f.final || f.over || f.board.length !== 1 || !f.board[0].final || f.board[0].loot || !lastStory(f.board[0])) throw new Error(`after the tenth contract only the final battle should be left: ${f.board.map(x => x.name)}`);
   const fl: Campaign = JSON.parse(JSON.stringify(f)); fly(fl, fl.board[0], 'lose');
-  if (fl.final || fl.over || Math.abs(fl.front! - (ECON.finalBack + ECON.frontDrift)) > 1e-9 || fl.board.length < 3) throw new Error(`a failed final assault should give ground back and let the war go on: ${fl.front} ${fl.over}`);
-  fly(f, f.board[0]); if (f.over !== 'won' || !f.won || f.lead!.end?.how !== 'won') throw new Error('a won final assault should win the war and close the story');
-  const d = start(8700); d.front = 99.5; endWeek(d); if (d.final !== 'defend' || d.board[0].final !== 'defend') throw new Error('at 100 only the last stand should be left');
-  const dw: Campaign = JSON.parse(JSON.stringify(d)); fly(dw, dw.board[0]); if (dw.final || dw.over || Math.abs(dw.front! - (100 - ECON.finalBack + ECON.frontDrift)) > 1e-9) throw new Error(`a held last stand should throw the enemy back: ${dw.front}`);
-  fly(d, d.board[0], 'lose'); if (d.over !== 'lost' || d.lead!.end?.how !== 'lost') throw new Error('a lost last stand should lose the war');
+  if (fl.over !== 'lost' || fl.final || fl.lead!.end?.how !== 'lost') throw new Error('a lost final battle should lose the war and close the story');
+  fly(f, f.board[0]); if (f.over !== 'won' || f.lead!.end?.how !== 'won') throw new Error('a won final battle should win the war and close the story');
+  const pts = runPoints(f), lostPts = runPoints(fl);
+  if (pts.n !== 6 + 3 + 10 + f.heroes.length || lostPts.n !== 6 + 3 + fl.heroes.length) throw new Error(`a finished run should pay for contracts won, the final battle and the aces left: ${pts.n} ${lostPts.n}`);
+  // killed in an ordinary contract: someone close takes over on the spot, with a version of the talents and the promise of a successor machine
+  const d = start(8800); gainTalent(d, 'glass'); const dh = ace(d), dsuit = { lineage: dh.suit.lineage, gen: dh.suit.gen }; dh.pilot.injured = 0; dh.suit.repair = 0;
+  { const m2 = plain(d), setup = buildSetup(d, m2, { squads: d.squads.map(q => q.id), heroes: [dh.id] }); setup.fx = false; setup.skipDeploy = true; const r = result(createBattle(setup)); r.outcome = 'lose'; Object.assign(r.units.find(u => u.ref === dh.id)!, { kia: true, destroyed: true }); const rep2 = applyResult(d, m2, r); if (!rep2.sections.some(x => x.h === 'Main character' && x.lines[0].includes('takes up the fight after Neil Varga'))) throw new Error('the debrief should name the successor'); }
+  const heirL = d.lead!;
+  if (d.over || heirL.end || heirL.name === 'Neil Varga' || heirL.life !== 2 || heirL.heirOf !== 'Neil Varga' || heirL.id || !d.squads.some(q => q.id === heirL.squad) || d.past?.length !== 1 || d.past[0].how !== 'died' || Object.keys(heirL.talents!).length !== 2 || Object.values(heirL.talents!).some(v => v !== 1) || heirL.suit?.lineage !== dsuit.lineage || heirL.suit?.gen !== dsuit.gen) throw new Error(`a successor should take over in the same army: ${JSON.stringify({ ...heirL, story: undefined })}`);
+  const hh = ace(d); if (hh.suit.lineage !== dsuit.lineage || hh.suit.gen !== dsuit.gen || d.lead!.suit || !d.lead!.story!.some(e => e.t === "It is the successor to Neil Varga's machine")) throw new Error('the successor should earn a machine in the style and generation of the one that was lost');
+  // a squad pilot dies with a squad wiped out in a battle that is not won
+  const sp = start(8900); { const m2 = plain(sp), setup = buildSetup(sp, m2, { squads: sp.squads.map(q => q.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true; const r = result(createBattle(setup)); r.outcome = 'lose'; for (const u of r.units) u.rec.part = true; r.units.find(u => u.ref === sp.lead!.squad)!.suits = 0; applyResult(sp, m2, r); }
+  if (sp.lead!.life !== 2 || sp.past?.[0].name !== 'Neil Varga') throw new Error('a squad pilot whose squad is wiped out in a lost battle should die with it');
+  // upgrades between runs
+  const mc = newCampaign('Meta', 0, 8700, false, { funds: 2, len: 1, gen: 1 });
+  if (mc.funds !== ECON.start + 20000 || mc.run!.len !== ECON.runLen + 2 || Object.values(mc.gens).some(g => g !== 2)) throw new Error('War chest, Longer war and Newer suits should shape the start of a campaign');
+  const bank = blankMeta(); bank.pts = 5; if (buyMeta(bank, 'funds') || bank.pts !== 3 || bank.up.funds !== 1 || !buyMeta(bank, 'gen') || bank.pts !== 3) throw new Error('an upgrade should cost its price and be refused when it cannot be paid');
+  const bornAs = (meta: Record<string, number>) => { const cc = newCampaign('Run', 0, 8300, false, meta); newLead(cc, 'Neil Varga', 'S', 'ice', 'tough'); cc.rep = 8; genBoard(cc); return { cc, h: ace(cc) }; };
+  const b0 = bornAs({}), b2 = bornAs({ stat: 2, cap: 2 });
+  if ((['re', 'pi', 'sh', 'me', 'en', 'co'] as const).some(k => b2.h.pilot.stats[k] !== b0.h.pilot.stats[k] + 2)) throw new Error(`Bloodline should raise all six stats: ${JSON.stringify(b0.h.pilot.stats)} ${JSON.stringify(b2.h.pilot.stats)}`);
+  b0.h.pilot.stats.re = 10; b0.h.pilot.points = 3; b2.h.pilot.stats.re = 10; b2.h.pilot.points = 3;
+  if (!spendPoint(b0.h, 're', b0.cc) || spendPoint(b2.h, 're', b2.cc) || spendPoint(b2.h, 're', b2.cc) || !spendPoint(b2.h, 're', b2.cc) || b2.h.pilot.stats.re !== 12) throw new Error('Beyond the limit should let stats pass 10');
+  // Untouchable: squads cannot hit the main character while their Focus holds
+  const hurt = (meta: Record<string, number>) => { const { cc, h } = bornAs(meta), m2 = plain(cc), setup = buildSetup(cc, m2, { squads: [], heroes: [h.id] }); setup.fx = false; setup.skipDeploy = true; setup.seed = 77; setup.cmdAI = [true, true]; setup.armies[0].heroes[0].ai = true; setup.armies[1].heroes = []; const G = createBattle(setup); for (let n = 0; n < 20 * 45 && !G.over; n++) step(G); const u = G.U.find(q => q.side === 0 && q.type === 'hero')!; return { ev: setup.armies[0].heroes[0].evade, hits: u.rec.shotAt - u.rec.dodged, shot: u.rec.shotAt }; };
+  const open0 = hurt({}), closed = hurt({ evade: 3 });
+  if (open0.ev || closed.ev !== EVADE[3] || !(open0.hits > 0) || !(closed.hits < open0.hits * 0.6)) throw new Error(`Untouchable should make squad fire miss while Focus holds: hit ${open0.hits} of ${open0.shot} without, ${closed.hits} of ${closed.shot} with`);
   parse(JSON.stringify(one)); parse(JSON.stringify(f));
-  console.log(`run: rewards on 40 boards funds ${kinds.funds}, parts ${kinds.part}, talents ${kinds.talent}; talents level to 3 and stop at ${TALENT_CAP}; legendary offered in ${legend} of 60 top rewards; wingmate learned Sharp eye; successor changed ${Math.round(100 * changed / total)}% of talents; final assault lost: front back to ${fl.front!.toFixed(1)}%; won: war won; last stand held: front ${dw.front!.toFixed(1)}%; lost: war lost`);
+  console.log(`run: rewards on 40 boards funds ${kinds.funds}, parts ${kinds.part}, talents ${kinds.talent}; talents level to 3 and stop at ${TALENT_CAP}; legendary offered in ${legend} of 60 top rewards; wingmate learned Sharp eye; successor changed ${Math.round(100 * changed / total)}% of talents; a run of ${ECON.runLen} contracts then the final battle, worth ${pts.n} points won and ${lostPts.n} lost; successor ${heirL.name} took over with ${Object.keys(heirL.talents!).join(' and ')} and a ${hh.suit.lineage} Gen ${hh.suit.gen} successor machine; Bloodline +2 to every stat; Untouchable: squads hit ${closed.hits} of ${closed.shot} shots against ${open0.hits} of ${open0.shot}`);
 }
 
 /* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */
@@ -773,35 +772,3 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   console.log(`rebuild: Gen 2 and Gen 3 kept ${before}; Fortress loadout of weight ${heavy} on a Raider (limit ${sp.wl}): ${note}`);
 }
 
-/* ---------- two fronts: the enemy army and the third force each hold their own share; a contract pushes back the force it is fought against ---------- */
-{
-  const c = newCampaign('Fronts', 0, 6100); genBoard(c);
-  if (c.front !== ECON.frontStart || frontOf(c, 'third') !== 0 || hostile(c) !== ECON.frontStart || c.board.some(m => m.foe)) throw new Error('a campaign should start with the army holding its share, the third force none, and every contract against the army');
-  const fly = (cc: Campaign, m: Mission, edit?: (r: BattleResult) => void, out: BattleResult['outcome'] = 'win') => { const setup = buildSetup(cc, m, { squads: cc.squads.map(s => s.id), heroes: cc.heroes.map(h => h.id) }); setup.fx = false; setup.skipDeploy = true; const r = result(createBattle(setup)); r.outcome = out; edit?.(r); return { rep: applyResult(cc, m, r), setup }; };
-  // the third force does not move before it exists
-  for (let w = 0; w < 5; w++) endWeek(c);
-  if (frontOf(c, 'third') !== 0) throw new Error('the third force should hold nothing before it appears');
-  // the third force: grows once it exists, can be met head on (aces only, no ship, they leave when hurt), and loses ground for every ace shot down
-  while (c.week < ECON.thirdWeek + 1) endWeek(c);
-  if (!c.rivals.some(h => h.third) || !(frontOf(c, 'third') > 0)) throw new Error('once the third force exists it should start taking ground');
-  c.fronts!.third = ECON.fronts.third.max - 0.1; endWeek(c); if (frontOf(c, 'third') !== ECON.fronts.third.max) throw new Error('the third force should stop at its limit');
-  c.fronts!.third = 6; let tm: Mission | undefined; for (let i = 0; i < 30 && !tm; i++) { genBoard(c); tm = c.board.find(m => m.foe === 'third'); }
-  if (!tm || tm.squads.length || !tm.rivals.length || !tm.rivals.every(id => c.rivals.find(h => h.id === id)?.third) || tm.pay !== ECON.thirdPay * tm.rivals.length) throw new Error('a contract against the third force should appear once it holds ground: its aces only');
-  const before = frontOf(c, 'third'), swt = frontSwing(tm), aceId = tm.rivals[0];
-  const { setup } = fly(c, tm, r => { Object.assign(r.units.find(u => u.ref === aceId)!, { destroyed: true, downBy: 0 }); });
-  if (setup.armies[1].ship || setup.armies[1].squads.length || !setup.armies[1].heroes.every(h => h.flee)) throw new Error('the third force should come without a ship or squads, and leave when hurt');
-  const after = frontOf(c, 'third'), want = Math.max(0, before - swt.win - ECON.thirdDown) + ECON.fronts.third.drift;
-  if (swt.force !== 'third' || Math.abs(after - want) > 1e-9) throw new Error(`driving off the third force and shooting down one of its aces should cost it ground: ${before} to ${after}, expected ${want}`);
-  // a real fight against two third-force aces ends: they are shot down or leave
-  const c2 = newCampaign('Fronts2', 0, 6200, true); for (let w = 0; w < 9; w++) endWeek(c2); c2.fronts!.third = 6; let t2: Mission | undefined; for (let i = 0; i < 30 && !t2; i++) { genBoard(c2); t2 = c2.board.find(m => m.foe === 'third'); }
-  const s2 = buildSetup(c2, t2!, { squads: c2.squads.map(s => s.id), heroes: c2.heroes.map(h => h.id) }); s2.fx = false; s2.cmdAI = [true, true]; s2.skipDeploy = true; for (const q of s2.armies[0].squads) q.ai = true; for (const h of s2.armies[0].heroes) h.ai = true;
-  const G = createBattle(s2); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
-  const res = result(G), foes = res.units.filter(u => u.side === 1 && u.type === 'hero');
-  if (!G.over || res.outcome === 'draw') throw new Error(`a fight against third-force aces should be decided: ${res.outcome} ${res.why}`);
-  // every force counts towards losing the war
-  const lost = newCampaign('Fronts3', 0, 6300); lost.front = 86; lost.fronts = { third: 14.9 }; endWeek(lost);
-  if (lost.final !== 'defend' || hostile(lost) < 100) throw new Error('the last stand should come when the hostile forces together hold everything');
-  const old = JSON.parse(JSON.stringify(newCampaign('Old', 0, 1))); delete old.fronts; const back = parse(JSON.stringify(old))!;
-  if (!back.fronts || frontOf(back, 'third') !== ECON.fronts.third.start) throw new Error('an older save should get the third force at its starting share');
-  console.log(`fronts: the army starts at ${ECON.frontStart}% and the third force at 0 until week ${ECON.thirdWeek}; third-force contract: ${foes.length} aces, ${res.outcome} in ${Math.round(res.t)} s, ${foes.filter(u => u.destroyed).length} shot down, ${foes.filter(u => u.gone && !u.destroyed).length} left hurt; its share ${before.toFixed(1)} to ${after.toFixed(1)}`);
-}

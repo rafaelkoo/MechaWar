@@ -6,6 +6,7 @@ import { genTerrain, inBld } from '../sim/terrain';
 import { heroDef, heroReady, nid, recordEffects, roll } from './state';
 import { typicalGains } from '../core/levels';
 import { aceMods, leadFate } from './life';
+import { EVADE } from './meta';
 import { SQUAD_RANK_XP } from '../core/config';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
@@ -83,20 +84,15 @@ function setLoot(c: Campaign) {
 }
 export function genBoard(c: Campaign) {
   roll(c, r => {
-    if (c.final) { // the front is at one end: nothing is left but the battle that decides the war
-      const m = mission(c, r, 'story', 5); m.story = ECON.storyWeeks.length; m.final = c.final; m.intel = 2; m.third = undefined;
-      m.name = c.final === 'attack' ? 'The Last Line' : 'The Last Stand';
-      m.desc = c.final === 'attack' ? 'The enemy army has nothing left but this base. Win here and the war is won. Lose and they take ground back.' : 'Hostile forces hold almost everything. Hold here and they are thrown back. Lose and the war is lost.';
+    if (c.final) { // the run's contracts are done: nothing is left but the battle that decides the war
+      const m = mission(c, r, 'story', 5); m.story = ECON.storyWeeks.length; m.final = true; m.intel = 2; m.third = undefined;
+      m.name = 'The Last Line'; m.desc = 'Every contract was leading here. Win and the war is won. Lose and the war is lost.';
       c.board = [m];
     } else {
     const base = armyLevel(c), types: MType[] = ['assault', 'assault', 'capture', 'hold'];
     const keep = c.board.filter(m => m.type === 'story');
     c.board = [mission(c, r, 'scrap', 0)];
     for (let d = 1; d <= Math.min(5, base + 1); d++) c.board.push(mission(c, r, r.pick(types), d)); // every step up to one above the army's level, so there is always a next rung
-    // The third force can be met head on once it holds ground: its aces alone, no squads, no ship. Driving them off pushes it back.
-    // One ace against a young army, two once the army can take 3-star contracts.
-    const tfs = c.rivals.filter(h => h.third && heroReady(h));
-    if (frontOf(c, 'third') >= 3 && tfs.length && r.chance(0.5)) { const two = base >= 3, m = mission(c, r, 'hunt', two ? 5 : 4); m.foe = 'third'; m.squads = []; m.third = undefined; m.rivals = tfs.slice(0, two ? 2 : 1).map(h => h.id); m.pay = ECON.thirdPay * m.rivals.length; m.intel = 2; m.name = 'Drive off the third force'; m.desc = 'Shoot down or drive off every third-force ace. They leave when badly hurt. Each of them can take an army of recruits apart.'; c.board.push(m); }
     const known = c.rivals.filter(h => heroReady(h) && h.scouted && !h.third);
     if (known.length && r.chance(0.45)) { const t = r.pick(known), m = mission(c, r, 'hunt', Math.max(2, base)); m.hunt = t.id; m.rivals = [t.id]; m.intel = 2; m.name = `Hunt: ${t.pilot.name}`; c.board.push(m); }
     const next = c.storyDone + 1;
@@ -118,26 +114,8 @@ export const LOOT_PARTS = [['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_s
 
 export interface Selection { squads: string[]; heroes: string[] }
 const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, xp: p.rank ? SQUAD_RANK_XP[p.rank - 1] : 0, gains: typicalGains(p.variant, p.rank), elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
-/** How far a contract moves the front: down if won, up if lost (in points of the enemy's share of the world). */
-/** The hostile forces, the enemy army first. Each holds its own share of the world. */
-export const FRONT_KEYS = ['army', 'third'];
-export const FRONT_NAMES: Record<string, string> = { army: 'Enemy army', third: 'Third force' };
-export const frontOf = (c: Campaign, k: string) => (k === 'army' ? c.front ?? ECON.frontStart : c.fronts?.[k] ?? 0);
-export const hostile = (c: Campaign) => FRONT_KEYS.reduce((n, k) => n + frontOf(c, k), 0);
-/** Is this force on the move yet? The third force only once it exists. */
-export const frontActive = (c: Campaign, k: string) => k === 'army' || (c.week >= ECON.fronts[k].from && (k !== 'third' || c.rivals.some(h => h.third)));
-export const frontDrift = (c: Campaign, k: string) => (!frontActive(c, k) ? 0 : k === 'army' ? ECON.frontDrift : ECON.fronts[k].drift);
-/** Move one force's share, inside its own limits and never past what is left of the world. Returns how far it really moved. */
-export function frontMove(c: Campaign, k: string, d: number): number {
-  const was = frontOf(c, k), rest = hostile(c) - was, v = Math.max(0, Math.min(was + d, k === 'army' ? 100 : ECON.fronts[k].max, 100 - rest));
-  if (k === 'army') c.front = v; else (c.fronts ??= {})[k] = v;
-  return v - was;
-}
-export const frontSwing = (m: Mission): { win: number; lose: number; force: string } => ({ force: m.foe ?? 'army', ...frontSwing0(m) });
-const frontSwing0 = (m: Mission) => (m.type === 'scrap' ? { win: 0, lose: 0 } : m.foe === 'third' ? { win: ECON.thirdPush, lose: 1 } : m.type === 'story' ? { win: ECON.frontStory[0], lose: ECON.frontStory[1] } : { win: Math.round((m.diff + 1) * ECON.frontWin * 10) / 10, lose: Math.round(m.diff * ECON.frontLose * 10) / 10 });
-/** The last story contract is the one place the main character can die. */
-export const lastStory = (m: Mission) => !!m.story && m.story >= ECON.storyWeeks.length;
-export const leadSafe = (c: Campaign, m: Mission) => !!c.lead && !c.lead.fell && !lastStory(m);
+/** The final battle. The war record weighs on the main character's fate there. */
+export const lastStory = (m: Mission) => !!m.final;
 /** A paragraph for a story contract, chosen by where the war record leans. */
 export function storyNote(c: Campaign, m: Mission): string {
   if (!m.story) return '';
@@ -157,9 +135,9 @@ const STORY: Record<'blood' | 'mercy' | 'even', string>[] = [
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
   const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
-    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = heroDef(h), mine = h.id === c.lead?.id, md = aceMods(c, h, all.map(q => q.id)); if (!mine && !md.att && !md.def) return d; return { ...d, spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, ...(mine ? { lead: leadSafe(c, m), fate: lastStory(m) ? leadFate(c) : 0 } : {}) }; }) }; // Headquarters sets how many aces can fly in one mission
+    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = heroDef(h), mine = h.id === c.lead?.id, md = aceMods(c, h, all.map(q => q.id)); if (!mine && !md.att && !md.def) return d; return { ...d, spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, ...(mine ? { fate: lastStory(m) ? leadFate(c) : 0, evade: EVADE[c.meta?.evade ?? 0] } : {}) }; }) }; // Headquarters sets how many aces can fly in one mission
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
-  const foe: ArmyDef = { ship: m.type !== 'scrap' && m.foe !== 'third', squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third })) };
+  const foe: ArmyDef = { ship: m.type !== 'scrap', squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third })) };
   const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],
     stance: [({ hold: 'hold', capture: 'objective', scrap: 'objective' } as Partial<Record<MType, Stance>>)[m.type] ?? 'advance', 'advance'] };
   if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];

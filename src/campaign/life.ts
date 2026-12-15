@@ -2,8 +2,9 @@
 // and the story the campaign writes about them. English is the source text; the screen translates it.
 // Nothing here is random: the same battle always writes the same lines.
 import { ECON, LINEAGES, RNG } from '../core/config';
-import type { BattleResult, Campaign, Hero, Lead, Mission, Squad, VarKey } from '../core/types';
-import { recordEffects } from './state';
+import type { BattleResult, Campaign, Hero, Lead, Life, Mission, Squad, VarKey } from '../core/types';
+export type { Life } from '../core/types';
+import { pilotName, recordEffects, statCap } from './state';
 
 export type Nature = 'fire' | 'ice' | 'heart';
 export type Mood = 'rage' | 'resolve' | 'grief' | 'shaken';
@@ -83,8 +84,8 @@ export const leadHero = (c: Campaign): Hero | undefined => (c.lead?.id ? c.heroe
 export const leadSquad = (c: Campaign): Squad | undefined => (c.lead && !c.lead.id && c.lead.squad ? c.squads.find(s => s.id === c.lead!.squad) : undefined);
 
 /** The stats a talent adds once its holder flies a suit of their own, going from one level to another. */
-function train(h: Hero, k: string, from: number, to: number) {
-  const st = h.pilot.stats, cap = h.pilot.rank >= 5 ? 12 : 10, up = (key: 're' | 'pi' | 'sh' | 'me', n: number) => { st[key] = Math.min(Math.max(st[key], cap), st[key] + n); };
+function train(c: Campaign, h: Hero, k: string, from: number, to: number) {
+  const st = h.pilot.stats, cap = statCap(h.pilot, c), up = (key: 're' | 'pi' | 'sh' | 'me', n: number) => { st[key] = Math.min(Math.max(st[key], cap), st[key] + n); };
   const total = (l: number) => (l ? l + 1 : 0);
   if (k === 'born') { up('re', to - from); up('pi', to - from); }
   else if (k === 'eye') up('sh', total(to) - total(from));
@@ -97,7 +98,7 @@ export function gainTalent(c: Campaign, k: string, quiet = false): boolean {
   const have = L.talents![k] ?? 0; if (have >= T.max || (!have && Object.keys(L.talents!).length >= TALENT_CAP)) return false;
   L.talents![k] = have + 1;
   if (k === 'rich') c.funds += RICH_PAY[have + 1];
-  const h = leadHero(c); if (h) train(h, k, have, have + 1);
+  const h = leadHero(c); if (h) train(c, h, k, have, have + 1);
   if (!quiet) tell(c, have ? `Their talent ${T.n} grew to level ${have + 1}` : `Found a new talent: ${T.n}`);
   return true;
 }
@@ -124,7 +125,7 @@ export function talentOffer(c: Campaign, tier: number, r: RNG): string[] {
 export const teachable = (c: Campaign, h: Hero) => (h.learned || c.lead?.id === h.id ? [] : Object.keys(fullLead(c)?.talents ?? {}).filter(k => TALENTS[k]?.teach));
 export function teach(c: Campaign, h: Hero, k: string): string {
   if (!teachable(c, h).includes(k)) return 'They cannot learn that';
-  h.learned = k; train(h, k, 0, 1);
+  h.learned = k; train(c, h, k, 0, 1);
   h.history.push(`Week ${c.week}: learned ${TALENTS[k].n} from ${c.lead!.name}`); tell(c, `Taught ${h.pilot.name} what they know: ${TALENTS[k].n}`);
   return '';
 }
@@ -137,17 +138,17 @@ export function inherit(talents: Record<string, number>, r: RNG): Record<string,
   }
   return out;
 }
-/** A finished life, as it is kept outside the campaign for the lives that follow. */
-export interface Life { id: string; name: string; title: string; how: string; week: number; nature: string; talents: Record<string, number>; story: { w: number; t: string }[]; kills: number; missions: number; life: number; commander: string }
 export function lifeRecord(c: Campaign): Life | undefined {
   const L = fullLead(c); if (!L) return undefined;
-  return { id: `${c.seed}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? 'left', week: L.end?.week ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name };
+  const h = leadHero(c), suit = h ? { lineage: h.suit.lineage, gen: h.suit.gen } : L.last;
+  return { id: `${c.seed}:${L.life ?? 1}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? (L.fell ? 'died' : 'left'), week: L.end?.week ?? L.fell ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name, suit,
+    aces: c.heroes.map(q => ({ name: q.pilot.name, rank: q.pilot.rank, lineage: q.suit.lineage, gen: q.suit.gen, stats: { ...q.pilot.stats }, learned: q.learned })) };
 }
 
 /** A new campaign's main character: an ordinary pilot in one of the starting squads. `talent` is the one they start with, or the set a successor inherits. */
-export function newLead(c: Campaign, name: string, variant: VarKey, nature: Nature, talent: string | Record<string, number>, heir?: { name: string; life: number }) {
+export function newLead(c: Campaign, name: string, variant: VarKey, nature: Nature, talent: string | Record<string, number>, heir?: { name: string; life: number; suit?: Lead['suit'] }) {
   const s = c.squads.find(q => q.variant === variant) ?? c.squads[0];
-  c.lead = { id: '', name: name.trim().slice(0, 24) || 'Rookie', since: c.week, squad: s.id, nature, talents: {}, bonds: {}, story: [], n: blank(), life: heir ? heir.life + 1 : 1, heirOf: heir?.name };
+  c.lead = { id: '', name: name.trim().slice(0, 24) || 'Rookie', since: c.week, squad: s.id, nature, talents: {}, bonds: {}, story: [], n: blank(), life: heir ? heir.life + 1 : 1, heirOf: heir?.name, suit: heir?.suit };
   const start = typeof talent === 'string' ? [TALENTS[talent] ? talent : TALENT_KEYS[0]] : Object.keys(talent).filter(k => TALENTS[k]);
   for (const k of start) gainTalent(c, k, true);
   if (heir) tell(c, `Took up the fight after ${heir.name}`);
@@ -189,16 +190,17 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
   if (L.mood && --L.mood.left <= 0) delete L.mood;
   if (N.missions === 1) tell(c, 'Flew their first battle');
   N.kills += asAce ? sum(me.rec.kills) : Math.round(sum(me.rec.kills) / 5);
-  if (L.fell) { tell(c, 'Killed in action on the last line'); return; }
+  if (L.fell) { tell(c, m.final ? 'Killed in action in the final battle' : 'Killed in action'); return; }
 
   // themselves
   if (asAce) {
-    if (me.destroyed) { N.downs++; if (me.spared) { N.saved++; tell(c, 'Took a killing shot and lived. Nobody could say how'); if (nature === 'heart') feel(c, 'shaken'); } else if (N.downs === 1) tell(c, 'Shot down for the first time. The suit was lost, the pilot was not'); }
+    if (me.destroyed) { N.downs++; if (N.downs === 1) tell(c, 'Shot down for the first time. The suit was lost, the pilot was not'); }
     for (const id of new Set(me.rec.heroKills)) { const r = c.rivals.find(q => q.id === id); if (r) tell(c, `Shot down the enemy ace ${r.pilot.name}`); }
     const h = leadHero(c);
     if (h && h.pilot.rank >= 5 && snap.rank < 5) tell(c, 'Became a Legend');
   } else if (me.suits === 0) {
     N.lost++; const s = c.squads.find(q => q.id === L.squad);
+    if (res.outcome !== 'win') { L.fell = c.week; tell(c, `${s?.name ?? 'Their'} squad was wiped out, and ${L.name} with it`); return; } // nobody is pulled out of a lost field
     tell(c, `${s?.name ?? 'Their'} squad was wiped out. ${L.name} was the only one to walk away`);
     tell(c, nature === 'fire' ? 'They swore the next ones would pay for it' : nature === 'heart' ? 'They kept the names of all four' : 'They wrote down what went wrong and slept');
     feel(c, nature === 'fire' ? 'rage' : nature === 'heart' ? 'grief' : 'resolve');
@@ -249,19 +251,47 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
   if (m.story) { const which = ['first', 'second', 'last'][Math.min(2, m.story - 1)]; tell(c, `The ${which} great battle of the war was ${res.outcome === 'win' ? 'won' : 'lost'}`); }
 }
 
-/** When the week turns: has their story ended? They died, or the war was decided. */
-export function lifeWeek(c: Campaign) {
-  const L = fullLead(c); if (!L || L.end) return;
+/**
+ * When the week turns. The main character can be killed in any battle: while the war is undecided a successor takes over on the spot,
+ * in the same army. The story closes only when the final battle has been fought. Returns a line for the week's report when someone takes over.
+ */
+export function lifeWeek(c: Campaign): string {
+  const L = fullLead(c); if (!L || L.end) return '';
+  if (L.fell && !c.over) { const heir = succeed(c); return heir ? `${heir.name} takes up the fight after ${L.name}, in ${c.squads.find(q => q.id === heir.squad)?.name ?? 'a'} squad` : ''; }
   if (L.fell) L.end = { week: c.week, how: 'died' };
   else if (c.over === 'lost') { tell(c, 'Saw the war lost'); L.end = { week: c.week, how: 'lost' }; }
-  else if (c.over === 'won' || c.won) { tell(c, 'Saw the war won'); L.end = { week: c.week, how: 'won' }; }
+  else if (c.over === 'won') { tell(c, 'Saw the war won'); L.end = { week: c.week, how: 'won' }; }
+  return '';
+}
+const KIN = ['brother', 'sister', 'cousin', 'student', 'childhood friend'];
+/**
+ * The one who carries on: family or someone close, an ordinary pilot in the army's best squad. They inherit a version of every talent,
+ * at level 1, and are promised a successor machine: when they earn a suit it is built in the style and generation of the one that was lost.
+ * The dead main character's life is kept in `c.past`. Returns nothing when there is no squad left to join (the story then ends with the dead).
+ */
+export function succeed(c: Campaign): Lead | undefined {
+  const old = fullLead(c)!, s = [...c.squads].sort((a, b) => b.rank - a.rank || b.xp - a.xp)[0];
+  if (!s) { old.end = { week: c.week, how: 'died' }; return undefined; }
+  const r = new RNG((c.seed ^ (c.week * 7919) ^ 0x4e17) >>> 0), rel = r.pick(KIN), family = rel === 'brother' || rel === 'sister' || rel === 'cousin';
+  const first = pilotName(r).split(' ')[0], sur = old.name.split(' ').slice(1).join(' '), name = family && sur ? `${first} ${sur}` : pilotName(r);
+  (c.past ??= []).push(lifeRecord(c)!);
+  const gifts = inherit(old.talents!, r);
+  c.lead = { id: '', name, since: c.week, squad: s.id, nature: r.pick(Object.keys(NATURES)), talents: {}, bonds: {}, story: [], n: blank(), life: (old.life ?? 1) + 1, heirOf: old.name, suit: old.last };
+  for (const k of Object.keys(gifts)) gainTalent(c, k, true);
+  c.picks = (c.picks ?? []).filter(p => p.kind !== 'teach'); // what the dead could have taught went with them
+  s.starXP = Math.max(s.starXP ?? 0, 0);
+  tell(c, `Took up the fight after ${old.name}`); tell(c, `${old.name} was their ${rel}`); tell(c, `Joined ${s.name} squad as a recruit pilot`);
+  return c.lead;
 }
 /** A squad pilot's promotion: the main character gets their suit, and what their talent promised. */
 export function leadPromoted(c: Campaign, h: Hero) {
   const L = fullLead(c)!; L.id = h.id; delete L.squad;
-  for (const [k, lv] of Object.entries(L.talents!)) train(h, k, 0, lv); // what their talents promised for the day they got a suit
+  for (const [k, lv] of Object.entries(L.talents!)) train(c, h, k, 0, lv); // what their talents promised for the day they got a suit
+  const born = c.meta?.stat ?? 0, cap = statCap(h.pilot, c); // bought between runs: every stat higher from the first day in a suit
+  if (born) for (const k of Object.keys(h.pilot.stats) as (keyof Hero['pilot']['stats'])[]) h.pilot.stats[k] = Math.min(Math.max(cap, h.pilot.stats[k]), h.pilot.stats[k] + born);
   h.history.push(`Week ${c.week}: the army's main character earned a custom suit`);
   tell(c, `Earned a custom suit and the rank of Ace: a ${LINEAGES[h.suit.lineage].n} frame`);
+  if (L.suit && L.heirOf) { tell(c, `It is the successor to ${L.heirOf}'s machine`); delete L.suit; }
 }
 /** The name their story is filed under, from how they fought and what it cost. */
 export function lifeTitle(c: Campaign): string {

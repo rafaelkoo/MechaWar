@@ -228,12 +228,13 @@ function factory(c: Campaign): string {
 }
 function rivals(c: Campaign): string {
   const act = c.rivals.filter(x => x.status === 'active'), dead = c.rivals.filter(x => x.status === 'dead'), all = [...act, ...dead];
-  const head = `<div class="scr-title">Rivals<small>Enemy aces who survive a battle come back changed: adapted to how they lost, or with better weapons in the style they won with.</small></div>`;
+  const head = `<div class="scr-title">Rivals<small>Enemy aces who survive a battle come back changed: adapted to how they lost, or with better weapons in the style they won with. Kill one and someone close to them may come for revenge. The better the ace, the more likely.</small></div>`;
   if (!all.length) return head + '<p class="dim">No known enemy aces.</p>';
   const x = all.find(q => q.id === S.rsel) ?? all[0], p = x.pilot;
   const row = (q: Hero) => `<button class="mrow ${q === x ? 'sel' : ''}" data-a="rsel" data-v="${q.id}"><i class="sw" style="background:${q.suit.col}"></i><span>${esc(q.pilot.name)}</span><em>${q.status === 'dead' ? 'Dead' : q.scouted ? rankName(q) : 'Never fought'}</em></button>`;
   const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
-  const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag('Recovering', 'g') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
+  const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag('Recovering', 'g') : ''}${x.avenges ? tagT('Avenger', 'Avenger\nTook the field after you killed someone close to them. Starts stronger than the ace you killed and turns up in contracts twice as often.', 'r') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
+    ${x.avenges ? `<p class="small">${esc(`Avenging ${x.avenges.name}, their ${x.avenges.rel}, killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.`)}</p>` : ''}
     ${x.scouted ? `<div class="cols"><div><div class="lbl">Known stats</div>${sr('Reaction', Math.floor(p.stats.re))}${sr('Shooting', Math.floor(p.stats.sh))}${sr('Melee', Math.floor(p.stats.me))}
       ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'g', 'r')}</p>` : ''}
       ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}</div>

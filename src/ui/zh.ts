@@ -36,7 +36,12 @@ export const MISSION_A: Record<string, string> = { Iron: '鋼鐵', Silent: '寂�
 export const MISSION_N: Record<string, string> = { Anvil: '鐵砧', Harbour: '港灣', Lantern: '燈火', Ridge: '山脊', Crossing: '渡口', Orchard: '果園', Gate: '之門', Spire: '尖塔', Reach: '河岸', Foundry: '鑄造廠', Causeway: '堤道', Hollow: '谷地' };
 
 /** Shapes that a plain pattern cannot express. `t` translates a captured piece. */
+const REL: Record<string, string> = { brother: '兄弟', sister: '姊妹', 'old wingmate': '昔日僚機', student: '學生', mentor: '恩師', 'childhood friend': '兒時好友' };
+const FOE = (n: string) => (n === 'your army' ? '你的部隊' : ` ${n} `);
 export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => string][] = [
+  [/^(.+), the (brother|sister|old wingmate|student|mentor|childhood friend) of (.+?), has sworn revenge on (.+) and taken the field\.$/, m => `${m[3]} 的${REL[m[2]]} ${m[1]} 誓言向${FOE(m[4])}復仇，已經投入戰場。`],
+  [/^Avenging (.+?), their (brother|sister|old wingmate|student|mentor|childhood friend), killed in week (\d+) by (.+)\.$/, m => `為${REL[m[2]]} ${m[1]} 復仇。${m[1]} 於第 ${m[3]} 週被${FOE(m[4])}擊殺。`],
+  [/^took up arms after (.+) was killed by (.+)$/, m => `${m[1]} 被${FOE(m[2])}擊殺後投身戰場`],
   [/^(Enemy|Your) (.+?) squad (.+)$/, (m, t) => `${m[1] === 'Enemy' ? '敵方' : '我方'} ${t(m[2])} 小隊${t(m[3])}`],
   [/^Difficulty (★+)$/, m => `難度 ${m[1]}`],
   [/^(shot down|driven off) by (.+?), (.+)$/, (m, t) => `被 ${m[2]} ${m[1] === 'shot down' ? '擊墜' : '擊退'}，${t(m[3])}`],
@@ -237,6 +242,8 @@ export const ZH: Record<string, string> = {
   'adds a missile salvo that is shared out between every target the pilot has locked': '追加一輪飛彈齊射，由所有已鎖定目標攤分', 'remote drones that each work on their own locked target without pause.': '遙控子機各自持續攻擊一個已鎖定目標。', 'Draws a lot of power: needs a better generator': '耗電量大：需要更高級的動力爐',
   'War budget from your faction: #.': '陣營軍費：#。', 'War budget from your faction': '陣營軍費', 'Weekly bill now, after the war budget': '現時每週開支（已扣陣營軍費）', 'The war budget pays squads only, never Aces or commanders.': '陣營軍費只支付小隊，不包括王牌及指揮官。',
   "Your faction pays the squads' own wages; commanders and Aces are yours to pay.": '陣營會支付小隊本身的薪金；指揮官及王牌由你自行負擔。', '# paid by your faction': '# 由陣營支付', '# paid by your faction + # yours': '# 由陣營支付 + # 自費',
+  Avenger: '復仇者', 'Took the field after you killed someone close to them.': '你擊殺了對方的親友，對方因此投入戰場。', 'Starts stronger than the ace you killed and turns up in contracts twice as often.': '起步已比被你擊殺的王牌更強，而且在合約中出現的機會高一倍。',
+  'Kill one and someone close to them may come for revenge.': '擊殺其中一人，其親友可能前來復仇。', 'The better the ace, the more likely.': '王牌越強，機會越高。',
   'Captured suits': '俘虜機體', Captured: '俘虜', 'Enemy squads still on the field when their mothership was destroyed.': '母艦被擊沉時仍在場上的敵方小隊。', 'Decide what to do with each kind.': '請決定每一種如何處置。',
   '# × ~ Gen #': '# × ~第 # 代', 'Sells for # each': '每部售價 #', 'Sell all': '全部出售', 'Sell all — #': '全部出售 — #', 'Keep as spare parts': '留作備用零件', 'Keep as spare parts — +#': '留作備用零件 — +#', 'Give to the lab': '交給研究所', 'Give to the lab — # / #': '交給研究所 — # / #',
   'Each spare part refills one suit in any squad': '每件備用零件可為任何小隊補充一部機體', 'After # of these, every ~ squad fields Gen # with no research to pay for': '累積 # 部後，所有~小隊即可換裝第 # 代機體，無須支付研究費', 'The lab is studying ~ Gen #: # / # suits.': '研究所正在研究~第 # 代：# / # 部。',

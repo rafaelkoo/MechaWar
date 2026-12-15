@@ -1,7 +1,7 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
 import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
-import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
+import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, tooEasy } from './campaign/missions';
 import { Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
@@ -14,6 +14,7 @@ import { STAT_LABEL, squadStats } from './core/levels';
 
 import { SLOT_ICON, fieldPreview, missionSpot, suitFigure, theatre } from './ui/screens';
 import { getLang, initI18n, setNames, toggleLang } from './ui/i18n';
+import { hideTip, initTips } from './ui/tips';
 import { sprite } from './ui/sprites';
 const root = document.getElementById('app')!;
 /* Light / dark: follows the system until the player picks one; the choice is remembered in this browser. */
@@ -22,13 +23,34 @@ try { const t = localStorage.getItem('mechawar.theme'); if (t === 'light' || t =
 function flipTheme() { const t = themeNow() === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('mechawar.theme', t); } catch { /* not remembered */ } }
 const themeBtn = () => `<button data-a="theme" data-v="" title="Switch between light and dark">${themeNow() === 'dark' ? 'Light' : 'Dark'}</button>`;
 const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh' ? 'en' : 'zh-Hant'}" title="Switch language">${getLang() === 'zh' ? 'EN' : '中文'}</button>`;
-initI18n(root);
+initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report';
 const S = { c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
   toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '' };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
 const btn = (a: string, v: string, label: string, cls = '', dis = false, title = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${cls}" ${dis ? 'disabled' : ''} ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
+/* ---------- information shown on hover, keyboard focus or press-and-hold (see ui/tips.ts): heading, then one line per effect ---------- */
+const tipAttr = (t: string) => ` data-tip="${esc(t)}" tabindex="0"`;
+const tagT = (s: string, tip: string, cls = '') => `<span class="tag ${cls}"${tipAttr(tip)}>${esc(s)}</span>`;
+const STAT_TIP: Record<keyof Stats, string> = {
+  re: 'Reaction\nDefence score: makes this pilot harder to hit.\nHalf of it also guards the weak points.',
+  pi: 'Piloting\nBetter odds when ejecting and on emergency landings.',
+  sh: 'Shooting\nAttack score and weak-point aim with ranged weapons.',
+  me: 'Melee\nAttack score and weak-point aim with melee weapons.',
+  en: 'Endurance\nFocus: 10 for each point.\nAbove 5, Focus comes back faster.',
+  co: 'Command\nFor a squad commander: how far their command reaches.',
+};
+const SQ_TIP: Record<keyof Stats, string> = { ...STAT_TIP, re: 'Reaction\nDefence score: makes the squad harder to hit.\nHalf of it also guards the weak points.', en: 'Toughness\n+6% suit HP for each point.' };
+const triumphTip = (m: Method, n: number) => [`${TRIUMPH_STEP[n]} ${METHOD_NAMES[m]}`, 'Earned by beating enemy aces with this kind of weapon.', 'These weapons: +15% damage and +1 attack score.',
+  ...(n >= 2 ? ['Tailor-made: +2 weak-point aim.', ...(m === 'sniper' ? ['Tailor-made: +6 attack score on the first shot from a quiet gun.'] : m === 'artillery' ? ['Tailor-made: +1 more attack score.'] : [])] : []),
+  ...(n >= 3 ? [m === 'melee' ? 'Mastered: +2 Melee for the pilot.' : 'Mastered: +2 Shooting for the pilot.'] : [])].join('\n');
+const scarTip = (q: Pilot['scars'][number]) => q.k === 'adapted' ? `Adapted vs ${METHOD_NAMES[q.method!]}\n+2 defence score against this kind of weapon.`
+  : q.k === 'augmented' ? 'Augmented\nReaction +2, Endurance −2. Already counted in the stats.'
+  : q.k === 'grudge' ? `Grudge: ${q.vsName}\n+2 attack score against this pilot.\nGoes for them first and always gives chase.`
+  : `Fears ${q.vsName}\n−3 attack and −3 defence within 60 m of this pilot.\nWill not chase them and pulls back sooner.`;
+const scarTags = (p: Pilot, fear: string, other: string) => p.scars.map(q => tagT(q.k === 'adapted' ? `Adapted vs ${METHOD_NAMES[q.method!]}` : q.k === 'augmented' ? 'Augmented' : `${q.k === 'grudge' ? 'Grudge:' : 'Fears'} ${q.vsName}`, scarTip(q), q.k === 'fear' ? fear : other)).join('');
+const triumphTags = (p: Pilot) => (Object.keys(p.triumphs) as Method[]).map(m => tagT(`${TRIUMPH_STEP[p.triumphs[m]!]} ${METHOD_NAMES[m]}`, triumphTip(m, p.triumphs[m]!), 'y')).join('');
 const meter = (v: number, max: number) => `<div class="meter ${v > max ? 'over' : ''}"><i style="width:${Math.min(100, (v / max) * 100)}%"></i></div>`;
 const rankName = (h: Hero) => (h.pilot.rank === 4 && h.pilot.path === 'elite' ? 'Elite' : RANK_NAMES[h.pilot.rank]);
 function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(() => { if (S.toast === s) { S.toast = ''; render(); } }, 3200); }
@@ -94,7 +116,7 @@ function missions(c: Campaign): string {
   return h + '</div>';
 }
 function army(c: Campaign): string {
-  const sr = (k: string, v: string | number, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  const sr = (k: string, v: string | number, cls = '', tip = '') => `<div class="sr"><span${tip ? tipAttr(tip) : ''}>${k}</span><b class="${cls}">${v}</b></div>`;
   const hero = c.heroes.find(q => q.id === S.usel), sq = hero ? undefined : c.squads.find(q => q.id === S.usel) ?? (c.heroes.length ? undefined : c.squads[0]), x = hero ?? (sq ? undefined : c.heroes[0]);
   const list = `<div class="ulist"><div class="lbl">Aces and custom suits ${c.heroes.length}/${c.hq}</div>${c.heroes.map(q => `<button class="mrow ${q === x ? 'sel' : ''}" data-a="usel" data-v="${q.id}"><i>★</i><span>${esc(q.pilot.name)}${q.pilot.points > 0 ? ' •' : ''}</span><em>${rankName(q)}</em></button>`).join('')}
     <div class="lbl">Squads ${c.squads.length}/${ECON.maxSquads}</div>${c.squads.map(q => `<button class="mrow ${q === sq ? 'sel' : ''}" data-a="usel" data-v="${q.id}"><i>${q.variant}</i><span>${q.elite ? '★ ' : ''}${esc(q.name)}</span><em class="${q.suits < 5 ? 'bad' : ''}">${SQUAD_RANK_NAMES[q.rank]} · ${q.suits}/5</em></button>`).join('')}</div>`;
@@ -103,15 +125,15 @@ function army(c: Campaign): string {
   let d = '';
   if (x) {
     const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
-    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`)}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => `<span class="tag g" title="${esc(TRAITS[t])}">${esc(t)}</span>`).join('')}</div></div>
+    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`)}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
       <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per week', money(ECON.heroWage[p.rank]))}
-        ${p.scars.length ? `<div class="lbl">Scars</div><p>${p.scars.map(q => tag(q.k === 'adapted' ? `Adapted vs ${METHOD_NAMES[q.method!]}` : q.k === 'augmented' ? 'Augmented' : `${q.k === 'grudge' ? 'Grudge:' : 'Fears'} ${q.vsName}`, q.k === 'fear' ? 'r' : '')).join('')}</p>` : ''}
-        ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${(Object.keys(p.triumphs) as Method[]).map(m => tag(`${TRIUMPH_STEP[p.triumphs[m]!]} ${METHOD_NAMES[m]}`, 'y')).join('')}</p>` : ''}
+        ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'r', '')}</p>` : ''}
+        ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}
         <div class="lbl">Orders</div><div class="row small"><label>Control <select data-c="heroai" data-h="${x.id}"><option value="0" ${x.set.ai ? '' : 'selected'}>You</option><option value="1" ${x.set.ai ? 'selected' : ''}>AI</option></select></label>
         <label>Pursuit <select data-c="pursuit" data-h="${x.id}">${(['ask', 'judge', 'always', 'never'] as Pursuit[]).map(v => `<option value="${v}" ${x.set.pursuit === v ? 'selected' : ''}>${{ ask: 'Ask me', judge: 'AI decides', always: 'Always chase', never: 'Never chase' }[v]}</option>`).join('')}</select></label>
         <label>Style <select data-c="heroaggr" data-h="${x.id}">${['Careful', 'Normal', 'Reckless'].map((n, i) => `<option value="${i}" ${x.set.aggr === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
         <div class="row">${btn('tosuit', x.id, 'Open suit settings')}</div></div>
-      <div><div class="lbl">Pilot stats</div>${STAT_KEYS.map(k => `<div class="sr"><span>${STAT_NAMES[k]}</span><b>${Math.floor(p.stats[k])}${p.points > 0 && p.stats[k] < cap ? ` <button data-a="point" data-v="${x.id}:${k}" title="Spend a free point on ${STAT_NAMES[k]}">+</button>` : ''}</b></div>`).join('')}
+      <div><div class="lbl">Pilot stats</div>${STAT_KEYS.map(k => `<div class="sr"><span${tipAttr(STAT_TIP[k])}>${STAT_NAMES[k]}</span><b>${Math.floor(p.stats[k])}${p.points > 0 && p.stats[k] < cap ? ` <button data-a="point" data-v="${x.id}:${k}" title="Spend a free point on ${STAT_NAMES[k]}">+</button>` : ''}</b></div>`).join('')}
         ${p.points > 0 ? `<p class="acc small">${p.points} free stat point${p.points > 1 ? 's' : ''} to place.</p>` : '<p class="small dim">Most points come from how this pilot fights: damage by weapon type, hits taken, shots dodged, flanking. One free point per promotion.</p>'}</div></div>`;
   } else if (sq) {
     const nx = SQUAD_RANK_XP[sq.rank], t = squadStats(sq.gains), g = c.gens[sq.variant], wage = Math.round((ECON.squadWage[sq.rank] * sq.suits) / 5) + (sq.elite ? ECON.eliteWage : 0);
@@ -119,7 +141,7 @@ function army(c: Campaign): string {
       <div class="cols"><div><div class="lbl">Strength</div>${sr('Suits', `${sq.suits} / 5`, sq.suits < 5 ? 'bad' : '')}${meter(sq.suits, 5)}${sr('Experience', `${sq.xp}${nx ? ' / ' + nx : ''}`)}${nx ? meter(sq.xp - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0), nx - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0)) : ''}${sr('Kills', sq.kills)}${sr('Wage per week', money(wage))}
         <div class="lbl">Road to Ace</div>${sq.elite ? `<p class="small dim">This squad's best pilot is its commander.</p>${cmd(sq.elite)}` : `${sr('Best pilot', `${Math.min(Math.floor(sq.starXP), PROMOTE_XP)} / ${PROMOTE_XP}`, sq.starXP >= PROMOTE_XP ? 'good' : '')}${meter(Math.min(sq.starXP, PROMOTE_XP), PROMOTE_XP)}<p class="small dim">${c.pending.some(q => q.squadId === sq.id) ? 'Promotion earned. Decide it on the Missions tab.' : 'The squad\'s best pilot earns a promotion at the full bar: a custom suit as an Ace, or command of the squad.'}</p>`}
         <div class="lbl">Orders</div><div class="row">${btn('sqai', sq.id, sq.ai ? 'AI controls' : 'You control', sq.ai ? '' : 'on', false, 'Who gives this squad its orders in battle')}${sq.suits < 5 ? btn('refill', sq.id, `Refill — ${money(refillCost(sq, g))}`) : ''}${btn('disband', sq.id, 'Disband', 'warn')}</div></div>
-      <div><div class="lbl">Skills learned in battle</div>${sr('Shooting', t.sh, t.sh > 3 ? 'acc' : '')}${sr('Melee', t.me, t.me > 3 ? 'acc' : '')}${sr('Reaction', t.re, t.re > 3 ? 'acc' : '')}${sr('Toughness', t.en, t.en > 3 ? 'acc' : '')}
+      <div><div class="lbl">Skills learned in battle</div>${sr('Shooting', t.sh, t.sh > 3 ? 'acc' : '', SQ_TIP.sh)}${sr('Melee', t.me, t.me > 3 ? 'acc' : '', SQ_TIP.me)}${sr('Reaction', t.re, t.re > 3 ? 'acc' : '', SQ_TIP.re)}${sr('Toughness', t.en, t.en > 3 ? 'acc' : '', SQ_TIP.en)}
         <p class="small dim">Three points per level, placed by what the squad did: ranged damage, close combat, fire avoided, hits taken.</p></div></div>`;
   }
   return `<div class="scr-title">Army<small>Units level up from what they do in battle, and so do the enemy's.</small></div><div class="duo">${list}<div class="pan det">${d || '<p class="dim">No units.</p>'}</div></div>`;
@@ -144,7 +166,7 @@ function hangar(c: Campaign): string {
     if (open) r += `<div class="opts">${partOptions(c, x, s).map(o => { const q = info(s, o.v), on = o.v === now(s); return `<button class="opt ${on ? 'cur' : ''}" data-a="setpart" data-v="${x.id}|${s}|${o.v}"><span>${esc(o.label)}${on ? ' — fitted' : ''}${q.x ? `<small>${esc(q.x)}</small>` : ''}</span>${pills(q)}</button>`; }).join('')}</div>`;
     return r;
   };
-  const sr = (k: string, v: string | number, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  const sr = (k: string, v: string | number, cls = '', tip = '') => `<div class="sr"><span${tip ? tipAttr(tip) : ''}>${k}</span><b class="${cls}">${v}</b></div>`;
   const gbar = (k: string, v: number, max: number) => `<div class="gb ${v > max ? 'over' : ''}"><div><span>${k}</span><b>${v} / ${max}</b></div>${meter(v, max)}</div>`;
   const pic = sprite(`portrait-${su.lineage}-g${su.gen}`, `portrait-${su.lineage}`, 'portrait');
   let work = '';
@@ -191,8 +213,8 @@ function rivals(c: Campaign): string {
   const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
   const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag('Recovering', 'g') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
     ${x.scouted ? `<div class="cols"><div><div class="lbl">Known stats</div>${sr('Reaction', Math.floor(p.stats.re))}${sr('Shooting', Math.floor(p.stats.sh))}${sr('Melee', Math.floor(p.stats.me))}
-      ${p.scars.length ? `<div class="lbl">Scars</div><p>${p.scars.map(q => tag(q.k === 'adapted' ? `Adapted vs ${METHOD_NAMES[q.method!]}` : q.k === 'augmented' ? 'Augmented' : `${q.k === 'grudge' ? 'Grudge:' : 'Fears'} ${q.vsName}`, q.k === 'fear' ? 'g' : 'r')).join('')}</p>` : ''}
-      ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${(Object.keys(p.triumphs) as Method[]).map(m => tag(`${TRIUMPH_STEP[p.triumphs[m]!]} ${METHOD_NAMES[m]}`, 'y')).join('')}</p>` : ''}</div>
+      ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'g', 'r')}</p>` : ''}
+      ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}</div>
       <div><div class="lbl">History</div>${x.history.length ? `<ul class="small">${x.history.slice(-8).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p class="small dim">Nothing yet.</p>'}</div></div>` : '<p class="dim">No intel until you meet them in battle.</p>'}`;
   return `${head}<div class="duo"><div class="ulist">${act.length ? `<div class="lbl">Active ${act.length}</div>${act.map(row).join('')}` : ''}${dead.length ? `<div class="lbl">Fallen ${dead.length}</div>${dead.map(row).join('')}` : ''}</div><div class="pan det">${d}</div></div>`;
 }
@@ -227,25 +249,32 @@ function brief(c: Campaign, m: Mission): string {
 }
 /** One row of the debrief's army table: suits left as pips (or an ace's suit health as a bar), the level change, what was learned, kills. */
 function unitRow(u: UnitLine): string {
-  const lost = u.was - u.now, n = new Map<string, number>(); for (const k of u.ups) n.set(k, (n.get(k) ?? 0) + 1);
-  const ace = u.kind === 'ace', nm = (r: number) => (ace ? RANK_NAMES[r] : `Lv ${r}`), pct = Math.round((u.hp ?? 0) * 100);
+  const fell = u.was - u.now, gone = fell - u.back, n = new Map<keyof Stats, number>(); for (const k of u.ups) n.set(k, (n.get(k) ?? 0) + 1);
+  const ace = u.kind === 'ace', nm = (r: number) => (ace ? RANK_NAMES[r] : `Lv ${r}`), pct = Math.round((u.hp ?? 0) * 100), notes = [...u.notes];
   const lv = u.lv1 > u.lv0 ? `<span class="lv up">${nm(u.lv0)} ▲ ${ace ? nm(u.lv1) : u.lv1}</span>` : u.lv1 < u.lv0 ? `<span class="lv down">${nm(u.lv0)} ▼ ${u.lv1}</span>` : `<span class="lv">${nm(u.lv1)}</span>`;
-  const state = ace
-    ? (u.out === 'kia' ? '<b class="bad">Killed in action</b>' : u.out === 'destroyed' ? '<b class="bad">Suit destroyed</b>' : `<span class="hpb${pct < 35 ? ' low' : ''}" role="img" aria-label="Suit health ${pct}%"><i style="width:${pct}%"></i></span><b>${pct}%</b>`)
-    : `<span class="pips" role="img" aria-label="${u.now} of 5 suits left, ${lost} lost, ${u.back} recovered">${[0, 1, 2, 3, 4].map(i => `<i class="${i < u.now ? 'on' : i < u.now + u.back ? 'back' : i < u.was ? 'lost' : ''}"></i>`).join('')}</span>${lost ? `<b class="bad">−${lost}</b>` : ''}${u.back ? `<b class="good">+${u.back}</b>` : ''}`;
-  const chips = [...n].map(([k, c]) => `<em>+${c} ${STAT_LABEL[k as keyof typeof STAT_LABEL]}</em>`).join('') + (ace && u.xp ? `<em class="n">+${u.xp} XP</em>` : '');
-  const quiet = !lost && u.lv1 === u.lv0 && !u.notes.length && !u.out && !ace;
-  return `<div class="ur${quiet ? ' quiet' : ''}${ace ? ' ace' : ''}"><span class="ur-n"><b>${esc(u.name)}</b><i>${esc(ace ? `${u.type} · Ace` : u.type)}</i></span><span class="ur-p">${state}</span>${lv}<span class="chips">${chips}</span><span class="ur-k">${u.kills} kill${u.kills === 1 ? '' : 's'}</span>${u.notes.length ? `<span class="ur-x">${u.notes.map(esc).join(' · ')}</span>` : ''}</div>`;
+  let state: string;
+  if (ace) {
+    state = u.out === 'kia' ? '<b class="bad">Killed in action</b>' : u.out === 'destroyed' ? '<b class="bad">Suit destroyed</b>' : `<span class="hpb${pct < 35 ? ' low' : ''}" role="img" aria-label="Suit health ${pct}%"><i style="width:${pct}%"></i></span><b>${pct}%</b>`;
+    if (u.out === 'destroyed') notes.unshift('The pilot got out alive');
+    if (u.hurt && u.out !== 'kia') notes.push('Injured: misses next mission');
+  } else {
+    const tip = ['Suits', `${u.now + u.back} of 5 ready for the next battle.`, ...(u.back ? [`${u.back} shot down, then recovered after the win.`] : []), ...(gone ? [`${gone} destroyed for good: replace them with Refill at the base.`] : []), ...(u.was < 5 ? [`${5 - u.was} places were already empty.`] : [])].join('\n');
+    state = `<span class="pips" role="img" aria-label="${u.now} of 5 suits left, ${fell} lost, ${u.back} recovered"${tipAttr(tip)}>${[0, 1, 2, 3, 4].map(i => `<i class="${i < u.now ? 'on' : i < u.now + u.back ? 'back' : i < u.was ? 'lost' : ''}"></i>`).join('')}</span>${gone ? `<b class="bad">−${gone}</b>` : ''}${u.back ? `<b class="good">+${u.back}</b>` : ''}`;
+    if (u.now === 0 && u.was > 0) notes.unshift(u.back ? 'Wiped out in the fight. The recovered suits keep the squad going; its Road to Ace starts again' : 'Wiped out. The squad keeps its name: refill it at the base. Its Road to Ace starts again');
+  }
+  const chips = [...n].map(([k, c]) => `<em${tipAttr((ace ? STAT_TIP : SQ_TIP)[k])}>+${c} ${ace ? STAT_NAMES[k] : STAT_LABEL[k]}</em>`).join('') + (ace && u.xp ? `<em class="n">+${u.xp} XP</em>` : '');
+  const quiet = !fell && u.lv1 === u.lv0 && !notes.length && !u.out && !ace, wiped = !ace && u.now === 0 && u.was > 0;
+  return `<div class="ur${quiet ? ' quiet' : ''}${ace ? ' ace' : ''}${wiped ? ' wiped' : ''}"><span class="ur-n"><b>${esc(u.name)}</b><i>${esc(ace ? `${u.type} · Ace` : u.type)}</i>${wiped ? '<em class="st">Wiped out</em>' : ''}</span><span class="ur-p">${state}</span>${lv}<span class="chips">${chips}</span><span class="ur-k">${u.kills} kill${u.kills === 1 ? '' : 's'}</span>${notes.length ? `<span class="ur-x">${notes.map(esc).join(' · ')}</span>` : ''}</div>`;
 }
 function armyPanel(r: Report): string {
-  const us = r.units ?? [], sq = us.filter(u => u.kind === 'sq'), was = sq.reduce((a, u) => a + u.was, 0), lost = sq.reduce((a, u) => a + u.was - u.now, 0);
+  const us = r.units ?? [], sq = us.filter(u => u.kind === 'sq'), was = sq.reduce((a, u) => a + u.was, 0), lost = sq.reduce((a, u) => a + u.was - u.now - u.back, 0);
   const back = sq.reduce((a, u) => a + u.back, 0), ups = us.filter(u => u.lv1 > u.lv0).length, kills = us.reduce((a, u) => a + u.kills, 0), notes = r.sections.find(q => q.h === 'Your army')?.lines ?? [];
   const tile = (v: string, l: string, cls = '') => `<div class="tile ${cls}"><b>${v}</b><span>${l}</span></div>`;
   return `<div class="pan"><div class="lbl">Your army</div>
-    <div class="tiles">${tile(`${lost} / ${was}`, 'Suits lost', lost ? 'bad' : '')}${tile(String(back), 'Recovered after the win', back ? 'good' : '')}${tile(String(ups), 'Units levelled up', ups ? 'good' : '')}${tile(String(kills), 'Enemy suits shot down')}</div>
+    <div class="tiles">${tile(`${lost} / ${was}`, 'Suits destroyed', lost ? 'bad' : '')}${tile(String(back), 'Recovered after the win', back ? 'good' : '')}${tile(String(ups), 'Units levelled up', ups ? 'good' : '')}${tile(String(kills), 'Enemy suits shot down')}</div>
     ${notes.map(l => `<p class="small dim">${esc(l)}</p>`).join('')}
     <div class="urs">${us.map(unitRow).join('')}</div>
-    <p class="key small dim"><span class="pips"><i class="on"></i></span> In service <span class="pips"><i class="back"></i></span> Recovered after the win <span class="pips"><i class="lost"></i></span> Lost in this battle <span class="pips"><i></i></span> Empty place</p></div>`;
+    <p class="key small dim"><span class="pips"><i class="on"></i></span> In service <span class="pips"><i class="back"></i></span> Recovered after the win <span class="pips"><i class="lost"></i></span> Destroyed: needs replacing <span class="pips"><i></i></span> Empty place</p></div>`;
 }
 function report(r: Report): string {
   const title = r.outcome === 'win' ? 'Mission complete' : r.outcome === 'lose' ? 'Mission failed' : r.outcome === 'retreat' ? 'Retreated' : 'Draw';
@@ -352,6 +381,7 @@ function change(el: HTMLSelectElement | HTMLInputElement) {
   save(c); render();
 }
 function render() {
+  hideTip();
   if (S.screen === 'battle') return;
   if (S.c) setNames([...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name)]);
   const y = root.querySelector('.page')?.scrollTop ?? 0;

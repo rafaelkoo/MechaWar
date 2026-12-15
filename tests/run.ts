@@ -198,7 +198,8 @@ import { endWeek } from '../src/campaign/postbattle';
   const pay = (c: typeof early, d: number) => { const m = c.board.find(x => x.diff === d && x.type !== 'story' && x.type !== 'hunt')!; return m.pay / (m.type === 'hold' ? ECON.holdPay : 1); };
   for (const c of [early, late]) for (let d = 2; d <= 5; d++) if (!(pay(c, d) > pay(c, d - 1))) throw new Error(`a ${d}-star contract should pay more than a ${d - 1}-star one`);
   for (const m of early.board) if (m.type !== 'scrap' && m.pay !== contractPay(m.type, m.squads)) throw new Error('contract pay should come from the enemy force');
-  if (!(pay(late, 3) > pay(early, 3) * 1.3)) throw new Error('3-star pay should grow as the enemy escalates over the weeks');
+  if (!(pay(late, 4) > pay(early, 4) * 1.3)) throw new Error('4-star pay should grow as the enemy escalates over the weeks');
+  { const m3 = late.board.find(x => x.diff === 3 && x.type !== 'story' && x.type !== 'hunt')!; if (m3.squads.some(q => q.rank > 2 || (q.gen ?? 1) > 1)) throw new Error('3-star enemies should not gain rank or newer suits over the weeks'); }
   if (pay(early, 1) > 16000 || pay(early, 2) > 26000) throw new Error('easy contracts should stay cheap');
   const size = (c: typeof early, d: number) => { const m = c.board.find(x => x.diff === d && (x.type === 'assault' || x.type === 'capture' || x.type === 'hold'))!; return m.squads.length / (m.type === 'hold' ? 1.3 : 1); };
   if (Math.round(size(late, 3)) !== 9 || !(size(late, 4) > size(early, 4))) throw new Error(`3-star contracts should stay the same size while 4-star ones grow: ${size(late, 3)}, ${size(early, 4)} → ${size(late, 4)}`);

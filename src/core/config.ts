@@ -133,7 +133,7 @@ export const ASSIST = 0.3;
  * Contract pay follows the enemy force. foePay: pay for each enemy squad in the contract, by that squad's rank (Recruit … Legend).
  * foeGen: extra share per suit generation above Gen 1. holdPay / storyPay: multipliers for those contract types.
  * recover: share of the suits a squad lost that come back, repaired, after a won battle (rounded down per squad).
- * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k and 2★ ≈ 18–20k (as before), 3★ ≈ 45k at week 8 rising to ≈ 90k at week 24 as the enemy grows.
+ * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
   start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, bounty: [0, 200, 400, 800, 3000, 8000],

@@ -1,5 +1,6 @@
 // Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
 import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS } from '../core/config';
+import { NATURES, Nature, leadPromoted, tell } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
 import { DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
 
@@ -16,7 +17,10 @@ export function buySquad(c: Campaign, v: VarKey): string {
   if (c.squads.length >= ECON.maxSquads) return `An army can field ${ECON.maxSquads} squads at most`;
   const e = pay(c, VARIANTS[v].price); if (!e) roll(c, r => c.squads.push(newSquad(c, v, r))); return e;
 }
-export function disband(c: Campaign, id: string) { c.squads = c.squads.filter(s => s.id !== id); c.pending = c.pending.filter(p => p.squadId !== id); }
+export function disband(c: Campaign, id: string): string {
+  if (c.lead && !c.lead.id && c.lead.squad === id) return `${c.lead.name}, your main character, flies in this squad. It cannot be disbanded`;
+  c.squads = c.squads.filter(s => s.id !== id); c.pending = c.pending.filter(p => p.squadId !== id); return '';
+}
 export function buyItem(c: Campaign, id: string): string { const e = pay(c, itemPrice(id)); if (!e) { give(c, id); c.shop = c.shop.filter(s => s.id !== id); } return e; }
 export function sellItem(c: Campaign, id: string) { if (has(c, id)) { give(c, id, -1); c.funds += Math.round(itemPrice(id) * ECON.sell); } }
 export function startResearch(c: Campaign, v: VarKey): string {
@@ -69,7 +73,7 @@ export function upgradeGen2(c: Campaign, h: Hero, lineage: Lineage, proto: boole
   if (h.suit.gen !== 1) return 'This suit is already past Gen 1';
   if (proto) { if (!has(c, `proto_${lineage}`)) return 'No such prototype frame'; give(c, `proto_${lineage}`, -1); }
   else { if (!gen2Ready(h)) return 'The pilot must be a Legend or have 3 triumphs'; const e = pay(c, ECON.gen2); if (e) return e; }
-  reframe(c, h, lineage, 2); return '';
+  reframe(c, h, lineage, 2); if (c.lead?.id === h.id) tell(c, `Their suit was rebuilt as a ${LINEAGES[lineage].n} Gen 2`); return '';
 }
 export function buyBlueprint(c: Campaign): string { if (!c.bpOffer) return 'No blueprint on offer'; const e = pay(c, ECON.blueprint); if (!e) { c.blueprints.push(c.bpOffer); c.bpOffer = null; } return e; }
 export function buildGen3(c: Campaign, h: Hero, lineage: Lineage): string {
@@ -91,9 +95,10 @@ const ACE_STATS: Record<Lineage, Stats> = {
 };
 export const NEW_SUIT_COST = GEN[1].value;
 /** Name the main character: one ace, once. They cannot be killed before the last story contract. */
-export function setLead(c: Campaign, h: Hero): string {
+export function setLead(c: Campaign, h: Hero, nature = 'ice'): string {
   if (c.lead) return c.lead.fell ? `${c.lead.name} was your main character. Their story is over` : `${c.lead.name} is already your main character`;
-  c.lead = { id: h.id, name: h.pilot.name, since: c.week }; h.history.push(`Week ${c.week}: named the army's main character`); return '';
+  c.lead = { id: h.id, name: h.pilot.name, since: c.week, nature: NATURES[nature as Nature] ? nature : 'ice', bonds: {}, story: [], n: { missions: 0, kills: h.pilot.kills, downs: 0, saved: 0, lost: 0 } };
+  h.history.push(`Week ${c.week}: named the army's main character`); tell(c, `Named the army's main character, already an Ace with ${h.pilot.kills} kills`); return '';
 }
 /** The squad a newcomer would command: the best one that has no commander yet. */
 export const joinSquad = (c: Campaign) => c.squads.filter(q => !q.elite && q.suits > 0).sort((a, b) => b.rank - a.rank || b.xp - a.xp)[0];
@@ -114,11 +119,13 @@ function join(c: Campaign, p: Promotion, choice: string): string {
 export function promote(c: Campaign, p: Promotion, choice: string): string {
   if (p.join) return join(c, p, choice);
   const s = c.squads.find(q => q.id === p.squadId), done = () => { c.pending = c.pending.filter(x => x !== p); if (s) { s.starXP = 0; s.starKill = 0; } return ''; };
+  if (p.lead && choice !== 'new') return choice === 'stay' ? '' : 'The main character takes a custom suit, nothing else'; // their offer waits until the suit can be paid for
   if (!s || choice === 'stay') return done();
   if (choice === 'elite') { if (s.elite) return 'That squad already has a commander'; s.elite = { name: p.name, co: 5 }; return done(); }
   if (choice === 'new') {
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
     const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
+    if (p.lead && c.lead && !c.lead.id) leadPromoted(c, h);
     s.xp = Math.round(s.xp * 0.85); return done();
   }
   const h = c.heroes.find(q => q.id === choice); if (!h) return 'No such suit';

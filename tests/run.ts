@@ -1,6 +1,7 @@
 // Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
 import { DT, RNG, RULES } from '../src/core/config';
-import type { ArmyDef, Mission, SquadDef, VarKey } from '../src/core/types';
+import type { ArmyDef, BattleResult, Campaign, Mission, SquadDef, VarKey } from '../src/core/types';
+import { leadMods, lifeTitle, newLead } from '../src/campaign/life';
 import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
 import { heroDef, newCampaign, newHero, recordEffects } from '../src/campaign/state';
@@ -23,7 +24,7 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 /* ---------- auto-played campaigns ---------- */
 import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN, thirdAce } from '../src/campaign/postbattle';
 import { buildSetup, contractPay, genBoard, lastStory, leadSafe, storyNote, frontSwing } from '../src/campaign/missions';
-import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead } from '../src/campaign/actions';
+import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead, disband } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
 import { ECON, STAT_KEYS } from '../src/core/config';
 
@@ -587,4 +588,66 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (won.over !== 'won' || !won.won) throw new Error('at 0 the war should be won');
   parse(JSON.stringify(lost));
   console.log(`front: starts at ${ECON.frontStart}%, +${ECON.frontDrift} a week; a won 1★ contract moved it ${w.d.toFixed(1)} in its week, a lost one +${l.d.toFixed(1)}; 5★ pushes back ${frontSwing({ ...m, diff: 5 }).win}; lost at 100, won at 0`);
+}
+
+/* ---------- the main character's life: from squad pilot to Ace, friends, what a loss does to each nature, and how the story ends ---------- */
+{
+  const stats = { re: 7, pi: 6, sh: 8, me: 4, en: 6, co: 3 };
+  const mk = (nature: 'fire' | 'ice' | 'heart', talent: string) => { const c = newCampaign('Life', 0, 5151); newLead(c, 'Setsuna Vale', 'S', nature, talent); c.hq = 4; genBoard(c); return c; };
+  const fly = (c: Campaign, heroes: string[], edit?: (r: BattleResult) => void, out: BattleResult['outcome'] = 'win', mm?: Mission) => {
+    const m = mm ?? c.board.find(x => x.type !== 'scrap')!, setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes }); setup.fx = false; setup.skipDeploy = true;
+    const r = result(createBattle(setup)); r.outcome = out; for (const u of r.units) u.rec.part = true; edit?.(r); return applyResult(c, m, r);
+  };
+  const lines = (c: Campaign) => c.lead!.story!.map(e => e.t);
+  // a recruit in the squad they chose, and the squad's Road to Ace is theirs
+  const c = mk('fire', 'born'), sq = c.squads.find(s => s.id === c.lead!.squad)!;
+  if (sq.variant !== 'S' || c.lead!.id || !lines(c)[0].startsWith('Joined') || !disband(c, sq.id) || !c.squads.includes(sq)) throw new Error('the main character should start as a pilot in the chosen squad, and that squad cannot be disbanded');
+  const plain = newCampaign('Life', 0, 5151), quick = mk('fire', 'quick'); genBoard(plain);
+  fly(plain, []); fly(quick, []);
+  const g0 = plain.squads.find(s => s.variant === 'S')!.starXP, g1 = quick.squads.find(s => s.id === quick.lead!.squad)!.starXP;
+  if (!(g0 > 0) || Math.abs(g1 / g0 - ECON.quick) > 0.01) throw new Error(`a Quick study should earn Road to Ace progress a quarter faster: ${g0.toFixed(1)} against ${g1.toFixed(1)}`);
+  sq.starXP = 2000; sq.starKill = 100; fly(c, []);
+  const offer = c.pending.find(p => p.lead);
+  if (!offer || offer.name !== 'Setsuna Vale' || promote(c, offer, 'elite') === '' || promote(c, offer, 'stay') !== '' || !c.pending.includes(offer)) throw new Error('the main character should be offered a custom suit, nothing else, and the offer should wait');
+  c.funds = 50000; if (promote(c, offer, 'new')) throw new Error('the main character should take the custom suit');
+  const me = c.heroes.find(h => h.id === c.lead!.id)!;
+  if (!me || me.pilot.name !== 'Setsuna Vale' || c.lead!.squad || !lines(c).some(l => l.startsWith('Earned a custom suit'))) throw new Error('promotion should make the main character an Ace and write it down');
+  const baseAce = newHero(c, 'x', 4, { ...me.pilot.stats }, me.suit.lineage, '#000', false); void baseAce;
+  // friends: three missions together; then the friend is killed by an enemy ace, and a hot-blooded pilot answers with rage and a grudge
+  const mate = newHero(c, 'Lena Holt', 4, stats, 'general', '#0ff', false), foe = newHero(c, 'Vex Kessler', 4, stats, 'general', '#f00', true); c.heroes.push(mate); c.rivals.push(foe);
+  for (let i = 0; i < 3; i++) fly(c, [me.id, mate.id]);
+  if (!lines(c).includes('Became friends with Lena Holt') || c.lead!.bonds![mate.id].n !== 3) throw new Error(`three missions together should make a friend: ${JSON.stringify(c.lead!.bonds)}`);
+  fly(c, [me.id, mate.id], r => { Object.assign(r.units.find(u => u.ref === mate.id)!, { kia: true, destroyed: true }); r.duels.push({ win: foe.id, lose: mate.id, method: 'rifle', kind: 'destroyed' }); r.shipLost = [true, false]; }, 'lose');
+  if (!lines(c).includes('Their friend Lena Holt was killed by Vex Kessler') || !lines(c).includes('They flew the next sorties in a rage') || !lines(c).includes('The mothership was destroyed under them') || c.lead!.mood?.k !== 'rage' || !c.lead!.bonds![mate.id].lost) throw new Error(`a friend's death and a lost ship should be written down and felt: ${lines(c).slice(-5)}`);
+  if (!me.pilot.scars.some(s => s.k === 'grudge' && s.vs === foe.id)) throw new Error('a hot-blooded main character should hold a grudge against the ace who killed their friend');
+  const m1 = c.board.find(x => x.type !== 'scrap')!, raged = buildSetup(c, m1, { squads: [], heroes: [me.id] }).armies[0].heroes[0], calm = heroDef(me);
+  if (raged.spec.attMod !== calm.spec.attMod + 2 || raged.spec.defMod !== calm.spec.defMod - 1 || !raged.lead) throw new Error('rage should be carried into the next battle as +2 attack and -1 defence');
+  // the feeling passes after two missions flown
+  me.pilot.injured = 0; me.suit.repair = 0; fly(c, [me.id]); me.pilot.injured = 0; me.suit.repair = 0; fly(c, [me.id]);
+  if (c.lead!.mood) throw new Error('a feeling should pass after two missions');
+  // other natures: the same loss gives a cold pilot resolve and a gentle one grief; an Iron heart is not slowed by grief; Easy company makes friends twice as fast
+  const feels = (nature: 'ice' | 'heart', talent: string) => {
+    const c2 = mk(nature, talent), s2 = c2.squads.find(s => s.id === c2.lead!.squad)!; s2.starXP = 2000; fly(c2, []); c2.funds = 50000; promote(c2, c2.pending.find(p => p.lead)!, 'new');
+    const me2 = c2.heroes[0], m2 = newHero(c2, 'Lena Holt', 4, stats, 'general', '#0ff', false); c2.heroes.push(m2);
+    let n = 0; while (!(c2.lead!.bonds![m2.id]?.n >= 3)) { fly(c2, [me2.id, m2.id]); n++; }
+    fly(c2, [me2.id, m2.id], r => Object.assign(r.units.find(u => u.ref === m2.id)!, { kia: true, destroyed: true }));
+    return { c2, n, mood: c2.lead!.mood?.k, mods: leadMods(c2), story: lines(c2) };
+  };
+  const cold = feels('ice', 'born'), kind = feels('heart', 'iron'), social = feels('heart', 'company');
+  if (cold.mood !== 'resolve' || !cold.story.includes('They said nothing and flew better') || kind.mood !== 'grief' || !kind.story.includes('They grieved, and held the others closer') || kind.mods.att !== 0 || social.mods.att !== -1 || cold.n !== 3 || social.n !== 2) throw new Error(`natures and talents: cold ${cold.mood}, gentle ${kind.mood} ${JSON.stringify(kind.mods)}, friends after ${cold.n} and ${social.n} missions`);
+  // still a squad pilot when the squad is wiped out: the only one to walk away
+  const w = mk('heart', 'survivor'); fly(w, [], r => Object.assign(r.units.find(u => u.ref === w.lead!.squad)!, { suits: 0 }), 'lose');
+  if (!lines(w).some(l => l.includes('was the only one to walk away')) || w.lead!.mood?.k !== 'grief' || w.lead!.n!.lost !== 1) throw new Error('a main character whose squad is wiped out should walk away and carry it');
+  // endings: killed in the last story contract, or the war decided; the record leans on the roll to live there
+  const last: Mission = { ...c.board.find(x => x.type !== 'scrap')!, id: 'last', type: 'story', story: ECON.storyWeeks.length }; c.board.push(last);
+  c.record = { blood: 60, mercy: 0, met: 0, hunted: 0 }; const doomed = buildSetup(c, last, { squads: [], heroes: [me.id] }).armies[0].heroes[0];
+  c.record = { blood: 0, mercy: 30, met: 0, hunted: 0 }; const blessed = buildSetup(c, last, { squads: [], heroes: [me.id] }).armies[0].heroes[0];
+  if (doomed.lead || !(doomed.fate! < -2) || !(blessed.fate! > 2)) throw new Error(`in the last story contract Blood should weigh against the main character's life and Mercy for it: ${doomed.fate} ${blessed.fate}`);
+  me.pilot.injured = 0; me.suit.repair = 0;
+  fly(c, [me.id], r => Object.assign(r.units.find(u => u.ref === me.id)!, { kia: true, destroyed: true }), 'lose', last);
+  if (c.lead!.end?.how !== 'died' || !c.lead!.fell || c.heroes.includes(me) || lines(c)[lines(c).length - 1] !== 'Killed in action on the last line' || !lifeTitle(c)) throw new Error(`death on the last line should end the story: ${JSON.stringify(c.lead!.end)} ${lines(c).slice(-2)}`);
+  const n = lines(c).length; fly(c, []); if (lines(c).length !== n) throw new Error('nothing more is written once the story is over');
+  const lost = mk('ice', 'born'); lost.front = 99.5; endWeek(lost); if (lost.lead!.end?.how !== 'lost' || lifeTitle(lost) !== 'The Rank and File') throw new Error('a lost war should end the story of a pilot who never left the squad');
+  parse(JSON.stringify(c)); parse(JSON.stringify(w));
+  console.log(`life: squad pilot to Ace by promotion (Quick study ×${(g1 / g0).toFixed(2)}); friends after 3 missions (2 with Easy company); a friend's death gave rage, resolve or grief by nature; ${lines(c).length} lines in the story of a pilot who died on the last line, filed as "${lifeTitle(c)}"`);
 }

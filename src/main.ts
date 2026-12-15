@@ -3,9 +3,10 @@ import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { FRIEND, MOODS, NATURES, Nature, TALENTS, TALENT_KEYS, fullLead, leadHero, leadSquad, lifeTitle, newLead } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, frontSwing, genBoard, lastStory, storyNote, tooEasy } from './campaign/missions';
 import { FEATS, Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { heroDef, heroReady, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
+import { heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -24,8 +25,8 @@ function flipTheme() { const t = themeNow() === 'dark' ? 'light' : 'dark'; docum
 const themeBtn = () => `<button data-a="theme" data-v="" title="Switch between light and dark">${themeNow() === 'dark' ? 'Light' : 'Dark'}</button>`;
 const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh' ? 'en' : 'zh-Hant'}" title="Switch language">${getLang() === 'zh' ? 'EN' : '中文'}</button>`;
 initI18n(root); initTips();
-type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report';
-const S = { leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
+type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
+const S = { cname: 'Commander', lname: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
   toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '' };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
@@ -97,10 +98,18 @@ function menu(): string {
   const cur = items.some(i => i[0] === S.menu) ? S.menu : items[0][0];
   let d = '';
   if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${FACTIONS[sv.faction].n}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
-  else if (cur === 'new') d = `<div class="lbl">Commander</div><p><input id="cname" maxlength="30" placeholder="Commander name" value="Commander" style="width:100%"></p>
+  else if (cur === 'new') {
+    if (!S.talents.length) { const pool = [...TALENT_KEYS]; while (S.talents.length < 3) S.talents.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); S.talent = S.talents[0]; }
+    d = `<div class="lbl">Commander</div><p><input id="cname" maxlength="30" placeholder="Commander name" value="${esc(S.cname)}" style="width:100%"></p>
+      <div class="lbl">Main character</div><p class="small dim">One pilot whose life the campaign follows. They start as a recruit in one of your squads and earn their way to Ace. They cannot be killed before the last story battle.</p>
+      <p><input id="lname" maxlength="24" placeholder="Main character's name" value="${esc(S.lname)}" style="width:100%"></p>
+      <div class="lbl">Starts as a pilot in</div><div class="row">${(['A', 'M', 'H', 'S', 'T'] as VarKey[]).map(v => btn('origin', v, `${VARIANTS[v].name} squad`, S.origin === v ? 'on' : '')).join('')}</div>
+      <div class="lbl">Nature</div><div class="row">${(Object.keys(NATURES) as Nature[]).map(k => btn('nature', k, NATURES[k].n, S.nature === k ? 'on' : '')).join('')}</div><p class="small">${NATURES[S.nature].d}</p>
+      <div class="lbl">Talent</div><div class="row">${S.talents.map(k => btn('talent', k, TALENTS[k].n, S.talent === k ? 'on' : '')).join('')}${btn('reroll', '', 'Draw three others')}</div><p class="small">${TALENTS[S.talent].d}</p>
       <div class="lbl">Faction</div><div class="row">${FACTIONS.map((f, i) => btn('faction', String(i), `<i class="sw" style="background:${f.col}"></i> ${f.n}`, S.faction === i ? 'on' : '')).join('')}</div>
       <p class="small dim">Both armies use the same suits for now. Everyone starts as recruits. Aces, yours and the enemy's, rise from squads that fight well.</p>
       <div class="lbl">Difficulty</div><div class="row">${btn('easy', '0', 'Normal', S.easy ? '' : 'on')}${btn('easy', '1', 'Easier', S.easy ? 'on' : '', false, 'A quarter fewer enemy squads in every mission')}</div><p class="small dim">Easier means a quarter fewer enemy squads.</p><div class="row">${btn('new', '', 'Start', 'go')}</div>${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}`;
+  }
   else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div>`;
   else d = `<div class="lbl">Move a save</div><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea><div class="row">${btn('import', '', 'Load this save', 'go')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a save code')}</div>`}`;
   return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${langBtn()}${themeBtn()}</div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
@@ -125,6 +134,12 @@ function missions(c: Campaign): string {
   let h = '';
   for (const [i, p] of c.pending.entries()) {
     const sq = c.squads.find(s => s.id === p.squadId), orphans = c.heroes.filter(x => x.pilot.rank < 4), wk = weeklyCost(c), bill = wk.wages + wk.upkeep - wk.budget;
+    if (p.lead) {
+      h += `<div class="pan note"><h2>${esc(p.name)} has earned a custom suit</h2><p>${esc(p.name)} has flown the Road to Ace in ${esc(sq?.name ?? '?')} squad to its end. Their style suits a <b>${LINEAGES[p.lineage].n}</b> frame.</p>
+        <div class="row">${btn('promote', `${i}:new`, `New custom suit — ${money(NEW_SUIT_COST)}`, 'go', c.funds < NEW_SUIT_COST, c.funds < NEW_SUIT_COST ? `Costs ${money(NEW_SUIT_COST)}. You have ${money(c.funds)}.` : '')}</div>
+        <p class="small dim">The offer waits until you can pay for the suit. As an Ace they are paid ${money(ECON.heroWage[4])} for each mission they fly.</p></div>`;
+      continue;
+    }
     if (p.join) {
       const js = joinSquad(c);
       h += `<div class="pan note"><h2>Wants to join: ${esc(p.name)}</h2><p>${esc(`${p.name} is the ${p.join.rel} of an enemy ${p.join.unit} pilot your army killed in week ${p.join.week}.`)} They blame the command that sent that pilot to die, not you, and ask to fly for you. Their style suits a <b>${LINEAGES[p.lineage].n}</b> frame.</p><div class="row">
@@ -169,13 +184,13 @@ function army(c: Campaign): string {
   const sr = (k: string, v: string | number, cls = '', tip = '') => `<div class="sr"><span${tip ? tipAttr(tip) : ''}>${k}</span><b class="${cls}">${v}</b></div>`;
   const hero = c.heroes.find(q => q.id === S.usel), sq = hero ? undefined : c.squads.find(q => q.id === S.usel) ?? (c.heroes.length ? undefined : c.squads[0]), x = hero ?? (sq ? undefined : c.heroes[0]);
   const list = `<div class="ulist"><div class="lbl">Aces and custom suits ${c.heroes.length}</div>${c.heroes.map(q => `<button class="mrow ${q === x ? 'sel' : ''}" data-a="usel" data-v="${q.id}"><i>★</i><span>${esc(q.pilot.name)}${q.pilot.points > 0 ? ' •' : ''}</span><em>${rankName(q)}</em></button>`).join('')}
-    <div class="lbl">Squads ${c.squads.length}/${ECON.maxSquads}</div>${c.squads.map(q => `<button class="mrow ${q === sq ? 'sel' : ''}" data-a="usel" data-v="${q.id}"><i>${q.variant}</i><span>${q.elite ? '★ ' : ''}${esc(q.name)}</span><em class="${q.suits < 5 ? 'bad' : ''}">${SQUAD_RANK_NAMES[q.rank]} · ${q.suits}/5</em></button>`).join('')}</div>`;
+    <div class="lbl">Squads ${c.squads.length}/${ECON.maxSquads}</div>${c.squads.map(q => `<button class="mrow ${q === sq ? 'sel' : ''}" data-a="usel" data-v="${q.id}"><i>${q.variant}</i><span>${q.elite ? '★ ' : ''}${esc(q.name)}${leadSquad(c) === q ? ' ◆' : ''}</span><em class="${q.suits < 5 ? 'bad' : ''}">${SQUAD_RANK_NAMES[q.rank]} · ${q.suits}/5</em></button>`).join('')}</div>`;
   const cmd = (e: NonNullable<Squad['elite']>) => { const l = e.lvl ?? 0, nx = CMD_XP[l], pv = l ? CMD_XP[l - 1] : 0, g = e.gains ?? [];
     return `<div class="lbl">Commander</div>${sr(`Cdr ${esc(e.name)}`, `Command level ${l} / ${CMD_XP.length}`)}${nx ? `${sr('To the next level', `${Math.floor(e.xp ?? 0)} / ${nx}`)}${meter((e.xp ?? 0) - pv, nx - pv)}` : ''}${sr('Command reach', `${RULES.auraBase + e.co * RULES.auraPer} m`)}${g.length ? sr('Squad bonus', g.map(k => '+1 ' + STAT_LABEL[k]).join(', ')) : ''}<p class="small dim">A commander steadies units inside the command reach and learns from the squad's battles: each level widens the reach and adds 1 to a squad skill.</p>`; };
   let d = '';
   if (x) {
     const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
-    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${c.lead?.id === x.id ? tagT('Main character', LEAD_TIP, 'y') : ''}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
+    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${c.lead?.id === x.id ? tagT('Main character', LEAD_TIP, 'y') : ''}${c.lead?.id === x.id && c.lead.mood ? moodTag(c.lead.mood.k) : ''}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
       <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per mission flown', money(ECON.heroWage[p.rank]))}
         ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'r', '')}</p>` : ''}
         ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}
@@ -183,14 +198,14 @@ function army(c: Campaign): string {
         <div class="lbl">Orders</div><div class="row small"><label>Control <select data-c="heroai" data-h="${x.id}"><option value="0" ${x.set.ai ? '' : 'selected'}>You</option><option value="1" ${x.set.ai ? 'selected' : ''}>AI</option></select></label>
         <label>Pursuit <select data-c="pursuit" data-h="${x.id}">${(['ask', 'judge', 'always', 'never'] as Pursuit[]).map(v => `<option value="${v}" ${x.set.pursuit === v ? 'selected' : ''}>${{ ask: 'Ask me', judge: 'AI decides', always: 'Always chase', never: 'Never chase' }[v]}</option>`).join('')}</select></label>
         <label>Style <select data-c="heroaggr" data-h="${x.id}">${['Careful', 'Normal', 'Reckless'].map((n, i) => `<option value="${i}" ${x.set.aggr === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-        <div class="row">${btn('tosuit', x.id, 'Open suit settings')}${c.lead ? '' : S.leadAsk === x.id ? `${btn('lead', x.id, `Confirm: ${esc(p.name)} is the main character`, 'go')}${btn('leadno', '', 'Cancel')}` : btn('leadask', x.id, 'Make main character', '', false, 'One ace for the whole campaign. They cannot be killed before the last story contract.')}</div>${!c.lead && S.leadAsk === x.id ? '<p class="small dim">One ace for the whole campaign. This cannot be changed afterwards.</p>' : ''}</div>
+        <div class="row">${btn('tosuit', x.id, 'Open suit settings')}${c.lead ? '' : S.leadAsk === x.id ? `${(Object.keys(NATURES) as Nature[]).map(k => btn('lead', `${x.id}:${k}`, `Confirm as ${NATURES[k].n}`, 'go', false, NATURES[k].d)).join('')}${btn('leadno', '', 'Cancel')}` : btn('leadask', x.id, 'Make main character', '', false, 'One ace for the whole campaign. They cannot be killed before the last story contract.')}</div>${!c.lead && S.leadAsk === x.id ? '<p class="small dim">One ace for the whole campaign. This cannot be changed afterwards. Their nature decides what a loss does to them.</p>' : ''}</div>
       <div><div class="lbl">Pilot stats</div>${STAT_KEYS.map(k => `<div class="sr"><span${tipAttr(STAT_TIP[k])}>${STAT_NAMES[k]}</span><b>${Math.floor(p.stats[k])}${p.points > 0 && p.stats[k] < cap ? ` <button data-a="point" data-v="${x.id}:${k}" title="Spend a free point on ${STAT_NAMES[k]}">+</button>` : ''}</b></div>`).join('')}
         ${p.points > 0 ? `<p class="acc small">${p.points} free stat point${p.points > 1 ? 's' : ''} to place.</p>` : '<p class="small dim">Most points come from how this pilot fights: damage by weapon type, hits taken, shots dodged, flanking. One free point per promotion.</p>'}</div></div>`;
   } else if (sq) {
     const nx = SQUAD_RANK_XP[sq.rank], t = squadStats(sq.gains), g = c.gens[sq.variant], wage = Math.round((ECON.squadWage[sq.rank] * sq.suits) / 5) + (sq.elite ? ECON.eliteWage : 0);
     d = `<div class="plate left"><b>${esc(sq.name)} squad</b><div>${tag(VARIANTS[sq.variant].name)}${tag(`Gen ${g}`, g > 1 ? 'y' : '')}${tag(SQUAD_RANK_NAMES[sq.rank] + (sq.rank ? ' ' + '›'.repeat(sq.rank) : ''), sq.rank >= 3 ? 'g' : '')}${sq.elite ? tag(`★ Cdr ${sq.elite.name}`, 'y') : ''}</div></div>
       <div class="cols"><div><div class="lbl">Strength</div>${sr('Suits', `${sq.suits} / 5`, sq.suits < 5 ? 'bad' : '')}${meter(sq.suits, 5)}${sr('Experience', `${sq.xp}${nx ? ' / ' + nx : ''}`)}${nx ? meter(sq.xp - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0), nx - (sq.rank ? SQUAD_RANK_XP[sq.rank - 1] : 0)) : ''}${sr('Kills', sq.kills)}${sr('Wage per week', `${money(wage - (sq.elite ? ECON.eliteWage : 0))} paid by your faction` + (sq.elite ? ` + ${money(ECON.eliteWage)} yours` : ''))}
-        <div class="lbl">Road to Ace</div>${sq.elite ? `<p class="small dim">This squad's best pilot is its commander.</p>${cmd(sq.elite)}` : `${sr('Best pilot', `${Math.min(Math.floor(sq.starXP), PROMOTE_XP)} / ${PROMOTE_XP}`, sq.starXP >= PROMOTE_XP ? 'good' : '')}${meter(Math.min(sq.starXP, PROMOTE_XP), PROMOTE_XP)}<p class="small dim">${c.pending.some(q => q.squadId === sq.id) ? 'Promotion earned. Decide it on the Missions tab.' : 'The squad\'s best pilot earns a promotion at the full bar: a custom suit as an Ace, or command of the squad.'}</p>`}
+        <div class="lbl">Road to Ace</div>${leadSquad(c) === sq ? `<p class="small">◆ ${esc(c.lead!.name)}, your main character, flies in this squad as an ordinary pilot. This bar is theirs.</p>` : ''}${sq.elite && leadSquad(c) !== sq ? `<p class="small dim">This squad's best pilot is its commander.</p>${cmd(sq.elite)}` : `${sq.elite ? cmd(sq.elite) : ''}${sr(leadSquad(c) === sq ? esc(c.lead!.name) : 'Best pilot', `${Math.min(Math.floor(sq.starXP), PROMOTE_XP)} / ${PROMOTE_XP}`, sq.starXP >= PROMOTE_XP ? 'good' : '')}${meter(Math.min(sq.starXP, PROMOTE_XP), PROMOTE_XP)}<p class="small dim">${c.pending.some(q => q.squadId === sq.id) ? 'Promotion earned. Decide it on the Missions tab.' : 'The squad\'s best pilot earns a promotion at the full bar: a custom suit as an Ace, or command of the squad.'}</p>`}
         <div class="lbl">Orders</div><div class="row">${btn('sqai', sq.id, sq.ai ? 'AI controls' : 'You control', sq.ai ? '' : 'on', false, 'Who gives this squad its orders in battle')}${sq.suits < 5 ? btn('refill', sq.id, `Refill — ${money(refillCost(sq, g))}`) : ''}${btn('disband', sq.id, 'Disband', 'warn')}</div></div>
       <div><div class="lbl">Skills learned in battle</div>${sr('Shooting', t.sh, t.sh > 3 ? 'acc' : '', SQ_TIP.sh)}${sr('Melee', t.me, t.me > 3 ? 'acc' : '', SQ_TIP.me)}${sr('Reaction', t.re, t.re > 3 ? 'acc' : '', SQ_TIP.re)}${sr('Toughness', t.en, t.en > 3 ? 'acc' : '', SQ_TIP.en)}
         <p class="small dim">Three points per level, placed by what the squad did: ranged damage, close combat, fire avoided, hits taken.</p></div></div>`;
@@ -280,6 +295,27 @@ function rivals(c: Campaign): string {
       <div><div class="lbl">History</div>${x.history.length ? `<ul class="small">${x.history.slice(-8).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p class="small dim">Nothing yet.</p>'}</div></div>` : '<p class="dim">No intel until you meet them in battle.</p>'}`;
   return `${head}<div class="duo"><div class="ulist">${act.length ? `<div class="lbl">Active ${act.length}</div>${act.map(row).join('')}` : ''}${dead.length ? `<div class="lbl">Fallen ${dead.length}</div>${dead.map(row).join('')}` : ''}</div><div class="pan det">${d}</div></div>`;
 }
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+/** The feeling the main character carries, with what it does in battle. */
+const moodTag = (k: string) => { const m = MOODS[k as keyof typeof MOODS]; return m ? tagT(m.n, `${m.n}\nAttack ${signed(m.att)}, defence ${signed(m.def)} in the next missions they fly.`, m.att < 0 || (m.att === 0 && m.def < 0) ? 'r' : 'g') : ''; };
+const END_LINE = { died: 'Killed in action on the last line.', won: 'The war is won, and they lived to see it.', lost: 'The war is lost, and they lived to see it.' };
+/** The main character's life so far: who they are, who they are close to, what they feel, and everything the campaign has written about them. */
+function lifePage(c: Campaign): string {
+  const L = fullLead(c)!, h = leadHero(c), sq = leadSquad(c), N = L.n!, nat = NATURES[(L.nature ?? 'ice') as Nature], tal = L.talent ? TALENTS[L.talent] : null;
+  const friends = Object.values(L.bonds!).filter(b => b.n >= FRIEND).sort((a, b) => b.n - a.n);
+  const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
+  const now = L.fell ? `Killed in week ${L.fell}` : h ? `${rankName(h)}, ${LINEAGES[h.suit.lineage].n} Gen ${h.suit.gen}` : sq ? `Pilot in ${esc(sq.name)} squad` : 'No longer with the army';
+  return `<div class="lbl">Story of ${esc(L.name)}</div><h2>${lifeTitle(c)}</h2>${L.end ? `<p>${END_LINE[L.end.how]}</p>` : ''}
+    <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${tal ? sr('Talent', tagT(tal.n, `${tal.n}\n${tal.d}`)) : ''}${sr('Feeling', L.mood ? moodTag(L.mood.k) : 'Steady')}</div>
+    <div>${sr('Missions flown', N.missions)}${sr('Kills', N.kills)}${sr('Times shot down', N.downs)}${sr('Lived through a killing shot', N.saved)}</div></div>
+    <div class="lbl">Friends</div>${friends.length ? `<p>${friends.map(b => tag(`${b.name} · ${b.n} missions${b.lost ? ` · killed in week ${b.lost}` : ''}`, b.lost ? 'r' : 'g')).join(' ')}</p>` : `<p class="small dim">Nobody yet. Flying ${FRIEND} missions with the same ace, or under the same commander, makes a friend.</p>`}
+    <div class="lbl">Their story</div>${L.story!.length ? `<ul class="small">${L.story!.map(e => `<li>${esc(`Week ${e.w}: ${e.t}`)}</li>`).join('')}</ul>` : '<p class="small dim">Nothing written yet.</p>'}`;
+}
+/** Shown once, when the main character's story is over: they died, or the war was decided. */
+function ending(c: Campaign): string {
+  return `<div class="page"><div class="scr-title" style="margin-top:14px">The end of a story<small>${c.over === 'lost' ? 'The war is lost.' : c.won ? 'The war is won.' : 'The war goes on without them.'}</small></div>
+    <div class="pan det">${lifePage(c)}<div class="row">${btn('endok', '', c.over === 'lost' ? 'Close' : 'Back to base', 'go')}</div><p class="small dim">Their story stays in the Log. A new campaign starts a new life.</p></div></div>`;
+}
 const LEAN = { blood: 'Blood', mercy: 'Mercy', even: 'Undecided' };
 /** The war record: what the way you fight adds up to, what it does now, and what the next step brings. */
 function warRecord(c: Campaign): string {
@@ -294,16 +330,17 @@ function warRecord(c: Campaign): string {
     <div class="lbl">Third force</div>${sr('Broke into your battles', r.met)}${sr('Its aces you shot down', r.hunted)}${sr('It comes for you', fx.third > 1 ? `${pct(fx.third - 1)} more often` : 'No more than for anyone')}`;
 }
 function log(c: Campaign): string {
-  const weeks = [...c.log].reverse().slice(0, 14), cur = S.lsel === 'record' || S.lsel === 'memorial' || S.lsel === 'save' || weeks.some(l => 'w' + l.week === S.lsel) ? S.lsel : weeks.length ? 'w' + weeks[0].week : 'save';
+  const weeks = [...c.log].reverse().slice(0, 14), cur = (S.lsel === 'life' && c.lead) || S.lsel === 'record' || S.lsel === 'memorial' || S.lsel === 'save' || weeks.some(l => 'w' + l.week === S.lsel) ? S.lsel : weeks.length ? 'w' + weeks[0].week : 'save';
   const w = weeks.find(l => 'w' + l.week === cur);
   let d = '';
   if (w) d = `<div class="lbl">Week ${w.week}</div><div class="sr"><span>Week's result</span><b class="${w.net < 0 ? 'bad' : 'good'}">${w.net >= 0 ? '+' : ''}${money(w.net)}</b></div><ul class="small">${w.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  else if (cur === 'life') d = lifePage(c);
   else if (cur === 'record') d = warRecord(c);
   else if (cur === 'memorial') d = `<div class="lbl">Memorial</div>${c.memorial.length ? `<ul class="small">${c.memorial.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : '<p class="dim">No one lost.</p>'}`;
   else d = `<div class="lbl">Save</div><p class="small dim">The game saves in this browser after every week. Copy this code to move the campaign to another device.</p><textarea readonly id="exp">${esc(btoa(unescape(encodeURIComponent(JSON.stringify(c)))))}</textarea><div class="row">${btn('copy', '', 'Copy save code')}</div>
       <div class="lbl">Difficulty</div><div class="row">${btn('easy', '0', 'Normal', c.easy ? '' : 'on')}${btn('easy', '1', 'Easier', c.easy ? 'on' : '', false, 'A quarter fewer enemy squads in every mission')}</div>
       <div class="lbl">Campaign</div><div class="row">${btn('tomenu', '', 'Main menu')}${btn('abandon', '', 'Abandon campaign', 'warn')}</div>`;
-  return `<div class="scr-title">Log<small>What happened each week, who was lost, and your save.</small></div><div class="duo"><div class="ulist"><div class="lbl">Records</div><button class="mrow ${cur === 'record' ? 'sel' : ''}" data-a="lsel" data-v="record"><i>▸</i><span>War record</span><em>${LEAN[recordEffects(c).lean]}</em></button><button class="mrow ${cur === 'memorial' ? 'sel' : ''}" data-a="lsel" data-v="memorial"><i>▸</i><span>Memorial</span><em>${c.memorial.length}</em></button><button class="mrow ${cur === 'save' ? 'sel' : ''}" data-a="lsel" data-v="save"><i>▸</i><span>Save and settings</span><em></em></button>
+  return `<div class="scr-title">Log<small>What happened each week, who was lost, and your save.</small></div><div class="duo"><div class="ulist"><div class="lbl">Records</div>${c.lead ? `<button class="mrow ${cur === 'life' ? 'sel' : ''}" data-a="lsel" data-v="life"><i>◆</i><span>Story of ${esc(c.lead.name)}</span><em>${fullLead(c)!.story!.length}</em></button>` : ''}<button class="mrow ${cur === 'record' ? 'sel' : ''}" data-a="lsel" data-v="record"><i>▸</i><span>War record</span><em>${LEAN[recordEffects(c).lean]}</em></button><button class="mrow ${cur === 'memorial' ? 'sel' : ''}" data-a="lsel" data-v="memorial"><i>▸</i><span>Memorial</span><em>${c.memorial.length}</em></button><button class="mrow ${cur === 'save' ? 'sel' : ''}" data-a="lsel" data-v="save"><i>▸</i><span>Save and settings</span><em></em></button>
     <div class="lbl">Weeks</div>${weeks.map(l => `<button class="mrow ${'w' + l.week === cur ? 'sel' : ''}" data-a="lsel" data-v="w${l.week}"><i>${String(l.week).padStart(2, '0')}</i><span>Week ${l.week}</span><em class="${l.net < 0 ? 'bad' : ''}">${l.net >= 0 ? '+' : ''}${money(l.net)}</em></button>`).join('') || '<p class="small dim">Nothing yet.</p>'}</div><div class="pan det">${d}</div></div>`;
 }
 function base(c: Campaign): string {
@@ -408,17 +445,23 @@ function skirmish() {
 /* ---------- actions ---------- */
 function act(a: string, v: string) {
   const c = S.c;
+  for (const k of ['cname', 'lname'] as const) { const el = document.getElementById(k) as HTMLInputElement | null; if (el) S[k] = el.value; } // typed names survive a redraw
   if (a === 'theme') flipTheme();
   else if (a === 'menusel') S.menu = v;
   else if (a === 'lang') toggleLang();
-  else if (a === 'continue') { S.c = load(); if (S.c) { if (!S.c.board.length) genBoard(S.c); S.screen = 'base'; } }
+  else if (a === 'continue') { S.c = load(); if (S.c) { if (!S.c.board.length) genBoard(S.c); S.screen = S.c.lead?.end && !S.c.lead.end.seen ? 'ending' : 'base'; } }
   else if (a === 'faction') S.faction = +v as Side;
+  else if (a === 'origin') S.origin = v as VarKey;
+  else if (a === 'nature') S.nature = v as Nature;
+  else if (a === 'talent') S.talent = v;
+  else if (a === 'reroll') S.talents = [];
   else if (a === 'easy' && S.screen === 'menu') S.easy = v === '1';
-  else if (a === 'new') { const name = (document.getElementById('cname') as HTMLInputElement).value.trim(); S.c = newCampaign(name, S.faction, (Math.random() * 2 ** 31) | 0); S.c.easy = S.easy; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
+  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; S.c = newCampaign(name, S.faction, seed); S.c.easy = S.easy; newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent); S.talents = []; S.lname = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'showimport') S.showImport = true;
   else if (a === 'import') { let p: Campaign | null = null; try { p = parse(decodeURIComponent(escape(atob((document.getElementById('imp') as HTMLTextAreaElement).value.trim())))); } catch { p = null; } if (p) { S.c = p; save(p); S.screen = 'base'; } else return toast('That save code could not be read'); }
-  else if (a === 'continue2') { S.report = null; S.screen = S.c ? 'base' : 'menu'; S.tab = 'missions'; }
+  else if (a === 'continue2') { S.report = null; S.screen = S.c ? 'base' : 'menu'; S.tab = 'missions'; if (S.c?.lead?.end && !S.c.lead.end.seen) S.screen = 'ending'; }
+  else if (a === 'endok') { if (c?.lead?.end) { c.lead.end.seen = true; save(c); } S.screen = 'base'; S.tab = 'log'; S.lsel = 'life'; }
   else if (!c) return;
   else if (a === 'msel') S.msel = v;
   else if (a === 'rsel') S.rsel = v;
@@ -444,7 +487,7 @@ function act(a: string, v: string) {
     let e = '';
     if (a === 'refill' && s) e = refill(c, s);
     else if (a === 'refillall') { for (const q of c.squads) if (q.suits < 5) e = refill(c, q) || e; }
-    else if (a === 'disband') disband(c, v);
+    else if (a === 'disband') e = disband(c, v);
     else if (a === 'sqai' && s) s.ai = !s.ai;
     else if (a === 'buysq') e = buySquad(c, v as VarKey);
     else if (a === 'buy') e = buyItem(c, v);
@@ -459,7 +502,7 @@ function act(a: string, v: string) {
     else if (a === 'point' && h) e = spendPoint(h, arg as keyof Stats);
     else if (a === 'refit' && h) e = refit(c, h, arg as Lineage);
     else if (a === 'retune' && h) e = retune(c, h);
-    else if (a === 'lead' && h) { e = setLead(c, h); S.leadAsk = ''; }
+    else if (a === 'lead' && h) { e = setLead(c, h, arg); S.leadAsk = ''; }
     else if (a === 'gen2' && h) e = upgradeGen2(c, h, arg as Lineage, false);
     else if (a === 'proto' && h) e = upgradeGen2(c, h, arg as Lineage, true);
     else if (a === 'gen3' && h) e = buildGen3(c, h, arg as Lineage);
@@ -483,9 +526,9 @@ function change(el: HTMLSelectElement | HTMLInputElement) {
 function render() {
   hideTip();
   if (S.screen === 'battle') return;
-  if (S.c) setNames([...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name)]);
+  if (S.c) setNames([...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)]);
   const y = root.querySelector('.page')?.scrollTop ?? 0;
-  root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
+  root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'ending' && S.c?.lead ? ending(S.c) : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;
   const tab = root.querySelector('.tabs .on') as HTMLElement | null, bar = tab?.parentElement; // keep the current tab in view on a narrow screen
   if (tab && bar && (tab.offsetLeft < bar.scrollLeft || tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = tab.offsetLeft - 12;

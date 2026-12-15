@@ -743,7 +743,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   // Untouchable: squads cannot hit the main character while their Focus holds
   const hurt = (meta: Record<string, number>) => { const { cc, h } = bornAs(meta), m2 = plain(cc), setup = buildSetup(cc, m2, { squads: [], heroes: [h.id] }); setup.fx = false; setup.skipDeploy = true; setup.seed = 77; setup.cmdAI = [true, true]; setup.armies[0].heroes[0].ai = true; setup.armies[1].heroes = []; const G = createBattle(setup); for (let n = 0; n < 20 * 45 && !G.over; n++) step(G); const u = G.U.find(q => q.side === 0 && q.type === 'hero')!; return { ev: setup.armies[0].heroes[0].evade, hits: u.rec.shotAt - u.rec.dodged, shot: u.rec.shotAt }; };
   const open0 = hurt({}), closed = hurt({ evade: 3 });
-  if (open0.ev || closed.ev !== EVADE[3] || !(open0.hits > 0) || !(closed.hits < open0.hits * 0.6)) throw new Error(`Untouchable should make squad fire miss while Focus holds: hit ${open0.hits} of ${open0.shot} without, ${closed.hits} of ${closed.shot} with`);
+  if (open0.ev || closed.ev !== EVADE[3] || !(open0.hits > 0) || !(closed.hits / closed.shot < (open0.hits / open0.shot) * 0.6)) throw new Error(`Untouchable should make squad fire miss while Focus holds: hit ${open0.hits} of ${open0.shot} without, ${closed.hits} of ${closed.shot} with`);
   parse(JSON.stringify(one)); parse(JSON.stringify(f));
   console.log(`run: rewards on 40 boards funds ${kinds.funds}, parts ${kinds.part}, talents ${kinds.talent}; talents level to 3 and stop at ${TALENT_CAP}; legendary offered in ${legend} of 60 top rewards; wingmate learned Sharp eye; successor changed ${Math.round(100 * changed / total)}% of talents; a run of ${ECON.runLen} contracts then the final battle, worth ${pts.n} points won and ${lostPts.n} lost; successor ${heirL.name} took over with ${Object.keys(heirL.talents!).join(' and ')} and a ${hh.suit.lineage} Gen ${hh.suit.gen} successor machine; Bloodline +2 to every stat; Untouchable: squads hit ${closed.hits} of ${closed.shot} shots against ${open0.hits} of ${open0.shot}`);
 }
@@ -953,6 +953,36 @@ import { swarmRoster, swarmSetup } from '../src/campaign/swarm';
     if (line.some(e => alive(e)) || !(g10.swpCd > 0) || useSweep(T, g10)) throw new Error('the sweep beam should clear the enemy in its line, then wait');
   }
   console.log(`swarm: ${roster.length} kept aces + ${nSq} squads; ${res.outcome} in ${Math.round(G.t)} s after ${G.swarm!.wave} waves, ${G.swarm!.downed} swarm suits destroyed (core opens at ${SWARM.openAt})`);
+}
+
+/* ---------- the mothership: parts, moving, main cannon ---------- */
+import { SHIP_PARTS, SHIP_RULES, shipSpecOf } from '../src/core/config';
+import { buyShipPart } from '../src/campaign/actions';
+import { shipOf, shipRepair, shipUpkeep, startShip } from '../src/campaign/state';
+import { fireBeam, moveShip, nAlive, ship as shipOfSide, slotsFree } from '../src/sim/battle';
+{
+  const c = newCampaign('Ship', 0, 9900); if (JSON.stringify(c.ship) !== JSON.stringify({ hull: 1, guns: 1, beam: 1, engine: 1, hangar: 1 })) throw new Error(`a campaign should start with Mk I parts: ${JSON.stringify(c.ship)}`);
+  if (JSON.stringify(newCampaign('Ship', 0, 1, false, { yard: 2 }).ship) !== JSON.stringify({ hull: 3, guns: 3, beam: 3, engine: 3, hangar: 3 })) throw new Error('the Shipyard upgrade should start parts higher');
+  const old = JSON.parse(JSON.stringify(c)); delete old.ship; if (!parse(JSON.stringify(old))!.ship) throw new Error('an older save should get a standard mothership');
+  const up0 = shipUpkeep(c), rep0 = shipRepair(c); c.funds = 1e6;
+  if (buyShipPart(c, 'hull') || c.ship!.hull !== 2 || c.funds !== 1e6 - SHIP_PARTS.hull[2]!.price || !(shipUpkeep(c) > up0) || !(shipRepair(c) > rep0)) throw new Error('buying a part should fit it and cost upkeep and repairs more');
+  buyShipPart(c, 'hull'); if (!buyShipPart(c, 'hull')) throw new Error('Mk III is the best a part gets');
+  c.funds = 0; if (!buyShipPart(c, 'engine')) throw new Error('a part should not be bought without the money');
+  c.funds = 1e6; buyShipPart(c, 'hangar'); buyShipPart(c, 'engine');
+  const sp = shipOf(c); if (sp.hp !== SHIP_PARTS.hull[3]!.hp || sp.slots !== 5 || sp.speed !== SHIP_PARTS.engine[2]!.speed) throw new Error('the battle spec should follow the parts');
+  // in a battle: the parts are there, the ship moves, the cannon fires and waits
+  c.rep = 8; genBoard(c); const m = c.board.find(x => x.diff === 5)!, setup = buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true;
+  const G = createBattle(setup), s0 = shipOfSide(G, 0)!, s1 = shipOfSide(G, 1)!;
+  if (s0.max !== sp.hp || slotsFree(G, 0) !== 5 || !s0.beam || !s1.beam || s1.max <= SHIP_PARTS.hull[1]!.hp) throw new Error('both motherships should carry their parts into battle; a 5-star enemy has a better ship with a cannon');
+  s0.ai = false; s1.ai = false; const x0 = s0.x; moveShip(G, s0, x0 + 200, s0.y); for (let i = 0; i < 20 * 5; i++) step(G);
+  if (!(s0.x > x0 + sp.speed * 4) || s0.x > x0 + sp.speed * 6) throw new Error(`the mothership should move at its engine speed: ${x0} to ${s0.x}`);
+  if (fireBeam(G, s0)) throw new Error('the cannon should not fire before it is ready');
+  s0.bmCd = 0; const foes = G.U.filter(u => u.side === 1 && u.type === 'sq').slice(0, 4); foes.forEach((e, i) => { e.x = s0.x + 80 + i * 60; e.y = s0.y; for (const q of e.suits) { q.x = e.x; q.y = e.y; } });
+  for (const u of G.U) if (u.side === 0 && u.type === 'sq' && Math.abs(u.y - s0.y) < 40) u.y = s0.y + 150;
+  const before = foes.reduce((n, e) => n + nAlive(e), 0);
+  if (!fireBeam(G, s0) || !(s0.bmCd > 0) || fireBeam(G, s0)) throw new Error('the cannon should fire once, then wait');
+  const after = foes.reduce((n, e) => n + nAlive(e), 0); if (!(after < before)) throw new Error(`the cannon should destroy suits in its line: ${before} then ${after}`);
+  console.log(`mothership: Mk III hull ${sp.hp} health; moved ${Math.round(s0.x - x0)} m in 5 s; cannon took ${before} suits to ${after}; upkeep ${up0} to ${shipUpkeep(c)}; repairs ${rep0} to ${shipRepair(c)}`);
 }
 
 /* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */

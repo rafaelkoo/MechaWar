@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, setMapW, INFECT, SWARM, SWEEP, LIMITER, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -29,6 +29,7 @@ export interface Unit {
   /** Limiter release: has it, seconds left on, seconds spent afterwards, cooldown. */ lim: boolean; limT: number; limX: number; limCd: number;
   /** Gen 7 to 10: overdrive (on, spent, cooldown), neural link, awakening (on, used), resonance field (on, used); `silT` = cannot fire. */
   /** Sweep beam (Gen 10): has it, cooldown. */ swp: boolean; swpCd: number;
+  /** A mothership: aces that can land at once, its main cannon (null when it has none) and the cannon's cooldown. */ slots: number; beam: ShipSpec['beam']; bmCd: number;
   /** A swarm unit: never breaks. `inf`: how far the swarm has got into this unit (0 to 100; at 100 it turns). */ sw: boolean; inf: number;
   od: boolean; odT: number; odX: number; odCd: number; nl: boolean; aw: boolean; awT: number; awUsed: boolean; rs: boolean; rsT: number; rsUsed: boolean; silT: number;
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
@@ -65,7 +66,7 @@ export const focusPen = (h: Unit) => (h.maxF ? Math.floor((1 - h.focus / h.maxF)
 export function heavyFire(G: Battle, s: Unit): boolean { let n = 0; for (const [, t] of s.att) if (G.t - t < SHIP.heavyFireWindow) n++; return n >= SHIP.heavyFireUnits; }
 export function slotsFree(G: Battle, side: Side): number {
   const used = G.U.filter(u => u.side === side && u.type === 'hero' && !u.dead && u.state === 'docked').length;
-  return SHIP.slots - used - G.blocks[side].filter(t => t > G.t).length;
+  return (ship(G, side)?.slots ?? SHIP.slots) - used - G.blocks[side].filter(t => t > G.t).length;
 }
 export function maxRange(u: Unit): number { let m = 0; for (const x of u.wp) if (x.ammo > 0) m = Math.max(m, x.w.rng); return m; }
 export function msg(G: Battle, s: string) { G.msgs.push({ s, t: G.t }); if (G.msgs.length > 40) G.msgs.shift(); }
@@ -84,7 +85,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
-    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
+    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, slots: 0, beam: null, bmCd: 0, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
@@ -116,9 +117,10 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   if (d.held) { u.state = 'docked'; u.held = true; }
   return u;
 }
-function mkShip(G: Battle, side: Side): Unit {
+function mkShip(G: Battle, side: Side, spec: ShipSpec = shipSpecOf({ hull: 1, guns: 1, beam: 0, engine: 1, hangar: 1 })): Unit {
   const u = base(G, side, 'ship', side ? 'Enemy mothership' : 'Your mothership', side ? W - 60 : 60, H / 2);
-  Object.assign(u, { hp: SHIP.hp, max: SHIP.hp, arm: SHIP.arm, tier: 5, rad: 28, sight: 150, vis: [true, true, true], wp: [wi(SHIP.aa, 4), wi(SHIP.cannon, 2)] });
+  Object.assign(u, { hp: spec.hp, max: spec.hp, arm: spec.arm, tier: 5, rad: 28, sight: 150, vis: [true, true, true], wp: [wi({ ...SHIP.aa, dmg: spec.aaDmg, rng: spec.aaRng }, 4), wi(SHIP.cannon, 2)], speed: spec.speed, boost: spec.speed, slots: spec.slots, beam: spec.beam, bmCd: SHIP_RULES.first });
+  u.fx = side ? -1 : 1; u.fy = 0;
   return u;
 }
 function mkTurret(G: Battle, x: number, y: number): Unit {
@@ -150,13 +152,13 @@ export function createBattle(s: BattleSetup): Battle {
   };
   for (const side of [0, 1] as const) {
     const a = s.armies[side];
-    if (a.ship) mkShip(G, side);
+    if (a.ship) mkShip(G, side, a.shipSpec);
     placeArmy(G, side, a);
     for (const t of a.turrets ?? []) mkTurret(G, t[0], t[1]);
   }
   if (s.swarm) { // the enemy has no army of its own: a core that cannot move, and the waves that come out of it
     const core = G.U.find(u => u.type === 'ship' && u.side === 1) ?? mkShip(G, 1);
-    Object.assign(core, { name: 'The core', hp: SWARM.coreHp, max: SWARM.coreHp, arm: SWARM.coreArm, rad: SWARM.coreR, x: W - 90, y: H / 2, sight: 220 });
+    Object.assign(core, { speed: 0, beam: null, name: 'The core', hp: SWARM.coreHp, max: SWARM.coreHp, arm: SWARM.coreArm, rad: SWARM.coreR, x: W - 90, y: H / 2, sight: 220 });
     const home = G.U.find(u => u.type === 'ship' && u.side === 0); if (home) home.hp = home.max = SWARM.shipHp; // the mothership is the line to hold
     G.swarm = { prog: 0, wave: 0, next: SWARM.first, by: s.swarm.breaker, told: false, downed: 0, open: false, turned: [], spent: [] }; G.limit = SWARM.limit;
   }
@@ -496,7 +498,7 @@ function shipGuns(G: Battle, s: Unit) {
   for (const e of G.U) {
     if (e.side === s.side || !targetable(e) || !e.vis[s.side] || e.type === 'ship') continue;
     const d = effD(s, e);
-    if (d <= SHIP.aa.rng && d < nd) { nd = d; near = e; }
+    if (d <= s.wp[0].w.rng && d < nd) { nd = d; near = e; }
     if (!far && e.type === 'sq' && d >= SHIP.cannon.min! && d <= SHIP.cannon.rng) far = e;
   }
   const aa = s.wp[0], can = s.wp[1];
@@ -505,6 +507,51 @@ function shipGuns(G: Battle, s: Unit) {
   if (s.canT <= 0 && far) { shoot(G, s, can, far); if (targetable(far)) shoot(G, s, can, far); s.canT = 6; }
 }
 
+/* ---------- the mothership: it moves, slowly, and fires its main cannon ---------- */
+/** Send a mothership somewhere. It keeps to the field and does not stop under fire. */
+export function moveShip(G: Battle, s: Unit, x: number, y: number) { if (s.type !== 'ship' || !s.speed || G.swarm && s.side === 1) return; s.tx = clamp(x, 40, W - 40); s.ty = clamp(y, 40, H - 40); }
+function steer(G: Battle, s: Unit) {
+  if (s.hp <= 0 || !s.speed) return;
+  if (s.bmCd > 0) s.bmCd -= DT;
+  if (s.ai && (s.aiT -= DT) <= 0) { // an AI ship: fires its cannon when worth it; the enemy's also keeps a little way behind its own army
+    s.aiT = 1; fireBeam(G, s, SHIP_RULES.aiMin);
+    if (s.side === 1 && !G.swarm) { const own = G.U.filter(u => u.side === 1 && u.type === 'sq' && active(u)); if (own.length) { const fx0 = own.reduce((n, u) => n + u.x, 0) / own.length, fy0 = own.reduce((n, u) => n + u.y, 0) / own.length; moveShip(G, s, clamp(fx0 + 200, W * 0.55, W - 60), clamp(fy0, 100, H - 100)); } }
+  }
+  const dx = s.tx - s.x, dy = s.ty - s.y, d = hyp(dx, dy); s.moving = d > 2;
+  if (s.moving) { const k = Math.min(1, (s.speed * DT) / d); s.x += dx * k; s.y += dy * k; s.fx = dx / d; s.fy = dy / d; }
+  else { s.fx = s.side ? -1 : 1; s.fy = 0; }
+}
+/** Where a beam from `u` would do most good: the angle that crosses the most enemy suits, less three for every friendly unit in the way. */
+function beamAim(G: Battle, u: Unit, range: number, width: number): { ang: number; score: number; hit: number } | null {
+  let best: { ang: number; score: number; hit: number } | null = null;
+  for (let k = 0; k < 36; k++) {
+    const ang = (k * Math.PI) / 18, dx = Math.cos(ang), dy = Math.sin(ang); let hit = 0, fr = 0;
+    for (const e of G.U) { if (e === u || (e.type !== 'sq' && e.type !== 'hero') || !alive(e)) continue; const rx = e.x - u.x, ry = e.y - u.y, along = rx * dx + ry * dy, off = Math.abs(rx * dy - ry * dx); if (along < 0 || along > range || off > width / 2 + 6) continue; if (e.side !== u.side) hit += e.type === 'sq' ? nAlive(e) : 3; else fr++; }
+    const score = hit - 3 * fr; if (!best || score > best.score) best = { ang, score, hit };
+  }
+  return best;
+}
+/** One beam along the best line: `dmg` to every enemy suit in it (and to an enemy ace), `friend` of that to your own. Returns whether it fired. */
+function beamFire(G: Battle, u: Unit, b: { dmg: number; range: number; width: number }, min: number, friend: number, name: string, wipe = false): boolean {
+  const aim = beamAim(G, u, b.range, b.width); if (!aim || aim.hit < min || aim.score <= 0) return false;
+  const dx = Math.cos(aim.ang), dy = Math.sin(aim.ang), beam = { ...WEAPONS.bazooka, n: name, method: 'artillery' as Method };
+  for (const e of G.U) {
+    if (e === u || (e.type !== 'sq' && e.type !== 'hero') || !alive(e)) continue; const rx = e.x - u.x, ry = e.y - u.y, along = rx * dx + ry * dy, off = Math.abs(rx * dy - ry * dx);
+    if (along < 0 || along > b.range || off > b.width / 2 + 6) continue;
+    if (e.side === u.side) { applyDamage(G, e, e.max * friend, u, beam, false); continue; } // your own units in the line: a share of their health
+    if (wipe) { for (let i = 0; i < 5 && alive(e); i++) applyDamage(G, e, 2000, u, beam, false); }
+    else if (e.type === 'sq') { for (let i = 0, n = nAlive(e); i < n && alive(e); i++) applyDamage(G, e, b.dmg, u, beam, false); }
+    else applyDamage(G, e, b.dmg, u, beam, false);
+  }
+  if (G.fx) fx(G, { k: 'trail', x: u.x, y: u.y, x2: u.x + dx * b.range, y2: u.y + dy * b.range, ttl: 1.2, col: u.side ? '#fecaca' : '#e0f2fe' });
+  return true;
+}
+/** The mothership's main cannon. `min`: fire only when the line crosses at least this many enemy suits. */
+export function fireBeam(G: Battle, s: Unit, min = 1): boolean {
+  if (s.type !== 'ship' || !s.beam || s.bmCd > 0 || s.hp <= 0) return false;
+  if (!beamFire(G, s, s.beam, min, SHIP_RULES.friend, 'Main cannon')) return false;
+  s.bmCd = s.beam.cd; msg(G, `${s.side ? 'The enemy mothership' : 'Your mothership'} fires its main cannon`); return true;
+}
 /* ---------- movement ---------- */
 export function goTo(u: Unit, x: number, y: number) { u.tx = clamp(x, 8, W - 8); u.ty = clamp(y, 8, H - 8); }
 /** Swing the heading towards (x, y) at a fixed turn rate, so a full about-turn takes about half a second instead of stalling. */
@@ -880,29 +927,12 @@ export function selfDestruct(G: Battle, u: Unit): boolean {
   if (u.type === 'hero') { u.hp = 0; u.dead = true; u.kia = true; u.ejected = false; } else for (const x of u.suits) x.dead = true;
   u.inf = 0; return true;
 }
-/** Where a sweep beam from `u` would do most good: the angle that crosses the most enemy suits, less three for every friendly unit in the way. */
-function sweepAim(G: Battle, u: Unit): { ang: number; score: number; hit: number } | null {
-  let best: { ang: number; score: number; hit: number } | null = null;
-  for (let k = 0; k < 36; k++) {
-    const ang = (k * Math.PI) / 18, dx = Math.cos(ang), dy = Math.sin(ang); let hit = 0, fr = 0;
-    for (const e of G.U) { if (e === u || (e.type !== 'sq' && e.type !== 'hero') || !alive(e)) continue; const rx = e.x - u.x, ry = e.y - u.y, along = rx * dx + ry * dy, off = Math.abs(rx * dy - ry * dx); if (along < 0 || along > SWEEP.range || off > SWEEP.width / 2 + 6) continue; if (e.side !== u.side) hit += e.type === 'sq' ? nAlive(e) : 3; else fr++; }
-    const score = hit - 3 * fr; if (!best || score > best.score) best = { ang, score, hit };
-  }
-  return best;
-}
 /** Sweep beam (Gen 10): one beam across the field that destroys every enemy in it. Your own units in it are badly hurt. */
 export function useSweep(G: Battle, u: Unit, min = 1): boolean {
   if (!u.swp || u.swpCd > 0 || !targetable(u) || u.state !== 'idle' || u.stunT > 0) return false;
-  const aim = sweepAim(G, u); if (!aim || aim.hit < min || aim.score <= 0) return false;
-  const dx = Math.cos(aim.ang), dy = Math.sin(aim.ang), beam = { ...WEAPONS.bazooka, n: 'Sweep beam', method: 'artillery' as Method };
-  for (const e of G.U) {
-    if (e === u || (e.type !== 'sq' && e.type !== 'hero') || !alive(e)) continue; const rx = e.x - u.x, ry = e.y - u.y, along = rx * dx + ry * dy, off = Math.abs(rx * dy - ry * dx);
-    if (along < 0 || along > SWEEP.range || off > SWEEP.width / 2 + 6) continue;
-    if (e.side !== u.side) { for (let i = 0; i < 5 && alive(e); i++) applyDamage(G, e, 2000, u, beam, false); }
-    else applyDamage(G, e, e.max * SWEEP.friend, u, beam, false);
-  }
+  if (!beamFire(G, u, { dmg: 2000, range: SWEEP.range, width: SWEEP.width }, min, SWEEP.friend, 'Sweep beam', true)) return false;
   u.swpCd = SWEEP.cd; u.firedT = 5; msg(G, `${u.name} fires a sweep beam`);
-  if (G.fx) { fx(G, { k: 'trail', x: u.x, y: u.y, x2: u.x + dx * SWEEP.range, y2: u.y + dy * SWEEP.range, ttl: 1.2, col: '#e0f2fe' }); fx(G, { k: 'txt', x: u.x, y: u.y, s: 'SWEEP BEAM', ttl: 1.4, col: '#e0f2fe' }); }
+  if (G.fx) fx(G, { k: 'txt', x: u.x, y: u.y, s: 'SWEEP BEAM', ttl: 1.4, col: '#e0f2fe' });
   return true;
 }
 /** The swarm battle: send the next wave when it is due, and count the time an ace of yours spends at the core. */
@@ -977,7 +1007,7 @@ export function step(G: Battle) {
     if (!targetable(u) || u.state !== 'idle' || !targetable(wd) || (u.ai && u.guardT <= 0 && !wd.withdraw) || (u.ai && u.shieldHp <= 0 && !wd.withdraw)) { u.guard = null; u.guardCd = RULES.guardCd; } else G.guards++;
   }
   for (const u of G.U) pass(G, u);
-  for (const u of G.U) move(G, u);
+  for (const u of G.U) if (u.type === 'ship') steer(G, u); else move(G, u);
   separate(G);
   for (const u of G.U) fire(G, u);
   for (const u of G.U) upkeep(G, u);

@@ -27,6 +27,7 @@ export const META: Record<string, MetaDef> = {
   forge: { n: 'Machine generation', cost: [6, 10, 16, 24, 34, 46, 60, 76, 94], needWar: [0, 0, 0, 0, 1, 2, 3, 4, 5], d: l => `Custom suits are built as Gen ${l + 1}, and every new ace's Piloting is ${l} higher.${GEN_NEW[l + 1] ? ' ' + GEN_NEW[l + 1] : ''}` },
   stat: { n: 'Bloodline', cost: [4, 6, 8, 10, 12], d: l => `${ORIGINS[l]}: the main character's six stats are ${l} higher when they become an Ace.` },
   cap: { n: 'Beyond the limit', cost: [6, 8, 10, 12], d: l => `Your pilots' stats can go ${l} above the usual limit.` },
+  yard: { n: 'Shipyard', cost: [8, 16], d: l => `Every mothership part starts at Mk ${'I'.repeat(Math.min(3, l + 1))}.` },
   evade: { n: 'Untouchable', cost: [8, 12, 16], d: l => `Squads cannot hit the main character while their Focus is above ${Math.round(EVADE[l] * 100)}%. Enemy aces still can.` },
 };
 export const META_KEYS = Object.keys(META);

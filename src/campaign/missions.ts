@@ -1,9 +1,9 @@
 // The weekly mission board, and turning a mission into a battle.
-import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W, WAR, EASY_GAP } from '../core/config';
+import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W, WAR, EASY_GAP, shipSpecOf } from '../core/config';
 import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
-import { genCeil, heroDef, heroReady, nid, recordEffects, roll } from './state';
+import { genCeil, heroDef, heroReady, nid, recordEffects, roll, shipOf } from './state';
 import { typicalGains } from '../core/levels';
 import { aceMods, leadFate } from './life';
 import { EVADE } from './meta';
@@ -139,10 +139,11 @@ const STORY: Record<'blood' | 'mercy' | 'even', string>[] = [
 ];
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
-  const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
+  const mine: ArmyDef = { ship: true, shipSpec: shipOf(c), squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
     heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = heroDef(h), mine = h.id === c.lead?.id, md = aceMods(c, h, all.map(q => q.id)); if (!mine && !md.att && !md.def) return d; return { ...d, spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, ...(mine ? { fate: lastStory(m) ? leadFate(c) : 0, evade: EVADE[c.meta?.evade ?? 0] } : {}) }; }) }; // Headquarters sets how many aces can fly in one mission
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
-  const foe: ArmyDef = { ship: m.type !== 'scrap', squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third })) };
+  const fl = Math.max(1, Math.min(3, 1 + Math.floor(m.diff / 3))); // the enemy's mothership: better parts on harder contracts, a main cannon from 4 stars
+  const foe: ArmyDef = { ship: m.type !== 'scrap', shipSpec: shipSpecOf({ hull: fl, guns: fl, beam: m.diff >= 4 ? fl - 1 : 0, engine: 1, hangar: 1 }), squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third })) };
   const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],
     stance: [({ hold: 'hold', capture: 'objective', scrap: 'objective' } as Partial<Record<MType, Stance>>)[m.type] ?? 'advance', 'advance'] };
   if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];

@@ -21,7 +21,7 @@ export interface Unit {
   morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean;
   focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number; wx: number; wy: number; wgx: number; wgy: number; wT: number;
   order: { k: 'attack'; t: Unit } | null; target: Unit | null; fireT: Unit | null; chase: { t: Unit; minD: number; minT: number } | null;
-  ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; pulled: boolean; shieldHp: number; shieldMax: number; guard: Unit | null; guardT: number; guardCd: number; gen: number; xp0: number; max0: number; suitHp: number; grow: Stats; ups: StatKey[]; spot: { x: number; y: number; tid: number; until: number } | null;
+  ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; pulled: boolean; lockB: number; locked: Unit[]; lockT: number; shieldHp: number; shieldMax: number; guard: Unit | null; guardT: number; guardCd: number; gen: number; xp0: number; max0: number; suitHp: number; grow: Stats; ups: StatKey[]; spot: { x: number; y: number; tid: number; until: number } | null;
   firedT: number; jamT: number; jamCd: number; jamN: number; underT: number; flankT: number; flankL: number; headT: number; backT: number; slowT: number; stunT: number; aiT: number; scanT: number;
   engaged: boolean; auraOn: boolean; fearOn: boolean; awake: boolean;
   sight: number; repair: number; shield: boolean; elite: boolean; aura: number; rival: boolean; col: string;
@@ -74,7 +74,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     rad: 10, speed: 0, boost: 0, moving: false, wp: [], arm: 0, tier: 1, mob: 0, st: { re: 3, pi: 3, sh: 3, me: 3, en: 3, co: 0 }, rank: 1,
     attMod: 0, defMod: 0, hp: 1, max: 1, suits: [], morale: 100, routing: false, routs: 0, rallyT: 0, gone: false, dead: false, kia: false, ejected: false, crashed: false, injured: false, eliteKia: false,
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
-    ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, shieldHp: 0, shieldMax: 0, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
+    ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1], rec: newRec(), canT: 2,
@@ -98,7 +98,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   if ((d.tri.melee || 0) >= 3) st.me += 2;
   if ((d.tri.rifle || 0) >= 3 || (d.tri.sniper || 0) >= 3 || (d.tri.artillery || 0) >= 3) st.sh += 2;
   Object.assign(u, { role: 'ace', ref: d.ref, kind: d.look, rad: 3, arm: sp.arm, tier: sp.tier, mob: sp.mob, speed: sp.walk, boost: sp.boost, st, rank: d.rank, attMod: sp.attMod, defMod: sp.defMod,
-    max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield, shieldHp: sp.shield ? RULES.shieldHp : 0, shieldMax: sp.shield ? RULES.shieldHp : 0,
+    max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield, shieldHp: sp.shield ? RULES.shieldHp : 0, shieldMax: sp.shield ? RULES.shieldHp : 0, lockB: sp.lockB,
     ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
     rival: d.rival, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
@@ -313,7 +313,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
       t = g;
       if (g.shieldHp > 0) {
         const raw = w.dmg * x.dmg * (opt.mult || 1), dmg = Math.max(raw * RULES.minDmg, raw - Math.max(0, g.arm + 3 - (w.ap || 0)));
-        g.underT = 0; a.rec.dmg[w.method] += dmg; a.rec.total += dmg; a.rec.hits++; a.grow.sh += dmg;
+        g.underT = 0; a.rec.dmg[w.method] += dmg; if (w.lock) a.rec.lock = (a.rec.lock ?? 0) + dmg; a.rec.total += dmg; a.rec.hits++; a.grow.sh += dmg;
         if (G.rng.chance(0.25)) fx(G, { k: 'txt', x: g.x, y: g.y, s: 'BLOCK', ttl: 0.8, col: '#7dd3fc' });
         soak(G, g, dmg, a, w); return true;
       }
@@ -359,7 +359,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     }
   }
   const dmg = Math.max(base * RULES.minDmg, base * mult - Math.max(0, arm));
-  a.rec.dmg[w.method] += dmg; a.rec.total += dmg; a.rec.hits++; if (fl > 0) a.rec.flank += dmg; if (weak) a.rec.weak++;
+  a.rec.dmg[w.method] += dmg; if (w.lock) a.rec.lock = (a.rec.lock ?? 0) + dmg; a.rec.total += dmg; a.rec.hits++; if (fl > 0) a.rec.flank += dmg; if (weak) a.rec.weak++;
   a.grow[w.melee ? 'me' : 'sh'] += dmg; if (fl > 0) a.grow.pi += dmg * 0.5;
   if (unit) a.rec.assistXP += dmg * RULES.dmgXP; // damage dealt counts, not only the last hit
   if (t.shieldHp > 0 && fl === 0 && !weak) soak(G, t, dmg, a, w); else applyDamage(G, t, dmg, a, w, false); // a shield takes frontal hits first; a weak-point hit goes past it
@@ -408,16 +408,39 @@ function engagedBy(G: Battle, a: Unit): boolean {
   for (const e of G.U) if (e.side !== a.side && active(e) && (e.type === 'sq' || e.type === 'hero') && effD(a, e) <= 6 && e.wp.some(x => x.w.melee)) return true;
   return false;
 }
+/** How many targets a unit's lock-on weapons work on at once: half the pilot's Reaction rounded up, plus what the frame adds. */
+export const locks = (a: Unit) => (a.type === 'hero' ? Math.min(RULES.lockMax, Math.floor((Math.floor(a.st.re) + 1) / 2) + a.lockB) : 1);
+/** Nearest visible enemies a lock-on weapon can reach, the unit's own target first. */
+function lockTargets(G: Battle, a: Unit, x: WInst, n: number): Unit[] {
+  const out: [number, Unit][] = [];
+  for (const e of G.U) { if (e.side === a.side || e.type === 'ship' || !targetable(e) || !e.vis[a.side] || (e.type === 'turret' && !e.awake)) continue; const ed = effD(a, e); if (inRange(G, a, x, e, ed)) out.push([e === a.target ? -1 : ed, e]); }
+  return out.sort((p, q) => p[0] - q[0]).slice(0, n).map(p => p[1]);
+}
+/**
+ * A lock-on weapon fires: its salvo is shared out between every locked target, at least one shot each.
+ * Every lock after the first costs Focus, and the weapon never takes Focus below a set share of the pilot's pool, so a tired pilot holds fewer locks.
+ */
+function fireLock(G: Battle, a: Unit, x: WInst) {
+  const w = x.w; if (x.ammo <= 0 || (a.jamT > 0 && x === a.wp[0])) return;
+  x.carry = Math.min(1, x.carry + w.rof * (a.hot ? 0.5 : 1) * DT); if (x.carry < 1) return;
+  const ts = lockTargets(G, a, x, locks(a)); if (!ts.length) return;
+  let n = ts.length;
+  if (w.focus) { const cost = w.focus * (a.lockB > 0 ? RULES.lockFrame : 1); n = Math.max(1, Math.min(n, 1 + Math.floor(Math.max(0, a.focus - a.maxF * RULES.lockKeep) / cost))); a.focus -= (n - 1) * cost; } // a Multi-lock frame's own lock computer halves the strain
+  x.carry -= 1; x.ammo--; a.heat += w.heat; a.firedT = 5; a.locked = ts.slice(0, n); a.lockT = G.t;
+  for (let i = 0, m = Math.max(w.salvo || 1, n); i < m; i++) { const t = ts[i % n]; if (targetable(t)) shoot(G, a, x, t); }
+}
 function fire(G: Battle, a: Unit) {
   if (!targetable(a) || a.routing || a.stunT > 0 || (a.type === 'turret' && !a.awake) || (a.abOn && a.ability === 'transform')) return;
   const unit = a.type === 'sq' || a.type === 'hero';
   if (unit) a.engaged = engagedBy(G, a);
   if (a.type === 'ship') { shipGuns(G, a); return; }
   if (a.passT > 0) return; // the strikes of a dash-through are dealt in pass()
+  if (a.type === 'hero') for (const x of a.wp) if (x.w.lock) fireLock(G, a, x); // lock-on weapons pick their own targets
   const t = pickTarget(G, a); if (!t) return;
   const ed = effD(a, t), melee = a.wp.some(x => x.w.melee && ed <= x.w.rng), n = a.type === 'sq' ? nAlive(a) : 1;
   for (const x of a.wp) {
     const w = x.w;
+    if (w.lock && a.type === 'hero') continue;
     if (a.jamT > 0 && x === a.wp[0]) continue; // main weapon jammed by a support squad
     if (melee ? !w.melee : w.melee || !inRange(G, a, x, t, ed)) continue;
     if ((w.still && a.moving) || x.ammo <= 0) continue;
@@ -634,11 +657,13 @@ export function useAbility(G: Battle, h: Unit): boolean {
     hit(t); const t2 = h.abLvl >= 2 ? pick(h, 25, t) : undefined; if (t2) hit(t2);
     h.target = targetable(t) ? t : null; h.heat += 25;
   } else if (h.ability === 'burst') {
-    const g = h.wp.find(x => !x.w.melee && x.ammo > 0); if (!g) return false;
-    const ts = en.filter(e => effD(h, e) <= g.w.rng * 1.2 && !losBlocked(G.terr, h.x, h.y, e.x, e.y)).sort((a, b) => d2(h, a) - d2(h, b)).slice(0, h.abLvl >= 2 ? 8 : 5);
+    // Every ranged weapon on the suit fires once at every target the pilot can lock, plus two more (four at Gen 3). No Focus is spent.
+    const guns = h.wp.filter(x => !x.w.melee && x.ammo > 0); if (!guns.length) return false;
+    const reach = Math.max(...guns.map(x => x.w.rng)) * 1.2;
+    const ts = en.filter(e => effD(h, e) <= reach && !losBlocked(G.terr, h.x, h.y, e.x, e.y)).sort((a, b) => d2(h, a) - d2(h, b)).slice(0, locks(h) + (h.abLvl >= 2 ? 4 : 2));
     if (!ts.length) return false;
-    for (const t of ts) { g.ammo = Math.max(0, g.ammo - 1); shoot(G, h, g, t, { weak: true, bonus: 1 }); }
-    h.heat += 30;
+    for (const t of ts) for (const g of guns) { if (g.ammo <= 0 || !targetable(t) || effD(h, t) > g.w.rng * 1.2) continue; g.ammo = Math.max(0, g.ammo - 1); shoot(G, h, g, t, { bonus: 1 }); }
+    h.locked = ts; h.lockT = G.t; h.heat += 30;
   } else if (h.ability === 'overwatch') { h.abT = 12; }
   else { h.abOn = !h.abOn; if (!h.abOn && h.ability === 'transform' && h.abLvl < 2) h.stunT = 1; if (h.abOn) h.chase = null; }
   h.abCd = ABILITY_CD[h.ability]; h.firedT = 5;

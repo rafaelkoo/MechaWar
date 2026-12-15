@@ -127,7 +127,7 @@ function heroThink(G: Battle, u: Unit): boolean {
     const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), near = nearest(u, en, 400);
     const dn = near ? effD(u, near) : 999;
     if (u.ability === 'dash' && dn > 8 && dn <= 40) useAbility(G, u);
-    else if (u.ability === 'burst' && en.filter(e => effD(u, e) < 45).length >= 3) useAbility(G, u);
+    else if (u.ability === 'burst' && en.filter(e => effD(u, e) < maxRange(u) * 1.1).length >= 3) useAbility(G, u);
     else if (u.ability === 'overwatch' && near && dn < maxRange(u) * 1.4 && !u.moving) useAbility(G, u);
     else if (u.ability === 'siege' && (u.abOn ? dn > maxRange(u) + 20 : !u.moving && dn < maxRange(u) && dn > 25)) useAbility(G, u);
     else if (u.ability === 'transform' && (u.abOn ? dn < 90 : dn > 200 && hyp(u.tx - u.x, u.ty - u.y) > 150)) useAbility(G, u);

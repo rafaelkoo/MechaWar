@@ -13,14 +13,14 @@ export interface Stats { re: number; pi: number; sh: number; me: number; en: num
 export interface Weapon {
   id: string; n: string; dmg: number; rof: number; att: number; prec: number; rng: number; min?: number;
   ammo: number; heat: number; method: Method; melee?: boolean; blast?: number; still?: boolean; ap?: number;
-  salvo?: number; indirect?: boolean; col: string; wt: number; en: number; price: number; fixed?: number;
+  salvo?: number; indirect?: boolean; lock?: boolean; focus?: number; col: string; wt: number; en: number; price: number; fixed?: number;
 }
 
 /* ---------- campaign ---------- */
 export interface Scar { k: 'adapted' | 'augmented' | 'grudge' | 'fear'; method?: Method; vs?: string; vsName?: string }
 export interface Profile {
   dmg: Record<Method, number>; flank: number; total: number; dodged: number; shotAt: number; taken: number;
-  weak: number; hits: number; battles: number; lowHp: number; heroKills: number;
+  weak: number; hits: number; battles: number; lowHp: number; heroKills: number; lock?: number;
 }
 export interface Pilot {
   id: string; name: string; rank: number; path: 'ace' | 'elite' | null; xp: number; killXP: number; survXP: number;
@@ -61,7 +61,7 @@ export interface Campaign {
 export interface WSpec { id: string; tier: number }
 export interface HeroSpec {
   hp: number; arm: number; tier: number; mob: number; walk: number; boost: number; sight: number; weapons: WSpec[];
-  attMod: number; defMod: number; shield: boolean; selfRepair: number; ability: string | null; abLvl: number;
+  attMod: number; defMod: number; shield: boolean; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
 export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number }
@@ -73,7 +73,7 @@ export interface HeroDef {
 export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }
 export interface Rec {
   kills: number[]; killXP: number; assistXP: number; taken: number; dmg: Record<Method, number>; flank: number; total: number;
-  hits: number; weak: number; dodged: number; shotAt: number; minHp: number; lost: number; heroKills: string[]; part: boolean; jams?: number;
+  hits: number; weak: number; dodged: number; shotAt: number; minHp: number; lost: number; heroKills: string[]; part: boolean; jams?: number; lock?: number;
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;

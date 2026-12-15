@@ -24,7 +24,7 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 import { applyResult, lineageOf } from '../src/campaign/postbattle';
 import { buildSetup, contractPay, genBoard } from '../src/campaign/missions';
 import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3 } from '../src/campaign/actions';
-import { heroReady, parse, suitSpec } from '../src/campaign/state';
+import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
 import { ECON, STAT_KEYS } from '../src/core/config';
 
 function campaign(seed: number, weeks: number, verbose: boolean) {
@@ -303,4 +303,29 @@ import { endWeek } from '../src/campaign/postbattle';
   for (const id of ['bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare']) if (!c.shop.some(q => q.id === id)) throw new Error(`the shop should always stock ${id}`);
   if (c.shop.length !== 10) throw new Error('the shop should hold five basics and five other items');
   console.log(`support: ${(jams / n).toFixed(1)} effects landed and ${(xp / n).toFixed(0)} XP per battle from support work (legs ${slowed}, weapon ${jammed}, blinded ${blind}, own units caught in a flash ${own}, over ${n} battles); shop stocks ${c.shop.length} items`);
+}
+
+/* ---------- lock-on weapons share a salvo between several targets; locks come from Reaction and the frame; drones are late, power-hungry kit ---------- */
+{
+  const c = newCampaign('Lock', 0, 3131, true), h = c.heroes[0];
+  const sq = (side: number, v: VarKey, i: number): SquadDef => ({ ref: `${side}${v}${i}`, name: `${v}${side}${i}`, variant: v, suits: 5, rank: 1, ai: true, aggr: 1 });
+  const fight = (lineage: 'general' | 'multilock', w1: string, re: number) => {
+    h.suit.lineage = lineage; h.suit.gen = 1; Object.assign(h.suit.parts, { w1, w2: 'saber', bp: '', gen: 1 }); h.pilot.stats.re = re; h.pilot.stats.pi = 8;
+    const G = createBattle({ seed: 91, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', armies: [{ ship: false, squads: [], heroes: [{ ...heroDef(h), ai: false }] }, { ship: false, squads: [0, 1, 2, 3, 4, 5].map(i => sq(1, 'A', i)), heroes: [] }], cmdAI: [false, false], skipDeploy: true });
+    const ace = G.U.find(u => u.type === 'hero')!, foes = G.U.filter(u => u.side === 1 && u.type === 'sq'); G.stance[1] = 'hold';
+    Object.assign(ace, { x: 300, y: 300, tx: 300, ty: 300 }); foes.forEach((f, i) => Object.assign(f, { x: 360 + (i % 2) * 14, y: 240 + i * 24, tx: 360 + (i % 2) * 14, ty: 240 + i * 24, ax: 360, ay: 240 + i * 24 }));
+    let most = 0, f0 = ace.focus, low = ace.focus; for (let i = 0; i < 20 * 10; i++) { step(G); if (G.t - ace.lockT < 0.06) most = Math.max(most, ace.locked.length); low = Math.min(low, ace.focus); }
+    return { locks: suitLocks(h.pilot, h.suit), most, hit: foes.filter(f => f.lastHit.has(ace.id)).length, spent: f0 - low };
+  };
+  const rifle = fight('general', 'rifle', 7), gen = fight('general', 'mlr', 7), ml = fight('multilock', 'mlr', 7), slow = fight('multilock', 'mlr', 3);
+  if (rifle.locks !== 0 || gen.locks !== 4 || ml.locks !== 6 || slow.locks !== 4) throw new Error(`locks should be half of Reaction rounded up, +2 on a Multi-lock frame, 0 without a lock-on weapon: ${[rifle.locks, gen.locks, ml.locks, slow.locks]}`);
+  if (!(gen.hit >= 3) || !(ml.hit > gen.hit) || !(rifle.hit <= 2)) throw new Error(`a lock-on weapon should hit several targets at once, more on a Multi-lock frame: rifle ${rifle.hit}, launcher ${gen.hit}, Multi-lock ${ml.hit}`);
+  if (gen.most > 4 || ml.most > 6 || !(gen.spent > 0)) throw new Error(`locks are capped and cost Focus: held ${gen.most} and ${ml.most}, Focus spent ${gen.spent}`);
+  Object.assign(h.suit.parts, { w1: 'rifle', w2: 'saber', bp: 'drn', gen: 1 }); const weak = suitSpec(h.pilot, h.suit).ok; h.suit.parts.gen = 2; const strong = suitSpec(h.pilot, h.suit).ok;
+  if (weak || !strong) throw new Error('a drone rack with a normal loadout should need more than a Mk I generator');
+  const early = newCampaign('Lock', 0, 3132); genBoard(early); const late: typeof early = JSON.parse(JSON.stringify(early)); late.week = 10; late.board = []; genBoard(late);
+  if (early.shop.some(q => q.id === 'bp_drn') || !late.shop.some(q => q.id === 'bp_drn')) throw new Error('the drone rack should be on sale from week 10 only');
+  const pr = { dmg: { melee: 0, rifle: 300, sniper: 0, artillery: 500 }, flank: 0, total: 800, dodged: 0, shotAt: 0, taken: 0, weak: 0, hits: 10, battles: 3, lowHp: 0, heroKills: 0, lock: 400 };
+  if (lineageOf(pr) !== 'multilock' || lineageOf({ ...pr, lock: 0 }) === 'multilock') throw new Error('a pilot who does much of the damage with lock-on weapons should be offered the Multi-lock frame');
+  console.log(`lock-on: locks ${gen.locks} on a general frame and ${ml.locks} on a Multi-lock frame at Reaction 7; squads hit in 10 s: rifle ${rifle.hit}, launcher ${gen.hit}, Multi-lock launcher ${ml.hit}; Focus spent ${gen.spent.toFixed(0)}; drone rack needs a Mk II generator and is sold from week 10`);
 }

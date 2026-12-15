@@ -4,6 +4,7 @@
 /** Game terms: translated wherever they appear as whole words, inside any sentence. */
 export const TERMS: Record<string, string> = {
   // weapons
+  'Lock-on launcher': '鎖定發射器', 'Drone rack': '子機艙', 'Remote drones': '遙控子機',
   'Machine gun': '機槍', Gatling: '格林機砲', 'Beam rifle': '光束步槍', Bazooka: '火箭筒', 'Sniper rifle': '狙擊步槍', 'Missile pod': '飛彈莢艙', 'Artillery cannon': '榴彈砲',
   'Beam saber': '光束軍刀', 'Heat axe': '熱能斧', Knife: '戰術刀', 'AA guns': '防空砲', 'Main cannon': '主砲', 'Turret gun': '砲塔機槍',
   // parts
@@ -228,6 +229,12 @@ export const ZH: Record<string, string> = {
   'Weapons: ~, ~, ~; room for a ~.': '武器：~、~、~；仍有餘力裝備~。', 'Pilot stats: ~; it does not rely on dodging.': '機師能力：~；不靠閃避。',
   'Light and quick: HP #, armour #, mobility #.': '輕巧靈活：HP #、裝甲 #、機動 #。', 'Offered to pilots who do most damage with rifle-type guns, hit weak points often and dodge most shots.': '適合主要以步槍類槍械造成傷害、經常命中弱點、並能閃避大部分射擊的機師。',
   '~ (from Gen #): one shot from the main ranged weapon at each of up to # enemies within #× its range, each aimed at a weak point.': '~（第 # 代起）：以主要遠程武器向最多 # 個敵人各射一發（射程 #× 之內），每發均瞄準弱點。', 'Weapons: a heavy single shot gets the most from it (~, ~); a ~ gets little.': '武器：單發威力大的最能發揮（~、~）；~得益甚少。',
+  'Offered to pilots who do much of their damage with lock-on weapons.': '適合大量傷害來自鎖定類武器的機師。', 'Holds # more target locks than other frames, # more again for each generation, and its lock-on weapons cost half the Focus.': '可鎖定的目標比其他機架多 # 個，機體每高一代再多 # 個，而且鎖定類武器只消耗一半專注。',
+  '~ (from Gen #): every ranged weapon fires once at every locked target, and at # more besides.': '~（第 # 代起）：所有遠程武器向每個已鎖定目標各射一發，另加 # 個目標。', 'Weapons: lock-on weapons (~, ~, later a ~).': '武器：鎖定類武器（~、~，後期可加~）。', 'Pilot stats: ~ for more locks, ~ for the Focus to hold them.': '機師能力：~決定鎖定數目，~提供維持鎖定所需的專注。',
+  'Sets how many targets lock-on weapons hold at once: half of it, rounded up.': '決定鎖定類武器可同時鎖定多少個目標：數值的一半，向上取整。', 'Lock-on weapons spend Focus for every target after the first.': '鎖定類武器每多鎖一個目標都會消耗專注。',
+  'Target locks': '鎖定數目', 'Target locks #': '鎖定數目 #', "How many enemies this suit's lock-on weapons work on at once.": '這部機體的鎖定類武器可同時攻擊多少個敵人。', "Half the pilot's ~, rounded up.": '機師~的一半，向上取整。', 'A ~ frame adds #, and # more for each generation.': '~機架額外 +#，機體每高一代再 +#。',
+  'Every lock after the first spends Focus each time the weapon fires; a ~ frame halves that cost.': '第一個以外的每個鎖定，武器每次開火都會消耗專注；~機架消耗減半。', 'Lock-on weapons stop spending when Focus is down to #%.': '專注降至 #% 時，鎖定類武器不再消耗專注。',
+  'adds a missile salvo that is shared out between every target the pilot has locked': '追加一輪飛彈齊射，由所有已鎖定目標攤分', 'remote drones that each work on their own locked target without pause.': '遙控子機各自持續攻擊一個已鎖定目標。', 'Draws a lot of power: needs a better generator': '耗電量大：需要更高級的動力爐',
   'Killed in action': '陣亡', 'Suit destroyed': '機體被毀', 'In service': '仍可作戰', 'Lost in this battle': '本場損失', 'Empty place': '空缺', '# of # suits left, # lost, # recovered': '剩餘 # / # 機，損失 # 機，回收 # 機', 'Recovered after the win': '戰後回收', 'Suit health #%': '機體狀態 #%', 'Withdrew early: half XP': '提早撤出：經驗減半', '# loads of scrap sold': '售出 # 批廢料', '+# XP': '+# 經驗', 'dodged # shots': '閃避 # 發',
   'lost # suit': '損失 # 機', 'lost # suits': '損失 # 機', 'no losses': '無損失', 'lost a level to green replacements': '因補入新兵而降一級',
   '@ beat @ with ~ and earned:': '@ 以~擊敗 @，取得：', '~ ~ weapon.': '~~武器。', '@ grew from how they fought:': '@ 從戰鬥方式中成長：',

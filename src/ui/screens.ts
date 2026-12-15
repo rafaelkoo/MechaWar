@@ -53,6 +53,7 @@ const WEAPON_ART: Record<string, string> = {
   bazooka: '<path d="M11 56h26v10h-26z"/><path d="M14 66h20v122h-20z"/><path d="M12 188h24v8h-24z"/><path d="M34 138h7v22h-7z"/>',
   snp: '<path d="M23 36h4v84h-4z"/><path d="M21 30h8v8h-8z"/><path d="M20 120h10v58h-10z"/><path d="M30 106h5v42h-5z"/><path d="M21 178h8v26h-8z"/>',
   art: '<path d="M15 42h20v14h-20z"/><path d="M18 56h14v76h-14z"/><path d="M12 132h26v54h-26z"/><path d="M16 186h18v10h-18z"/>',
+  mlr: '<path d="M13 100h24v72h-24z"/><path class="ht" d="M15 90h9v10h-9z"/><path class="ht" d="M26 90h9v10h-9z"/><path d="M15 112h9v6h-9z"/><path d="M26 112h9v6h-9z"/><path d="M37 126h6v20h-6z"/><path d="M21 172h8v18h-8z"/>',
   saber: '<path class="bm" d="M23 150l1-100h2l1 100z"/><path d="M21 150h8v6h-8z"/><path d="M22 156h6v16h-6z"/>',
   axe: '<path d="M23 66h4v128h-4z"/><path class="ht" d="M23 72l-19-8l-4 30l23 6z"/><path d="M27 76h6v18h-6z"/>',
 };
@@ -66,6 +67,7 @@ export function suitFigure(col: string, hl: string, lineage: string, gen: number
     mis: '<path d="M50 22h30v40h-30z"/><path d="M120 22h30v40h-30z"/><path class="ht" d="M54 22l5-10l5 10z"/><path class="ht" d="M66 22l5-10l5 10z"/><path class="ht" d="M124 22l5-10l5 10z"/><path class="ht" d="M136 22l5-10l5 10z"/>',
     rep: '<path d="M56 40h22v46h-22z"/><path d="M122 40h22v46h-22z"/><path class="bm" d="M129 52h8v8h8v6h-8v8h-8v-8h-8v-6h8z" transform="translate(2 0) scale(.78) translate(36 16)"/>',
     shd: '<path d="M58 40h20v48h-20z"/><path d="M122 40h20v48h-20z"/>',
+    drn: '<path d="M54 34h22v50h-22z"/><path d="M124 34h22v50h-22z"/><path class="bm" d="M38 16l7 10l-7 10l-7-10z"/><path class="bm" d="M162 16l7 10l-7 10l-7-10z"/><path class="bm" d="M65 4l6 9l-6 9l-6-9z"/><path class="bm" d="M135 4l6 9l-6 9l-6-9z"/>',
   };
   const shield = fit.bp === 'shd' ? `<g class="pt p3${k('bp')}"><path d="M146 92l40-6l4 84l-22 30l-22-26z"/><path class="mk2" d="M160 106h14v52h-14z"/></g>` : '';
   const head = `<path d="M86 30h28l4 18l-8 12h-20l-8-12z"/><path class="vis" d="M88 40h24v5h-24z"/>${fit.head >= 2 ? '<path d="M116 12h4v30h-4z"/>' : ''}${fit.head >= 3 ? '<path d="M80 18h4v24h-4z"/><path class="vis" d="M92 49h16v3h-16z"/>' : ''}`;

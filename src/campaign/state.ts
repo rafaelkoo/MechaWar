@@ -74,6 +74,13 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd', selfRepair: bp === 'rep' ? 2 : 0,
     ability: f.ability, abLvl: f.ability && s.gen >= 2 ? s.gen - 1 : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
+/** The war record, read as steps: what the way you have fought does to the campaign from here on. */
+export function recordEffects(c: Campaign) {
+  const r = c.record ?? { blood: 0, mercy: 0, met: 0, hunted: 0 };
+  const blood = Math.min(ECON.recMax, Math.floor(r.blood / ECON.recBlood)), mercy = Math.min(ECON.recMax, Math.floor(r.mercy / ECON.recMercy));
+  return { blood, mercy, lean: blood > mercy ? 'blood' as const : mercy > blood ? 'mercy' as const : 'even' as const,
+    avenge: blood * ECON.recAvenge, kin: 1 + blood * ECON.recKin, join: mercy * ECON.recJoin, third: Math.min(2, 1 + r.hunted * ECON.recThird) };
+}
 export function heroDef(h: Hero): HeroDef {
   const p = h.pilot, sc = (k: string) => p.scars.filter(s => s.k === k);
   return { ref: h.id, name: p.name, rank: p.rank, stats: p.stats, spec: suitSpec(p, h.suit), traits: p.traits, adapted: sc('adapted').map(s => s.method as Method), grudge: sc('grudge').map(s => s.vs!), fear: sc('fear').map(s => s.vs!),
@@ -115,7 +122,7 @@ export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothin
 export function parse(s: string): Campaign | null {
   try {
     const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
-    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; // saves from older builds
+    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; // saves from older builds
     for (const q of c.squads) { q.gains ??= typicalGains(q.variant, q.rank); q.grow ??= newGrow(); }
     for (const h of [...c.heroes, ...c.rivals]) h.pilot.grow ??= newGrow();
     return c;

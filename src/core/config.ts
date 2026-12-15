@@ -139,6 +139,9 @@ export const ASSIST = 0.3;
  * avenge: chance that a killed enemy ace is avenged by someone close to them — [any ace, the best one you faced]. avengeGain: stat points the avenger has over the one you killed.
  * kinThird: share of those relatives who join neither army but the third force. thirdWeek: the week the third force first appears, with thirdStart aces (thirdMax at most).
  * thirdChance: chance by contract stars that it breaks into a battle; thirdAt: seconds into the fight when it arrives.
+ * recBlood / recMercy: points of Blood or Mercy on the war record that make one step (recMax steps at most). Each step of Blood adds recAvenge to the chance of an avenger
+ *   and recKin (as a share) to the chance that a fallen pilot's relative steps forward; each step of Mercy adds recJoin to the share of them who ask to join you.
+ *   Each third-force ace you shot down adds recThird (as a share, doubling at most) to the chance that it breaks into your battles.
  * capSell: what a captured suit sells for, as a share of its build price. capStudy: captured suits of one kind the lab needs to copy that generation.
  * shipPrize: what a captured enemy mothership sells for at full strength, by the contract's stars; it sells for that times the strength it has left, never less than shipFloor of it.
  * kin: chance per enemy suit destroyed in a battle that a dead pilot's relative or friend steps forward (at most kinMax a battle); kinJoin of them ask to fly for you,
@@ -148,7 +151,7 @@ export const ASSIST = 0.3;
  * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
-  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxFlagships: 2, maxProtos: 2,

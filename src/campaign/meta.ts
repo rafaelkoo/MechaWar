@@ -1,5 +1,6 @@
 // Upgrades bought between runs. They are kept outside the campaign save, paid for with the points a finished run earns,
 // and copied into each new campaign as `Campaign.meta` so a run plays the same from its own save.
+import { WAR } from '../core/config';
 import type { Campaign } from '../core/types';
 
 export interface MetaDef {
@@ -23,7 +24,8 @@ export const META: Record<string, MetaDef> = {
 };
 export const META_KEYS = Object.keys(META);
 /** What is kept between runs: points earned, and the level bought of each upgrade. */
-export interface MetaSave { pts: number; up: Record<string, number> }
+/** `war` is the highest war level opened so far. */
+export interface MetaSave { pts: number; up: Record<string, number>; war?: number }
 export const blankMeta = (): MetaSave => ({ pts: 0, up: {} });
 /** Buy the next level of an upgrade. Returns why not, or '' when bought. */
 export function buyMeta(m: MetaSave, k: string): string {
@@ -34,10 +36,25 @@ export function buyMeta(m: MetaSave, k: string): string {
 }
 /**
  * The points a finished run is worth: one for each contract won, three for reaching the final battle, ten for winning it,
- * and one for each ace alive at the end. A run that ended in defeat still pays for what it did.
+ * and one for each ace alive at the end. A run that ended in defeat still pays for what it did. A war level adds a share on top.
  */
 export function runPoints(c: Campaign): { n: number; lines: [string, number][] } {
-  const won = c.run?.won ?? 0, reached = !!c.over, aces = c.heroes.length;
+  const won = c.run?.won ?? 0, reached = !!c.over, aces = c.heroes.length, L = c.war ?? 0;
   const lines: [string, number][] = [['Contracts won', won], ['Reached the final battle', reached ? 3 : 0], ['Won the final battle', c.over === 'won' ? 10 : 0], ['Aces alive at the end', aces]];
+  if (L) lines.push([`War level ${L}`, Math.round(lines.reduce((a, l) => a + l[1], 0) * WAR.pts * L)]);
   return { n: lines.reduce((a, l) => a + l[1], 0), lines };
+}
+/** The war level a won run opens: the one above it, when there is one. 0 when it opens nothing. */
+export const warOpens = (c: Campaign) => (c.over === 'won' && (c.war ?? 0) < WAR.max ? (c.war ?? 0) + 1 : 0);
+/** A finished run is paid once: its points, and the next war level when it was won. */
+export function settleRun(m: MetaSave, c: Campaign) { m.pts += runPoints(c).n; m.war = Math.max(m.war ?? 0, warOpens(c)); }
+/** What a war level adds to the enemy, as sentences. */
+export function warText(L: number): string[] {
+  if (!L) return ['The ordinary war. Both armies start as recruits, and aces rise from squads that fight well.'];
+  const out = [`The enemy has ${WAR.aces[L]} ${WAR.aces[L] === 1 ? 'ace' : 'aces'} from the first week. Every enemy ace flies a Gen ${WAR.aceGen[L]} suit with Mk ${'I'.repeat(WAR.aceParts[L])} parts, and each of their stats is ${WAR.aceStat[L]} higher.`];
+  if (WAR.aceGen[L] >= 4) out.push(`Their Gen ${WAR.aceGen[L]} suits carry the gear of that generation: ${WAR.aceGen[L] >= 5 ? 'beam drones, tail blades, ' : ''}blade drones, barrier drones, rending claws.`);
+  out.push(`Enemy squads: ${Math.round(WAR.count * L * 100)}% more of them, suits ${WAR.sqGen[L]} ${WAR.sqGen[L] === 1 ? 'generation' : 'generations'} newer (Gen 3 at most).`);
+  if (WAR.perMission[L]) out.push('One more enemy ace can turn up in a contract.');
+  out.push(`The third force flies Gen ${WAR.thirdGen[L]} suits.`, `A finished run pays ${Math.round(WAR.pts * L * 100)}% more points.`);
+  return out;
 }

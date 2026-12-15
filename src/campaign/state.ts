@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS, WEAPON_TIER, RULES } from '../core/config';
+import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS } from '../core/config';
 import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -41,10 +41,10 @@ const RIVAL_SEEDS: { lineage: Lineage; stats: Stats }[] = [
  * `withAces` is for the quick battle and the tests only: it adds a ready-made lead ace, a commander squad and three enemy aces.
  */
 /** `meta` are the upgrades bought between runs: more funds, newer suits and a longer run take effect here, the rest where they are used. */
-export function newCampaign(name: string, faction: Side, seed: number, withAces = false, meta: Record<string, number> = {}): Campaign {
+export function newCampaign(name: string, faction: Side, seed: number, withAces = false, meta: Record<string, number> = {}, war = 0): Campaign {
   const c: Campaign = {
     v: 1, seed, rng: seed, name: name.slice(0, 30) || 'Commander', faction, week: 1, funds: ECON.start, hq: 2, squads: [], heroes: [], rivals: [], inv: { spare: 2 }, shop: [], board: [],
-    blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false, run: { done: 0, len: ECON.runLen + 2 * (meta.len ?? 0), won: 0 }, meta: { ...meta }, record: { blood: 0, mercy: 0, met: 0, hunted: 0 }, captured: {}, study: {},
+    blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false, run: { done: 0, len: ECON.runLen + 2 * (meta.len ?? 0), won: 0 }, meta: { ...meta }, record: { blood: 0, mercy: 0, met: 0, hunted: 0 }, captured: {}, study: {}, war: Math.max(0, Math.min(WAR.max, Math.floor(war) || 0)),
   };
   c.funds += 10000 * (meta.funds ?? 0);
   if (meta.gen) for (const k of Object.keys(c.gens) as VarKey[]) c.gens[k] = Math.min(3, 1 + meta.gen);
@@ -55,6 +55,10 @@ export function newCampaign(name: string, faction: Side, seed: number, withAces 
       c.heroes.push(newHero(c, FACTIONS[faction].lead, 4, { re: 8, pi: 7, sh: 8, me: 6, en: 7, co: 4 }, 'general', FACTIONS[faction].leadCol, false));
       const other = FACTIONS[1 - faction];
       RIVAL_SEEDS.forEach((s, i) => c.rivals.push(newHero(c, i === 0 ? other.lead : pilotName(r), 4, s.stats, s.lineage, RIVAL_COLS[i], true)));
+    } else for (let i = 0; i < WAR.aces[c.war ?? 0]; i++) { // a war level: the enemy already has aces when the war begins
+      const lin = r.pick(LINEAGE_KEYS), f = LINEAGES[lin]; let name = pilotName(r); for (let n = 0; n < 8 && c.rivals.some(q => q.pilot.name === name); n++) name = pilotName(r);
+      const h = newHero(c, name, 4, { re: 5 + r.int(3), pi: Math.max(f.req, 5 + r.int(3)), sh: lin === 'blade' ? 4 : 6 + r.int(3), me: lin === 'blade' ? 8 : 4 + r.int(3), en: 5 + r.int(4), co: 3 }, lin, RIVAL_COLS[i % RIVAL_COLS.length], true);
+      warKit(c, h, r); h.history.push('Week 1: already an ace when the war began'); c.rivals.push(h);
     }
   });
   return c;
@@ -76,6 +80,24 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   const wl = f.wl + g.wl;
   return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', selfRepair: bp === 'rep' ? 2 : 0,
     ability: f.ability, abLvl: f.ability && s.gen >= 2 ? Math.min(2, s.gen - 1) : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
+}
+/**
+ * A war level re-arms an enemy ace: a later generation, better parts, higher stats, and from Gen 4 the gear of that generation.
+ * Does nothing in the ordinary war. A suit is never given more than it can carry and power.
+ */
+export function warKit(c: Campaign, h: Hero, r: RNG) {
+  const L = Math.min(WAR.max, c.war ?? 0); if (!L) return;
+  const s = h.suit, P = s.parts, gen = Math.max(s.gen, h.third ? WAR.thirdGen[L] : WAR.aceGen[L]), t = h.third ? 3 : WAR.aceParts[L];
+  s.gen = gen; P.head = Math.max(P.head, t); P.gen = Math.max(P.gen, t); P.legs = Math.max(P.legs, t); P.w1t = Math.max(P.w1t, t); if (P.w2) P.w2t = Math.max(P.w2t, t);
+  const cap = (h.pilot.rank >= 5 ? 12 : 10) + L; for (const k of STAT_KEYS) h.pilot.stats[k] = Math.min(cap, h.pilot.stats[k] + WAR.aceStat[L]);
+  if (gen >= 4) {
+    const melee = s.lineage === 'blade' || s.lineage === 'raider';
+    if (melee) { if (P.w1 === 'saber') P.w1 = 'claw'; else if (P.w2 === 'saber') P.w2 = 'claw'; }
+    const far = s.lineage === 'marksman'; // a sniper stays back: remote blades that reach 55 m are no use to it
+    P.bp = r.pick(melee ? (gen >= 5 ? ['tal', 'fng'] : ['fng']) : s.lineage === 'fortress' ? ['grd'] : gen >= 5 ? (far ? ['bit', 'grd'] : ['bit', 'grd', 'fng']) : far ? ['grd'] : ['fng', 'grd']);
+    for (const fix of [() => { P.legs = Math.min(P.legs, 2); }, () => { P.head = Math.min(P.head, 2); }, () => { P.legs = 1; }, () => { P.head = 1; }, () => { P.bp = ''; }]) { if (suitSpec(h.pilot, s).ok) break; fix(); }
+  }
+  h.pilot.stats.pi = Math.max(h.pilot.stats.pi, Math.min(cap, suitSpec(h.pilot, s).req));
 }
 /** The war record, read as steps: what the way you have fought does to the campaign from here on. */
 export function recordEffects(c: Campaign) {
@@ -125,7 +147,7 @@ export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothin
 export function parse(s: string): Campaign | null {
   try {
     const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
-    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.run ??= { done: 0, len: ECON.runLen, won: 0 }; c.meta ??= {}; if (typeof c.final !== 'boolean') delete c.final; if (c.lead) c.lead.talents ??= c.lead.talent ? { [c.lead.talent]: 1 } : {}; // saves from older builds
+    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.run ??= { done: 0, len: ECON.runLen, won: 0 }; c.meta ??= {}; c.war ??= 0; if (typeof c.final !== 'boolean') delete c.final; if (c.lead) c.lead.talents ??= c.lead.talent ? { [c.lead.talent]: 1 } : {}; // saves from older builds
     for (const q of c.squads) { q.gains ??= typicalGains(q.variant, q.rank); q.grow ??= newGrow(); }
     for (const h of [...c.heroes, ...c.rivals]) h.pilot.grow ??= newGrow();
     return c;

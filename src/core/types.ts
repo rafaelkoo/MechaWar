@@ -91,6 +91,8 @@ export interface Campaign {
   squads: Squad[]; heroes: Hero[]; rivals: Hero[]; inv: Record<string, number>; shop: ShopItem[]; board: Mission[];
   blueprints: Lineage[]; bpOffer: Lineage | null; pending: Promotion[]; log: WeekLog[]; memorial: string[];
   scrapStreak: number; scrapArea: number; pity: number; protos: number; storyDone: number; nid: number; won: boolean; rep: number; gens: Record<VarKey, number>; research: { variant: VarKey; gen: number; weeks: number } | null; easy: boolean;
+  /** The war level this campaign is fought at: 0 is the ordinary war. See WAR in config. */
+  war?: number;
   /** Enemy suits taken after won battles and not yet dealt with, by `variant:generation`; and how many of each the lab has studied so far. */
   captured?: Record<string, number>; study?: Record<string, number>;
   /** The main character: one ace the player names. Cannot be killed before the last story contract. `fell` is the week they died. */

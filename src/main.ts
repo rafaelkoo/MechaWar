@@ -4,7 +4,7 @@ import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RU
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, tooEasy } from './campaign/missions';
-import { Report, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
+import { Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
@@ -225,15 +225,38 @@ function brief(c: Campaign, m: Mission): string {
       <div class="lbl">Objective</div><p>${esc(m.desc)}</p><div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
 }
+/** One row of the debrief's army table: suits left as pips (or an ace's suit health as a bar), the level change, what was learned, kills. */
+function unitRow(u: UnitLine): string {
+  const lost = u.was - u.now, n = new Map<string, number>(); for (const k of u.ups) n.set(k, (n.get(k) ?? 0) + 1);
+  const ace = u.kind === 'ace', nm = (r: number) => (ace ? RANK_NAMES[r] : `Lv ${r}`), pct = Math.round((u.hp ?? 0) * 100);
+  const lv = u.lv1 > u.lv0 ? `<span class="lv up">${nm(u.lv0)} ▲ ${ace ? nm(u.lv1) : u.lv1}</span>` : u.lv1 < u.lv0 ? `<span class="lv down">${nm(u.lv0)} ▼ ${u.lv1}</span>` : `<span class="lv">${nm(u.lv1)}</span>`;
+  const state = ace
+    ? (u.out === 'kia' ? '<b class="bad">Killed in action</b>' : u.out === 'destroyed' ? '<b class="bad">Suit destroyed</b>' : `<span class="hpb${pct < 35 ? ' low' : ''}" role="img" aria-label="Suit health ${pct}%"><i style="width:${pct}%"></i></span><b>${pct}%</b>`)
+    : `<span class="pips" role="img" aria-label="${u.now} of 5 suits left, ${lost} lost">${[0, 1, 2, 3, 4].map(i => `<i class="${i < u.now ? 'on' : i < u.was ? 'lost' : ''}"></i>`).join('')}</span>${lost ? `<b class="bad">−${lost}</b>` : ''}`;
+  const chips = [...n].map(([k, c]) => `<em>+${c} ${STAT_LABEL[k as keyof typeof STAT_LABEL]}</em>`).join('') + (ace && u.xp ? `<em class="n">+${u.xp} XP</em>` : '');
+  const quiet = !lost && u.lv1 === u.lv0 && !u.notes.length && !u.out && !ace;
+  return `<div class="ur${quiet ? ' quiet' : ''}${ace ? ' ace' : ''}"><span class="ur-n"><b>${esc(u.name)}</b><i>${esc(ace ? `${u.type} · Ace` : u.type)}</i></span><span class="ur-p">${state}</span>${lv}<span class="chips">${chips}</span><span class="ur-k">${u.kills} kill${u.kills === 1 ? '' : 's'}</span>${u.notes.length ? `<span class="ur-x">${u.notes.map(esc).join(' · ')}</span>` : ''}</div>`;
+}
+function armyPanel(r: Report): string {
+  const us = r.units ?? [], sq = us.filter(u => u.kind === 'sq'), was = sq.reduce((a, u) => a + u.was, 0), lost = sq.reduce((a, u) => a + u.was - u.now, 0);
+  const ups = us.filter(u => u.lv1 > u.lv0).length, kills = us.reduce((a, u) => a + u.kills, 0), notes = r.sections.find(q => q.h === 'Your army')?.lines ?? [];
+  const tile = (v: string, l: string, cls = '') => `<div class="tile ${cls}"><b>${v}</b><span>${l}</span></div>`;
+  return `<div class="pan"><div class="lbl">Your army</div>
+    <div class="tiles">${tile(`${lost} / ${was}`, 'Suits lost', lost ? 'bad' : '')}${tile(String(ups), 'Units levelled up', ups ? 'good' : '')}${tile(String(kills), 'Enemy suits shot down')}</div>
+    ${notes.map(l => `<p class="small dim">${esc(l)}</p>`).join('')}
+    <div class="urs">${us.map(unitRow).join('')}</div>
+    <p class="key small dim"><span class="pips"><i class="on"></i></span> In service <span class="pips"><i class="lost"></i></span> Lost in this battle <span class="pips"><i></i></span> Empty place</p></div>`;
+}
 function report(r: Report): string {
   const title = r.outcome === 'win' ? 'Mission complete' : r.outcome === 'lose' ? 'Mission failed' : r.outcome === 'retreat' ? 'Retreated' : 'Draw';
   const rows = (m: [string, number][]) => m.map(q => `<div class="sr"><span>${esc(q[0])}</span><b class="${q[1] < 0 ? 'bad' : 'good'}">${q[1] > 0 ? '+' : ''}${money(q[1])}</b></div>`).join('');
   const total = (k: string, v: number) => `<div class="sr total"><span>${k}</span><b class="${v < 0 ? 'bad' : ''}">${v > 0 ? '+' : ''}${money(v)}</b></div>`;
+  const army = r.units?.length ? armyPanel(r) : '', rest = r.sections.filter(q => !(army && q.h === 'Your army'));
   return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Debrief</span></div><h1 class="${r.outcome === 'win' ? 'good' : r.outcome === 'lose' ? 'bad' : ''}">${title}</h1><p>${esc(r.title)} — ${esc(r.why)}.</p></div>
     <div class="duo wide"><div class="pan det">${r.money.length ? `<div class="lbl">Mission earned</div>${rows(r.money)}${total('Mission earned', r.earned)}` : ''}
       ${r.costs.length ? `<div class="lbl">This week's running costs</div><p class="small dim">Paid every week, whatever you do with it.</p>${rows(r.costs)}` : ''}${total("Week's result", r.net)}
       <div class="row">${btn('continue2', '', S.c ? 'Back to base' : 'Main menu', 'go')}</div></div>
-    <div class="cols">${r.sections.map(q => `<div><div class="lbl">${esc(q.h)}</div><ul class="small">${q.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div></div></div>`;
+    <div class="rep-r">${army}<div class="cols">${rest.map(q => `<div><div class="lbl">${esc(q.h)}</div><ul class="small">${q.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div></div></div></div>`;
 }
 
 /* ---------- battles ---------- */

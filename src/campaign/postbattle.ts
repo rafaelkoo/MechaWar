@@ -16,11 +16,11 @@ const VAR_LINEAGE: Record<VarKey, Lineage> = { A: 'multilock', M: 'blade', H: 'f
 export function lineageOf(p: Profile): Lineage {
   const d = p.dmg, tot = d.melee + d.rifle + d.sniper + d.artillery;
   if (p.battles < 1 || tot < 200) return 'general';
+  if ((p.lock ?? 0) / tot >= 0.4) return 'multilock'; // fights by spreading fire over many targets with lock-on weapons
   if (d.melee / tot >= 0.5) return 'blade';
   if (d.sniper / tot >= 0.5) return 'marksman';
   if (d.artillery / tot >= 0.45 || p.taken / (p.taken + tot) > 0.5) return 'fortress';
   if (p.flank / tot >= 0.4) return 'raider';
-  if (d.rifle / tot >= 0.5 && p.hits > 0 && p.weak / p.hits >= 0.2 && p.shotAt > 0 && p.dodged / p.shotAt >= 0.6) return 'multilock';
   return 'general';
 }
 function nextTrait(p: Pilot): string | null {
@@ -55,7 +55,7 @@ function fold(p: Pilot, u: UnitResult, diff: number) {
   const kill = rec.killXP + rec.assistXP, surv = (RULES.takenXP * rec.taken) / u.maxHp + (rec.part && !u.destroyed ? ECON.surviveXP * Math.max(1, diff) : 0);
   p.killXP += kill; p.survXP += surv; p.xp += kill + surv; p.kills += sum(rec.kills);
   for (const m of Object.keys(pr.dmg) as Method[]) pr.dmg[m] += rec.dmg[m];
-  pr.flank += rec.flank; pr.total += rec.total; pr.dodged += rec.dodged; pr.shotAt += rec.shotAt; pr.taken += rec.taken; pr.weak += rec.weak; pr.hits += rec.hits; pr.battles++; pr.heroKills += rec.heroKills.length;
+  pr.flank += rec.flank; pr.total += rec.total; pr.dodged += rec.dodged; pr.shotAt += rec.shotAt; pr.taken += rec.taken; pr.weak += rec.weak; pr.hits += rec.hits; pr.battles++; pr.heroKills += rec.heroKills.length; pr.lock = (pr.lock ?? 0) + (rec.lock ?? 0);
   if (rec.minHp < 0.2 && !u.destroyed) pr.lowHp++;
   return Math.round(kill + surv);
 }

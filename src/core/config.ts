@@ -33,13 +33,16 @@ export const WEAPONS: Record<string, Weapon> = {
   rifle: w('rifle', 'Beam rifle', 30, 0.8, 2, 0, 40, 60, 3, 'rifle', '#f472b6', 10, 12, 4000),
   bazooka: w('bazooka', 'Bazooka', 60, 0.3, 0, -2, 35, 20, 2, 'artillery', '#fb923c', 16, 3, 4000, { blast: 5 }),
   snp: w('snp', 'Sniper rifle', 70, 0.25, 1, 3, 150, 30, 4, 'sniper', '#67e8f9', 14, 10, 5000, { still: true }),
-  missile: w('missile', 'Missile pod', 20, 0.125, 3, -2, 80, 8, 6, 'artillery', '#fdba74', 14, 8, 5000, { salvo: 6 }),
+  // Lock-on weapons: every salvo is shared out between all the targets the pilot can hold a lock on (see locks() in sim/battle.ts). `focus` is what each lock after the first costs per firing.
+  missile: w('missile', 'Missile pod', 20, 0.125, 3, -2, 80, 8, 6, 'artillery', '#fdba74', 14, 8, 5000, { salvo: 6, lock: true, focus: 2 }),
+  mlr: w('mlr', 'Lock-on launcher', 18, 0.25, 2, -2, 90, 30, 4, 'artillery', '#fdba74', 14, 10, 5000, { salvo: 4, lock: true, focus: 2 }),
+  drone: w('drone', 'Remote drones', 7, 1.2, 1, 0, 90, Infinity, 0.3, 'rifle', '#a5f3fc', 0, 0, 0, { lock: true, focus: 1 }),
   art: w('art', 'Artillery cannon', 50, 0.2, 0, -4, 120, 30, 5, 'artillery', '#fb923c', 26, 4, 5000, { min: 40, blast: 10, indirect: true }),
   saber: w('saber', 'Beam saber', 45, 1, 0, 2, 5, Infinity, 2, 'melee', '#f9a8d4', 4, 8, 3000, { melee: true }),
   axe: w('axe', 'Heat axe', 55, 0.8, 0, 2, 5, Infinity, 3, 'melee', '#fca5a5', 8, 5, 3000, { melee: true, ap: 3 }),
   knife: w('knife', 'Knife', 27, 1, 0, 2, 5, Infinity, 1, 'melee', '#e5e7eb', 2, 0, 500, { melee: true }),
 };
-export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'saber', 'axe'];
+export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'saber', 'axe'];
 export const SHIP = {
   hp: 3000, arm: 12, slots: 4, heavyFireUnits: 3, heavyFireWindow: 5, rest: 20, hardRest: 40, slotBlock: 30, restHeal: 0.3, resupply: 55,
   aa: w('aa', 'AA guns', 4, 5, 0, -4, 60, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }),
@@ -82,7 +85,8 @@ export const PARTS = {
 } as const;
 export const BACKPACKS: Record<string, { n: string; wt: number; en: number; price: number; d: string }> = {
   thr: { n: 'Extra thrusters', wt: 8, en: 10, price: 8000, d: 'boost ×1.2, mobility +1, piloting requirement +1' },
-  mis: { n: 'Missile pod', wt: 14, en: 8, price: 9000, d: 'adds a homing missile salvo' },
+  mis: { n: 'Missile pod', wt: 14, en: 8, price: 9000, d: 'adds a missile salvo that is shared out between every target the pilot has locked' },
+  drn: { n: 'Drone rack', wt: 12, en: 22, price: 30000, d: 'remote drones that each work on their own locked target without pause. Draws a lot of power: needs a better generator' },
   shd: { n: 'Heavy shield', wt: 16, en: 2, price: 7000, d: '+2 defence and +3 armour against hits from the front. The shield itself takes 160 damage before it breaks. Lets the suit guard an ally' },
   rep: { n: 'Repair module', wt: 10, en: 12, price: 9000, d: 'repairs 2 HP per second' },
 };
@@ -118,7 +122,7 @@ export const TRIUMPH_STEP = ['', 'Enhanced', 'Tailor-made', 'Mastered'];
 export const RULES = {
   flank: [1, 1.25, 1.5], minDmg: 0.1, cool: 4, coolWater: 8, boostHeat: 8,
   // dash-through (melee units run through the enemy instead of only standing and slashing)
-  shieldHp: 160, guardW: 10, guardGap: 8, guardT: 8, guardCd: 10, guardReach: 180, pullOut: [2, 0, 0], pullSpeed: 1.4, passCd: 6, passOver: 16, passMax: 60, passT: 2.5, passSpeed: 1.6, passHero: 1.2, passDmg: 1.2, passBonus: 1, passDef: 1, passHeat: 6, passSlow: 1.2, passHits: 3, hotAt: 100, coolTo: 50,
+  lockMax: 8, lockKeep: 0.4, lockFrame: 0.5, shieldHp: 160, guardW: 10, guardGap: 8, guardT: 8, guardCd: 10, guardReach: 180, pullOut: [2, 0, 0], pullSpeed: 1.4, passCd: 6, passOver: 16, passMax: 60, passT: 2.5, passSpeed: 1.6, passHero: 1.2, passDmg: 1.2, passBonus: 1, passDef: 1, passHeat: 6, passSlow: 1.2, passHits: 3, hotAt: 100, coolTo: 50,
   moraleSuit: 10, moraleAce: 0.5, moraleElite: 20, moraleShip: 10, moraleRegen: 1, rallyT: 15, rallyDist: 60, rallyTo: 40,
   dodgeCost: 0.5, focusFire: 1, focusIdle: 3, focusAura: 1, focusPenStep: 0.2, auraBase: 40, auraPer: 6, fearRange: 60,
   capR: 30, capT: 60, capTarget: 200, holdT: 300, limit: 1200, scrapT: 480, collectSq: 10, collectHero: 15, collectR: 14, collectXP: 5,

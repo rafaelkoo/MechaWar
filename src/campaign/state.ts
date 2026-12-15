@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS, WEAPON_TIER } from '../core/config';
+import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS, WEAPON_TIER, RULES } from '../core/config';
 import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -15,7 +15,7 @@ const profile = (): Profile => ({ dmg: { melee: 0, rifle: 0, sniper: 0, artiller
 export function newPilot(c: Campaign, name: string, rank: number, stats: Stats): Pilot {
   return { id: nid(c, 'p'), name, rank, path: rank >= 4 ? 'ace' : null, xp: RANK_XP[rank], killXP: 0, survXP: 0, stats: { ...stats }, points: 0, traits: [], profile: profile(), scars: [], triumphs: {}, triumphCount: 0, injured: 0, kills: 0, earned: 0, grow: newGrow() };
 }
-export const DEFAULT_WEAPONS: Record<Lineage, [string, string]> = { general: ['rifle', 'saber'], blade: ['saber', 'mg'], marksman: ['snp', 'saber'], raider: ['rifle', 'saber'], fortress: ['gat', 'bazooka'], multilock: ['rifle', 'saber'] };
+export const DEFAULT_WEAPONS: Record<Lineage, [string, string]> = { general: ['rifle', 'saber'], blade: ['saber', 'mg'], marksman: ['snp', 'saber'], raider: ['rifle', 'saber'], fortress: ['gat', 'bazooka'], multilock: ['mlr', 'saber'] };
 export function newSuit(lineage: Lineage, gen: number, owner: string, col: string): Suit {
   const [w1, w2] = DEFAULT_WEAPONS[lineage];
   return { lineage, gen, parts: { head: 1, gen: 1, legs: 1, bp: '', w1, w1t: 1, w2, w2t: 1 }, hpPct: 1, repair: 0, tunedFor: owner, col, pending: null };
@@ -67,17 +67,22 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   if (s.parts.w2) weapons.push({ id: s.parts.w2, tier: s.parts.w2t });
   let weight = head.wt + gen.wt + legs.wt, energy = head.en + legs.en, value: number = g.value + head.price + gen.price + legs.price;
   for (const w of weapons) { const d = WEAPONS[w.id]; weight += d.wt; energy += d.en; value += d.price * WEAPON_TIER[w.tier]!.price; }
-  if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); }
+  if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); if (bp === 'drn') weapons.push({ id: 'drone', tier: 1 }); }
   const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
   mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
   const wl = f.wl + g.wl;
   return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd', selfRepair: bp === 'rep' ? 2 : 0,
-    ability: f.ability, abLvl: f.ability && s.gen >= 2 ? s.gen - 1 : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
+    ability: f.ability, abLvl: f.ability && s.gen >= 2 ? s.gen - 1 : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
 export function heroDef(h: Hero): HeroDef {
   const p = h.pilot, sc = (k: string) => p.scars.filter(s => s.k === k);
   return { ref: h.id, name: p.name, rank: p.rank, stats: p.stats, spec: suitSpec(p, h.suit), traits: p.traits, adapted: sc('adapted').map(s => s.method as Method), grudge: sc('grudge').map(s => s.vs!), fear: sc('fear').map(s => s.vs!),
     tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct, xp: p.xp, grow: p.grow, look: `${h.suit.lineage}-g${h.suit.gen}` };
+}
+/** How many targets this pilot's lock-on weapons work on at once in this suit: half the pilot's Reaction rounded up, plus the Multi-lock frame's own bonus. 0 when no lock-on weapon is fitted. */
+export function suitLocks(p: Pilot, s: Suit): number {
+  const sp = suitSpec(p, s); if (!sp.weapons.some(w => WEAPONS[w.id].lock)) return 0;
+  return Math.min(RULES.lockMax, Math.floor((Math.floor(p.stats.re) + 1) / 2) + sp.lockB);
 }
 export const heroReady = (h: Hero) => h.status === 'active' && h.pilot.injured === 0 && h.suit.repair === 0;
 

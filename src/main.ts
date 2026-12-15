@@ -5,7 +5,7 @@ import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, P
 import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, tooEasy } from './campaign/missions';
 import { Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save, suitSpec, wipe } from './campaign/state';
+import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -34,14 +34,15 @@ const btn = (a: string, v: string, label: string, cls = '', dis = false, title =
 const tipAttr = (t: string) => ` data-tip="${esc(t)}" tabindex="0"`;
 const tagT = (s: string, tip: string, cls = '') => `<span class="tag ${cls}"${tipAttr(tip)}>${esc(s)}</span>`;
 const STAT_TIP: Record<keyof Stats, string> = {
-  re: 'Reaction\nDefence score: makes this pilot harder to hit.\nHalf of it also guards the weak points.',
+  re: 'Reaction\nDefence score: makes this pilot harder to hit.\nHalf of it also guards the weak points.\nSets how many targets lock-on weapons hold at once: half of it, rounded up.',
   pi: 'Piloting\nBetter odds when ejecting and on emergency landings.',
   sh: 'Shooting\nAttack score and weak-point aim with ranged weapons.',
   me: 'Melee\nAttack score and weak-point aim with melee weapons.',
-  en: 'Endurance\nFocus: 10 for each point.\nAbove 5, Focus comes back faster.',
+  en: 'Endurance\nFocus: 10 for each point.\nAbove 5, Focus comes back faster.\nLock-on weapons spend Focus for every target after the first.',
   co: 'Command\nFor a squad commander: how far their command reaches.',
 };
-const SQ_TIP: Record<keyof Stats, string> = { ...STAT_TIP, re: 'Reaction\nDefence score: makes the squad harder to hit.\nHalf of it also guards the weak points.', en: 'Toughness\n+6% suit HP for each point.' };
+const LOCK_TIP = `Target locks\nHow many enemies this suit's lock-on weapons work on at once.\nHalf the pilot's Reaction, rounded up. A Multi-lock frame adds 2, and 1 more for each generation.\nEvery lock after the first spends Focus each time the weapon fires; a Multi-lock frame halves that cost.\nLock-on weapons stop spending when Focus is down to ${Math.round(RULES.lockKeep * 100)}%.`;
+const SQ_TIP: Record<keyof Stats, string> = { ...STAT_TIP, sh: 'Shooting\nAttack score and weak-point aim with ranged weapons.', re: 'Reaction\nDefence score: makes the squad harder to hit.\nHalf of it also guards the weak points.', en: 'Toughness\n+6% suit HP for each point.' };
 const triumphTip = (m: Method, n: number) => [`${TRIUMPH_STEP[n]} ${METHOD_NAMES[m]}`, 'Earned by beating enemy aces with this kind of weapon.', 'These weapons: +15% damage and +1 attack score.',
   ...(n >= 2 ? ['Tailor-made: +2 weak-point aim.', ...(m === 'sniper' ? ['Tailor-made: +6 attack score on the first shot from a quiet gun.'] : m === 'artillery' ? ['Tailor-made: +1 more attack score.'] : [])] : []),
   ...(n >= 3 ? [m === 'melee' ? 'Mastered: +2 Melee for the pilot.' : 'Mastered: +2 Shooting for the pilot.'] : [])].join('\n');
@@ -58,7 +59,7 @@ const frameTip = (l: Lineage): string => {
     marksman: [`Long sight, ${f.sight} m: ${nums}`, 'Offered to pilots who do half or more of their damage by sniping.', 'Overwatch (from Gen 2): for 12 s, +3 ranged attack and range ×1.5.', `Weapons: ${wn('snp')}. Pilot stats: Shooting first.`],
     raider: [`Fastest frame: ${nums}`, 'Offered to pilots who do much of their damage from the flank or rear.', 'Transform (from Gen 2): moves at twice its boost speed but cannot fire while changed.', 'Weapons: light, quick-firing guns. Pilot stats: Reaction, and Piloting for the newer generations.'],
     fortress: [`Heavy, carries ${f.wl}: ${nums}`, 'Offered to pilots who fight with heavy ordnance or take more damage than they deal.', 'Siege mode (from Gen 2): cannot move; damage ×1.5, armour +4, defence −2.', `Weapons: ${wn('bazooka')}, ${wn('art')}, ${wn('gat')}; room for a ${BACKPACKS.shd.n}. Pilot stats: Shooting; it does not rely on dodging.`],
-    multilock: [`Light and quick: ${nums}`, 'Offered to pilots who do most damage with rifle-type guns, hit weak points often and dodge most shots.', 'Full burst (from Gen 2): one shot from the main ranged weapon at each of up to 5 enemies within 1.2× its range, each aimed at a weak point.', `Weapons: a heavy single shot gets the most from it (${wn('snp')}, ${wn('rifle')}); a ${wn('gat')} gets little. Pilot stats: Shooting first, then Reaction.`],
+    multilock: [`Light and quick: ${nums}`, 'Offered to pilots who do much of their damage with lock-on weapons.', `Holds ${1 + 1} more target locks than other frames, 1 more again for each generation, and its lock-on weapons cost half the Focus.`, 'Full burst (from Gen 2): every ranged weapon fires once at every locked target, and at 2 more besides.', `Weapons: lock-on weapons (${wn('mlr')}, ${BACKPACKS.mis.n}, later a ${BACKPACKS.drn.n}). Pilot stats: Reaction for more locks, Endurance for the Focus to hold them.`],
   };
   return [`${f.n} frame`, ...body[l], 'Each generation raises the Piloting needed: +2 at Gen 2, +3 at Gen 3. Each point short costs 1 mobility and 7% speed.'].join('\n');
 };
@@ -204,7 +205,7 @@ function hangar(c: Campaign): string {
       <div class="stage">${pic ? `<img class="fig" src="${pic.src}" alt="${esc(f.n)} suit">` : suitFigure(su.col, S.slot, su.lineage, su.gen, { w1: su.parts.w1, w1t: su.parts.w1t, w2: su.parts.w2 || '', w2t: su.parts.w2t, bp: su.parts.bp || '', head: su.parts.head, gen: su.parts.gen, legs: su.parts.legs })}<div class="plat"></div></div>
       ${su.repair ? `<p class="bad small">Being rebuilt. Ready in ${su.repair} week${su.repair > 1 ? 's' : ''}.</p>` : ''}${su.pending ? `<p class="acc small">On order: ${LINEAGES[su.pending.lineage].n} Gen ${su.pending.gen}, ${su.pending.weeks} week${su.pending.weeks > 1 ? 's' : ''} to go.</p>` : ''}</div>
     <div class="ms-right"><div class="lbl">Frame</div>${sr('Hit points', sp.hp)}${sr('Armour', sp.arm)}${sr('Mobility', sp.mob)}${sr('Speed walk / boost', `${Math.round(sp.walk)} / ${Math.round(sp.boost)}`)}${sr('Sight', sp.sight)}
-      <div class="lbl">Combat</div>${sr('Attack', (sp.attMod >= 0 ? '+' : '') + sp.attMod)}${sr('Defence score', Math.floor(p.stats.re) + sp.mob + sp.defMod)}${sr('Ability', sp.ability && sp.abLvl ? f.abName + (sp.abLvl > 1 ? ' II' : '') : f.ability ? `${f.abName} at Gen 2` : 'None', sp.abLvl ? 'good' : 'dim')}
+      <div class="lbl">Combat</div>${sr('Attack', (sp.attMod >= 0 ? '+' : '') + sp.attMod)}${sr('Defence score', Math.floor(p.stats.re) + sp.mob + sp.defMod)}${sr('Ability', sp.ability && sp.abLvl ? f.abName + (sp.abLvl > 1 ? ' II' : '') : f.ability ? `${f.abName} at Gen 2` : 'None', sp.abLvl ? 'good' : 'dim')}${suitLocks(p, su) ? sr('Target locks', suitLocks(p, su), 'acc', LOCK_TIP) : ''}
       <div class="lbl">Pilot fit</div>${sr(`Piloting needed / ${esc(p.name.split(' ')[0])} has`, `${sp.req} / ${Math.floor(p.stats.pi)}`, sp.deficit ? 'bad' : '')}${sp.deficit ? `<p class="bad small">Too much suit for this pilot: mobility −${sp.deficit}, speed −${sp.deficit * 7}%.</p>` : ''}${su.tunedFor !== p.id ? '<p class="bad small">Tuned for another pilot: −2 attack, −2 defence.</p>' : ''}
       <div class="lbl">Load</div>${gbar('Weight', sp.weight, sp.wl)}${gbar('Generator output', sp.energy, sp.budget)}
       <div class="lbl">Workshop</div>${work ? `<div class="row">${work}</div>` : ''}${su.gen === 1 && !gen2Ready(x) ? `<p class="small dim">Gen 2 needs a Legend pilot or 3 triumphs (${p.triumphCount}/3).</p>` : work ? '' : '<p class="small dim">Nothing to build for this suit right now.</p>'}</div></div>`;

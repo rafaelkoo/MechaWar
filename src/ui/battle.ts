@@ -3,7 +3,7 @@
 import { setNames, tr } from './i18n';
 import { DT, H, LINEAGES, RULES, SHIP, W, clamp } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
-import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
+import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
 import { esc } from './dom';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
@@ -130,6 +130,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 11); cx.stroke(); }
         if (u.abOn || u.abT > 0) { cx.strokeStyle = '#93c5fd'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 8); cx.stroke(); }
         if (u.shieldHp > 0) { const a0 = Math.atan2(u.fy, u.fx); cx.strokeStyle = '#7dd3fc'; cx.lineWidth = (1 + 2 * (u.shieldHp / u.shieldMax)) * lw; cx.beginPath(); cx.arc(u.x, u.y, 7.5, a0 - 0.9, a0 + 0.9); cx.stroke(); }
+        if (G.t - u.lockT < 0.45 && u.locked.length) { cx.strokeStyle = '#a5f3fc'; cx.lineWidth = 0.6 * lw; for (const t of u.locked) { if (!alive(t)) continue; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(t.x, t.y); cx.stroke(); cx.beginPath(); cx.moveTo(t.x, t.y - 5); cx.lineTo(t.x + 4, t.y); cx.lineTo(t.x, t.y + 5); cx.lineTo(t.x - 4, t.y); cx.closePath(); cx.stroke(); } }
         if (u.guard && u.side === 0) { cx.strokeStyle = '#7dd3fc'; cx.lineWidth = lw; cx.setLineDash([3 * lw, 3 * lw]); cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(u.guard.x, u.guard.y); cx.stroke(); cx.setLineDash([]); ring(u.guard.x, u.guard.y, u.guard.type === 'sq' ? 22 : 13); cx.stroke(); }
         const [lin, gen] = u.kind.split('-'), first = u.name.split(' ')[0];
         const sp = sprite(`ace-${first}`, `hero-${lin}-${gen}${fac}`, `hero-${lin}-${gen}`, `hero-${lin}${fac}`, `hero-${lin}`, 'hero');
@@ -289,7 +290,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (L.length === 1) {
       const u = L[0], ammo = u.wp.map(x => `${esc(x.w.n)}${isFinite(x.max) ? ` ${Math.ceil(x.ammo)}/${x.max}` : ''}`).join(' · ');
       if (u.type === 'hero') {
-        h = `<b>★ ${esc(u.name)}</b><br>HP ${Math.ceil(u.hp)}/${u.max} · Focus ${Math.floor(u.focus)}/${u.maxF} · Heat ${Math.round(u.heat)}${u.shieldMax ? ` · Shield ${Math.ceil(u.shieldHp)}/${u.shieldMax}` : ''}<br>Reaction ${u.st.re} · Shooting ${u.st.sh} · Melee ${u.st.me} · Piloting ${u.st.pi}<br>Defence score ${u.st.re + u.mob + u.defMod - focusPen(u)}${focusPen(u) ? ` (Focus −${focusPen(u)})` : ''}<br>${ammo}<div class="row">`;
+        h = `<b>★ ${esc(u.name)}</b><br>HP ${Math.ceil(u.hp)}/${u.max} · Focus ${Math.floor(u.focus)}/${u.maxF} · Heat ${Math.round(u.heat)}${u.shieldMax ? ` · Shield ${Math.ceil(u.shieldHp)}/${u.shieldMax}` : ''}${u.wp.some(x => x.w.lock) ? ` · Target locks ${locks(u)}` : ''}<br>Reaction ${u.st.re} · Shooting ${u.st.sh} · Melee ${u.st.me} · Piloting ${u.st.pi}<br>Defence score ${u.st.re + u.mob + u.defMod - focusPen(u)}${focusPen(u) ? ` (Focus −${focusPen(u)})` : ''}<br>${ammo}<div class="row">`;
         if (u.state === 'docked') h += `<button data-b="launch">Launch</button>`;
         else if (G.phase === 'fight') {
           const s = ship(G, 0), shut = s ? heavyFire(G, s) || slotsFree(G, 0) <= 0 : true;

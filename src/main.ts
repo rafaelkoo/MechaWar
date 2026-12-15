@@ -9,7 +9,7 @@ import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
-import { hangarArt, portraitArt } from './ui/art';
+import { hangarArt, portraitArt, gearArt } from './ui/art';
 import { esc, money } from './ui/dom';
 
 const root = document.getElementById('app')!;
@@ -109,7 +109,7 @@ function hangar(c: Campaign): string {
       <p class="small ${sp.deficit ? 'bad' : 'dim'}">Needs Piloting ${sp.req}; ${esc(p.name.split(' ')[0])} has ${Math.floor(p.stats.pi)}.${sp.deficit ? ` Too much suit for this pilot: mobility −${sp.deficit}, speed −${sp.deficit * 7}%.` : ''}</p>
       ${su.tunedFor !== p.id ? `<p class="bad small">Tuned for another pilot: −2 attack, −2 defence. ${btn('retune', x.id, `Retune — ${money(RETUNE_COST)}`)}</p>` : ''}
       <table class="small">${slot('w1', 'Main weapon')}${slot('w2', 'Second weapon')}${slot('head', 'Head')}${slot('gen', 'Generator')}${slot('legs', 'Legs')}${slot('bp', 'Backpack')}</table>
-      ${su.parts.bp ? `<p class="small dim">${esc(BACKPACKS[su.parts.bp].d)}</p>` : ''}<div class="row">`;
+      ${(() => { const gs = [gearArt(su.parts.w1), gearArt(su.parts.w2), gearArt(su.parts.bp ? `bp-${su.parts.bp}` : '')].filter((g): g is string => !!g); return gs.length ? `<div class="gear-row">${gs.map(g => `<img class="gear-icon" src="${g}" alt="">`).join('')}${su.parts.bp ? `<span class="small dim">${esc(BACKPACKS[su.parts.bp].d)}</span>` : ''}</div>` : (su.parts.bp ? `<p class="small dim">${esc(BACKPACKS[su.parts.bp].d)}</p>` : ''); })()}<div class="row">`;
     if (su.gen < 3 && want !== su.lineage && want !== 'general') h += btn('refit', `${x.id}:${want}`, `Refit to ${LINEAGES[want].n} frame — ${money(REFIT_COST)}`, '', false, `${p.name} has been fighting like a ${LINEAGES[want].n} pilot`);
     if (gen2Ready(x)) { const l = want === 'general' ? su.lineage : want; h += btn('gen2', `${x.id}:${l}`, `Upgrade to ${LINEAGES[l].n} Gen 2 — ${money(ECON.gen2)}`, 'go'); }
     else if (su.gen === 1) h += `<span class="small dim">Gen 2 needs a Legend pilot or 3 triumphs (${p.triumphCount}/3).</span>`;
@@ -124,7 +124,7 @@ function factory(c: Campaign): string {
   const blurb: Record<VarKey, string> = { A: 'Machine guns and knives. The all-rounder.', M: 'Heat axes and shields. Closes in and hunts snipers and artillery.', H: 'Gatlings and thick armour. Holds the front.', S: 'Long rifles. Fragile, deadly to heavies, must stand still to fire.', B: 'Indirect cannon fire. Breaks groups and wears down aces.', T: 'Repairs nearby suits and restores ace Focus.' };
   for (const v of VAR_KEYS) h += `<div class="pan"><h2>${VARIANTS[v].name} squad</h2><p class="small">${blurb[v]}</p>${btn('buysq', v, `Build — ${money(VARIANTS[v].price)}`, '', c.squads.length >= ECON.maxSquads, c.squads.length >= ECON.maxSquads ? 'Your army is at its squad limit' : '')}</div>`;
   h += `</div><h2 style="margin-top:18px">Headquarters</h2><div class="pan">Level ${c.hq}: supports ${c.hq} custom suits. ${c.hq < ECON.hqMax ? btn('hq', '', `Upgrade — ${money(hqCost(c))}`) : 'Top level.'}</div>
-    <h2 style="margin-top:18px">Parts shop — this week's stock</h2><div class="scroll"><table>${c.shop.map(s => `<tr><td>${esc(itemName(s.id))}</td><td class="n">${money(itemPrice(s.id))}</td><td>${btn('buy', s.id, 'Buy')}</td></tr>`).join('') || '<tr><td class="dim">Sold out until next week.</td></tr>'}</table></div>`;
+    <h2 style="margin-top:18px">Parts shop — this week's stock</h2><div class="scroll"><table>${c.shop.map(s => { const g = gearArt(s.id); return `<tr><td>${g ? `<img class="gear-icon" src="${g}" alt="" style="margin-right:8px">` : ''}${esc(itemName(s.id))}</td><td class="n">${money(itemPrice(s.id))}</td><td>${btn('buy', s.id, 'Buy')}</td></tr>`; }).join('') || '<tr><td class="dim">Sold out until next week.</td></tr>'}</table></div>`;
   h += `<h2 style="margin-top:18px">Flagship blueprints</h2><div class="pan">${c.blueprints.length ? `Owned: ${c.blueprints.map(l => tag(LINEAGES[l].n + ' Gen 3', 'y')).join('')}<br>` : ''}
     ${c.bpOffer ? `On offer: <b>${LINEAGES[c.bpOffer].n} Gen 3 blueprint</b> — ${money(ECON.blueprint)}. Once owned, the factory can build that flagship for an ace (Hangar). ${btn('bp', '', 'Buy blueprint')}` : c.week < 6 ? '<span class="dim">No one is selling flagship blueprints yet. Check back from week 6.</span>' : '<span class="dim">Nothing on offer.</span>'}</div>`;
   const inv = Object.keys(c.inv);

@@ -94,3 +94,36 @@ export const SLOT_ICON: Record<string, string> = {
   head: ic('M7 4h10l3 7l-3 8h-10l-3-8zM7 10v3h10v-3z'), gen: ic('M13 2l-8 12h6l-2 8l10-13h-6z'),
   legs: ic('M5 3h6l-1 9h-5zM4 13h7l1 8h-9zM13 3h6v9h-5zM13 13h7l1 8h-9z'), bp: ic('M6 3h12v12h-12zM7 16h4l-1 5h-2zM13 16h4l-1 5h-2z'),
 };
+
+/** What is fitted and what the suit is, drawn over a Hangar picture: the gear that shows from outside (drones, barriers, tail blade) and what each generation adds. */
+export function suitOverlay(gen: number, bp: string, hl: string): string {
+  const k = (s: string) => (hl === s ? ' hl' : '');
+  const dia = (x: number, y: number, r: number, cls: string) => `<path class="${cls}" d="M${x} ${y - r}l${r * 0.7} ${r}l-${r * 0.7} ${r}l-${r * 0.7} -${r}z"/>`;
+  const ring = (pts: [number, number][], r: number, cls: string) => pts.map(([x, y]) => dia(x, y, r, cls)).join('');
+  const drones: Record<string, string> = {
+    drn: ring([[28, 60], [172, 60], [22, 120], [178, 120]], 6, 'ov-bm'),
+    fng: ring([[24, 48], [176, 48], [16, 96], [184, 96], [26, 146], [174, 146]], 7, 'ov-ht'),
+    bit: ring([[30, 36], [170, 36], [14, 84], [186, 84], [16, 136], [184, 136], [100, 12]], 6, 'ov-bm'),
+    grd: [[30, 100], [170, 100], [100, 182]].map(([x, y]) => `<path class="ov-shd" d="M${x} ${y - 16}l14 8v16l-14 8l-14-8v-16z"/>`).join(''),
+    tal: '<path class="ov-line" d="M112 120c40 10 60 40 66 74"/><path class="ov-ht" d="M178 194l8 -6l-2 18z"/>',
+  };
+  const g = [
+    gen >= 4 ? '<ellipse class="ov-glow" cx="100" cy="190" rx="64" ry="7"/>' : '',
+    gen >= 6 ? '<path class="ov-lim" d="M66 64l-6 14M74 62l-4 12M134 64l6 14M126 62l4 12"/>' : '',
+    gen >= 8 ? '<path class="ov-nl" d="M100 70v52M88 80l12 10l12-10M90 104l10 8l10-8"/>' : '',
+    gen >= 9 ? '<circle class="ov-halo" cx="100" cy="34" r="24"/>' : '',
+    gen >= 10 ? '<path class="ov-wing" d="M84 62c-30-30-60-36-78-30c18 10 30 26 34 48c12-10 26-14 44-18z"/><path class="ov-wing" d="M116 62c30-30 60-36 78-30c-18 10-30 26-34 48c-12-10-26-14-44-18z"/>' : '',
+  ].join('');
+  return `<svg class="ov gen${gen >= 7 ? ' od' : ''}" viewBox="0 0 200 200" aria-hidden="true"><g>${g}</g><g class="ovg${k('bp')}">${drones[bp] ?? ''}</g></svg>`;
+}
+
+/** A mothership from above, drawn by its parts (Mk 1 to 3 each): a longer hull, more defence turrets, a heavier cannon, more engines, more hangar pods. */
+export function shipFigure(lv: Record<string, number>, col: string): string {
+  const h = lv.hull ?? 1, L = 120 + 30 * (h - 1), Wd = 36 + 8 * (h - 1), x0 = 100 - L / 2, cy = 60;
+  const hull = `<path class="sh-hull" d="M${x0} ${cy - Wd / 2}h${L - 30}l30 ${Wd / 2}l-30 ${Wd / 2}h-${L - 30}z"/><path class="sh-deck" d="M${x0 + 14} ${cy - Wd / 4}h${L - 52}v${Wd / 2}h-${L - 52}z"/>`;
+  const ne = lv.engine ?? 1, eng = Array.from({ length: ne }, (_, i) => { const y = cy + (i - (ne - 1) / 2) * (Wd / (ne + 1)) * 1.4; return `<path class="sh-eng" d="M${x0 - 10} ${y - 5}h10v10h-10z"/><path class="sh-fire" d="M${x0 - 10} ${y - 3}l-${8 + 3 * (lv.engine ?? 1)} 3l${8 + 3 * (lv.engine ?? 1)} 3z"/>`; }).join('');
+  const b = lv.beam ?? 0, cannon = b ? `<path class="sh-gun" d="M${x0 + L - 34} ${cy - 3 - b}h${34 + 10 * b}v${6 + 2 * b}h-${34 + 10 * b}z"/><circle class="sh-glow" cx="${x0 + L + 10 * b}" cy="${cy}" r="${2 + b}"/>` : '';
+  const pods = Array.from({ length: (lv.hangar ?? 1) + 1 }, (_, i) => { const x = x0 + 18 + i * 22; return `<path class="sh-pod" d="M${x} ${cy - Wd / 2 - 8}h16v8h-16z"/><path class="sh-pod" d="M${x} ${cy + Wd / 2}h16v8h-16z"/>`; }).join('');
+  const ng = lv.guns ?? 1, turrets = Array.from({ length: 2 * ng }, (_, i) => { const x = x0 + 26 + (i % ng) * ((L - 60) / Math.max(1, ng)), y = cy + (i < ng ? -1 : 1) * (Wd / 2 - 6); return `<circle class="sh-tur" cx="${x}" cy="${y}" r="4"/>`; }).join('');
+  return `<svg class="shipfig" viewBox="0 0 200 120" style="--suit:${col}" role="img" aria-label="Mothership seen from above">${eng}${pods}${hull}${cannon}${turrets}</svg>`;
+}

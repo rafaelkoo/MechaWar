@@ -29,7 +29,7 @@ export interface Unit {
   /** Limiter release: has it, seconds left on, seconds spent afterwards, cooldown. */ lim: boolean; limT: number; limX: number; limCd: number;
   /** Gen 7 to 10: overdrive (on, spent, cooldown), neural link, awakening (on, used), resonance field (on, used); `silT` = cannot fire. */
   /** Sweep beam (Gen 10): has it, cooldown. */ swp: boolean; swpCd: number;
-  /** A mothership: aces that can land at once, its main cannon (null when it has none) and the cannon's cooldown. */ slots: number; beam: ShipSpec['beam']; bmCd: number;
+  /** A mothership: aces that can land at once, its main cannon (null when it has none) and the cannon's cooldown. */ slots: number; beam: ShipSpec['beam']; bmCd: number; shipLv: ShipSpec['lv'];
   /** A swarm unit: never breaks. `inf`: how far the swarm has got into this unit (0 to 100; at 100 it turns). */ sw: boolean; inf: number;
   od: boolean; odT: number; odX: number; odCd: number; nl: boolean; aw: boolean; awT: number; awUsed: boolean; rs: boolean; rsT: number; rsUsed: boolean; silT: number;
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
@@ -85,7 +85,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
-    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, slots: 0, beam: null, bmCd: 0, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
+    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
@@ -119,7 +119,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
 }
 function mkShip(G: Battle, side: Side, spec: ShipSpec = shipSpecOf({ hull: 1, guns: 1, beam: 0, engine: 1, hangar: 1 })): Unit {
   const u = base(G, side, 'ship', side ? 'Enemy mothership' : 'Your mothership', side ? W - 60 : 60, H / 2);
-  Object.assign(u, { hp: spec.hp, max: spec.hp, arm: spec.arm, tier: 5, rad: 28, sight: 150, vis: [true, true, true], wp: [wi({ ...SHIP.aa, dmg: spec.aaDmg, rng: spec.aaRng }, 4), wi(SHIP.cannon, 2)], speed: spec.speed, boost: spec.speed, slots: spec.slots, beam: spec.beam, bmCd: SHIP_RULES.first });
+  Object.assign(u, { hp: spec.hp, max: spec.hp, arm: spec.arm, tier: 5, rad: 28, sight: 150, vis: [true, true, true], wp: [wi({ ...SHIP.aa, dmg: spec.aaDmg, rng: spec.aaRng }, 4), wi(SHIP.cannon, 2)], speed: spec.speed, boost: spec.speed, slots: spec.slots, beam: spec.beam, bmCd: SHIP_RULES.first, shipLv: spec.lv });
   u.fx = side ? -1 : 1; u.fy = 0;
   return u;
 }

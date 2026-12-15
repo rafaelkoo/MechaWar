@@ -2,7 +2,7 @@
 import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS } from '../core/config';
 import { NATURES, Nature, leadPromoted, tell } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
-import { statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
+import { gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
 
 const pay = (c: Campaign, n: number) => (c.funds >= n ? ((c.funds -= n), '') : `Not enough funds (needs ${n.toLocaleString()})`);
 export const refillCost = (s: Squad, gen = 1) => Math.round((5 - s.suits) * (VARIANTS[s.variant].price / 5) * (1 + ECON.genRefill * (gen - 1)));
@@ -45,6 +45,7 @@ function put(h: Hero, slot: Slot, v: string) {
 export function setPart(c: Campaign, h: Hero, slot: Slot, v: string): string {
   const old = cur(h, slot); if (old === v) return '';
   if (slot === 'w1' && !v) return 'A suit needs a main weapon';
+  const need = gearGen(v); if (need > h.suit.gen) return `That needs a Gen ${need} suit. This one is Gen ${h.suit.gen}.`;
   const k = key(slot, v); if (k && !has(c, k)) return `You do not own ${itemName(k)}`;
   put(h, slot, v);
   const s = suitSpec(h.pilot, h.suit);
@@ -54,7 +55,7 @@ export function setPart(c: Campaign, h: Hero, slot: Slot, v: string): string {
 }
 /** Choices for a slot: what is fitted, the free standard issue, and anything owned. */
 export function partOptions(c: Campaign, h: Hero, slot: Slot): { v: string; label: string }[] {
-  const now = cur(h, slot), out: { v: string; label: string }[] = [], add = (v: string, label: string) => { const k = key(slot, v); if (v === now || !k || has(c, k)) out.push({ v, label: label + (k && v !== now ? ` (${c.inv[k]} owned)` : '') }); };
+  const now = cur(h, slot), out: { v: string; label: string }[] = [], add = (v: string, label: string) => { const k = key(slot, v), need = gearGen(v); if (!k && need > h.suit.gen && v !== now) return; if (v === now || !k || has(c, k)) out.push({ v, label: label + (k && v !== now ? ` (${c.inv[k]} owned)` : '') + (need > h.suit.gen ? ` (needs Gen ${need})` : '') }); };
   if (slot === 'bp') { add('', 'None'); for (const b of Object.keys(BACKPACKS)) add(b, BACKPACKS[b].n); }
   else if (slot === 'w1' || slot === 'w2') { if (slot === 'w2') add('', 'None'); for (const w of HERO_WEAPONS) for (const t of [1, 2, 3]) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' Mk ' + 'I'.repeat(t) : ''}`); }
   else for (const t of [1, 2, 3]) add(String(t), `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[slot]} Mk ${'I'.repeat(t)}`);
@@ -86,6 +87,12 @@ function reframe(c: Campaign, h: Hero, lineage: Lineage, gen: number) {
 }
 export const REFIT_COST = 8000, RETUNE_COST = 3000;
 export function refit(c: Campaign, h: Hero, lineage: Lineage): string { const e = pay(c, REFIT_COST); if (!e) reframe(c, h, lineage, h.suit.gen); return e; }
+/** Past Gen 3: a flagship can be rebuilt a generation further, as far as was unlocked between runs. Paid at once; what is fitted stays on. */
+export function upgradeGen(c: Campaign, h: Hero): string {
+  if (h.suit.gen < 3 || h.suit.pending) return 'Only a finished flagship suit can be taken further';
+  if (h.suit.gen >= genCeil(c)) return `Gen ${h.suit.gen} is as far as your workshops can go`;
+  const e = pay(c, ECON.genUp[h.suit.gen + 1]); if (!e) { h.suit.gen++; h.history.push(`Week ${c.week}: suit rebuilt as Gen ${h.suit.gen}`); if (c.lead?.id === h.id) tell(c, `Their suit was rebuilt as Gen ${h.suit.gen}`); } return e;
+}
 /** A flagship suit can be rebuilt in any other style. What was fitted stays on where the new frame can carry it. */
 export function restyle(c: Campaign, h: Hero, lineage: Lineage): string {
   if (h.suit.gen < 3 || h.suit.pending) return 'Only a finished flagship suit can change its style';
@@ -151,7 +158,7 @@ export function promote(c: Campaign, p: Promotion, choice: string): string {
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
     const heirloom = p.lead && c.lead && !c.lead.id ? c.lead.suit : undefined, lin = heirloom?.lineage ?? p.lineage; // a successor's machine follows the one that was lost
     const h = newHero(c, p.name, 4, ACE_STATS[lin], lin, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
-    if (heirloom) h.suit.gen = Math.max(1, Math.min(3, heirloom.gen)) as typeof h.suit.gen;
+    h.suit.gen = Math.max(1, Math.min(5, Math.max(heirloom?.gen ?? 1, 1 + (c.meta?.forge ?? 0)))); // bought between runs: custom suits start in a later generation
     if (p.lead && c.lead && !c.lead.id) leadPromoted(c, h);
     s.xp = Math.round(s.xp * 0.85); return done();
   }

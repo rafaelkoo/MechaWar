@@ -25,9 +25,9 @@ console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's
 import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN, thirdAce } from '../src/campaign/postbattle';
 import { buildSetup, contractPay, genBoard, lastStory, lootTier, storyNote } from '../src/campaign/missions';
 import { EVADE, blankMeta, buyMeta, runPoints } from '../src/campaign/meta';
-import { refit, restyle, setPart, takeFitNote, buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead, disband } from '../src/campaign/actions';
+import { partOptions, upgradeGen, refit, restyle, setPart, takeFitNote, buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, setLead, disband } from '../src/campaign/actions';
 import type { Slot } from '../src/campaign/actions';
-import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
+import { genCeil, heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
 import { ECON, STAT_KEYS } from '../src/core/config';
 
 function campaign(seed: number, weeks: number, verbose: boolean) {
@@ -746,6 +746,35 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (open0.ev || closed.ev !== EVADE[3] || !(open0.hits > 0) || !(closed.hits < open0.hits * 0.6)) throw new Error(`Untouchable should make squad fire miss while Focus holds: hit ${open0.hits} of ${open0.shot} without, ${closed.hits} of ${closed.shot} with`);
   parse(JSON.stringify(one)); parse(JSON.stringify(f));
   console.log(`run: rewards on 40 boards funds ${kinds.funds}, parts ${kinds.part}, talents ${kinds.talent}; talents level to 3 and stop at ${TALENT_CAP}; legendary offered in ${legend} of 60 top rewards; wingmate learned Sharp eye; successor changed ${Math.round(100 * changed / total)}% of talents; a run of ${ECON.runLen} contracts then the final battle, worth ${pts.n} points won and ${lostPts.n} lost; successor ${heirL.name} took over with ${Object.keys(heirL.talents!).join(' and ')} and a ${hh.suit.lineage} Gen ${hh.suit.gen} successor machine; Bloodline +2 to every stat; Untouchable: squads hit ${closed.hits} of ${closed.shot} shots against ${open0.hits} of ${open0.shot}`);
+}
+
+/* ---------- later generations: unlocked between runs, they carry gear no earlier suit can ---------- */
+{
+  const st = { re: 9, pi: 10, sh: 8, me: 8, en: 8, co: 4 };
+  const mk = (forge: number) => { const c = newCampaign('Gen', 0, 7300, false, { forge }); c.funds = 400000; const sq = c.squads[0]; c.pending.push({ squadId: sq.id, name: 'Kit Arden', path: 'ace', lineage: 'general' }); promote(c, c.pending[0], 'new'); const h = c.heroes[0]; h.pilot.stats = { ...st }; genBoard(c); return { c, h }; };
+  const g1 = mk(0), g4 = mk(3), g5 = mk(4);
+  if (g1.h.suit.gen !== 1 || g4.h.suit.gen !== 4 || g5.h.suit.gen !== 5 || genCeil(g1.c) !== 3 || genCeil(g4.c) !== 4 || genCeil(g5.c) !== 5) throw new Error(`Machine generation should set the generation custom suits are built in: ${g1.h.suit.gen} ${g4.h.suit.gen} ${g5.h.suit.gen}`);
+  const hp = (x: typeof g1) => suitSpec(x.h.pilot, x.h.suit).hp; if (!(hp(g4) > hp(g1) * 1.7) || !(hp(g5) > hp(g4))) throw new Error('later generations should be tougher');
+  const shop = (x: typeof g1) => x.c.shop.map(i => i.id);
+  if (shop(g1).includes('bp_fng') || !shop(g4).includes('bp_fng') || !shop(g4).includes('bp_grd') || shop(g4).includes('bp_bit') || !shop(g5).includes('bp_bit') || !shop(g5).includes('bp_tal')) throw new Error('the shop should sell later-generation gear only once that generation is unlocked');
+  // gear needs its generation; the generator still has to power it
+  for (const x of [g1, g4, g5]) { for (const id of ['bp_fng', 'bp_grd', 'bp_bit', 'bp_tal', 'gen3', 'w_claw_2']) x.c.inv[id] = 1; if (setPart(x.c, x.h, 'gen', '3')) throw new Error('a Mk III generator should fit'); }
+  if (!setPart(g1.c, g1.h, 'bp', 'fng').includes('Gen 4') || setPart(g4.c, g4.h, 'bp', 'fng') || !setPart(g4.c, g4.h, 'bp', 'bit').includes('Gen 5') || setPart(g5.c, g5.h, 'bp', 'bit')) throw new Error('gear should be refused on a suit of too early a generation, with the reason');
+  if (!setPart(g1.c, g1.h, 'w1', 'claw:1') || setPart(g4.c, g4.h, 'w1', 'claw:1') || setPart(g4.c, g4.h, 'w1', 'claw:2')) throw new Error('rending claws should need a Gen 4 suit');
+  if (partOptions(g1.c, g1.h, 'w1').some(o => o.v === 'claw:1') || !partOptions(g1.c, g1.h, 'w1').find(o => o.v === 'claw:2')?.label.includes('needs Gen 4') || !partOptions(g4.c, g4.h, 'w1').some(o => o.v === 'claw:1') || !partOptions(g1.c, g1.h, 'bp').find(o => o.v === 'fng')?.label.includes('needs Gen 4')) throw new Error('the Hangar should list later-generation gear only where it can be fitted, or say what it needs');
+  const s4 = suitSpec(g4.h.pilot, g4.h.suit), s5 = suitSpec(g5.h.pilot, g5.h.suit);
+  if (!s4.ok || !s4.weapons.some(w => w.id === 'fang') || !s5.weapons.some(w => w.id === 'bit')) throw new Error('drone racks should add their remote weapon');
+  if (setPart(g5.c, g5.h, 'bp', 'grd') || !suitSpec(g5.h.pilot, g5.h.suit).shield || !suitSpec(g5.h.pilot, g5.h.suit).shieldAll) throw new Error('barrier drones should be a shield on every side');
+  // a flagship can be taken a generation further, as far as was unlocked
+  const f0 = g4.c.funds; if (!upgradeGen(g4.c, g4.h) || g4.c.funds !== f0) throw new Error('Gen 4 should be the limit when only Gen 4 is unlocked');
+  const far = mk(4); far.h.suit.gen = 3; const f1 = far.c.funds;
+  if (upgradeGen(far.c, far.h) || far.h.suit.gen !== 4 || far.c.funds !== f1 - ECON.genUp[4] || upgradeGen(far.c, far.h) || (far.h.suit.gen as number) !== 5 || !upgradeGen(far.c, far.h) || !upgradeGen(g1.c, g1.h)) throw new Error('a flagship should be rebuilt one generation at a time, up to the newest unlocked');
+  // the barrier takes hits from every side in a real fight
+  const m = g5.c.board.find(x => x.type !== 'scrap')!, setup = buildSetup(g5.c, m, { squads: [], heroes: [g5.h.id] }); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [true, true]; setup.armies[0].heroes[0].ai = true;
+  const G = createBattle(setup); for (let n = 0; n < 20 * 40 && !G.over; n++) step(G); const u = G.U.find(q => q.side === 0 && q.type === 'hero')!;
+  if (!u.shieldAll || !(u.shieldHp < u.shieldMax)) throw new Error('the barrier should have taken fire');
+  parse(JSON.stringify(g5.c));
+  console.log(`generations: custom suits built as Gen ${g1.h.suit.gen}, ${g4.h.suit.gen} and ${g5.h.suit.gen} at Machine generation 0, 3 and 4 (health ${hp(g1)}, ${hp(g4)}, ${hp(g5)}); Gen 4 gear refused on Gen 1; flagship rebuilt 3 to 4 for ${ECON.genUp[4]} and 4 to 5 for ${ECON.genUp[5]}; barrier at ${Math.round(u.shieldHp)} of ${u.shieldMax} after 40 s`);
 }
 
 /* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */

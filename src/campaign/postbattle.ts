@@ -207,16 +207,18 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   return rep;
 }
 
-export const weeklyCost = (c: Campaign) => ({
-  wages: sum(c.squads.map(s => Math.round((ECON.squadWage[s.rank] * s.suits) / 5) + (s.elite ? ECON.eliteWage : 0))) + sum(c.heroes.map(h => ECON.heroWage[h.pilot.rank])), upkeep: ECON.upkeep,
-});
+/** The week's fixed bill, and the war budget the faction pays towards it: the squads' own wages. Commanders and aces are the player's own cost. */
+export const weeklyCost = (c: Campaign) => {
+  const squads = sum(c.squads.map(s => Math.round((ECON.squadWage[s.rank] * s.suits) / 5)));
+  return { wages: squads + sum(c.squads.map(s => (s.elite ? ECON.eliteWage : 0))) + sum(c.heroes.map(h => ECON.heroWage[h.pilot.rank])), upkeep: ECON.upkeep, budget: Math.round(squads * ECON.budget) };
+};
 /** Wages, upkeep, timers, a fresh board and shop. Also the safety net when the money runs out. */
 export function endWeek(c: Campaign, rep?: Report) {
   const w = weeklyCost(c), lines: string[] = [];
   // Wages can only push the army a little way into debt; past that they are deferred, so mission income goes into rebuilding.
-  const before = c.funds; c.funds = Math.max(Math.min(c.funds, ECON.wageFloor), c.funds - w.wages - w.upkeep);
-  const paid = before - c.funds, owed = w.wages + w.upkeep;
-  if (rep) { rep.costs.push(['Wages', -w.wages], ['Mothership upkeep', -w.upkeep]); if (paid < owed) rep.costs.push(['Wages deferred (in debt)', owed - paid]); rep.net -= paid; lines.push(`${rep.title}: ${rep.outcome}`); }
+  const owed = w.wages + w.upkeep - w.budget, before = c.funds; c.funds = Math.max(Math.min(c.funds, ECON.wageFloor), c.funds - owed);
+  const paid = before - c.funds;
+  if (rep) { rep.costs.push(['Wages', -w.wages], ['Mothership upkeep', -w.upkeep]); if (w.budget) rep.costs.push(['War budget from your faction', w.budget]); if (paid < owed) rep.costs.push(['Wages deferred (in debt)', owed - paid]); rep.net -= paid; lines.push(`${rep.title}: ${rep.outcome}`); }
   else lines.push('Rested for the week');
   for (const h of [...c.heroes, ...c.rivals]) {
     if (h.pilot.injured > 0) h.pilot.injured--;

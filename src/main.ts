@@ -2,12 +2,12 @@
 import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
-import { restyle, takeFitNote, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, storyNote, tooEasy } from './campaign/missions';
 import { META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
+import { genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -306,10 +306,12 @@ function hangar(c: Campaign): string {
     notes.push(c.blueprints.length ? `Blueprints owned: ${c.blueprints.map(l => LINEAGES[l].n).join(', ')}.` : 'You own no blueprints. They are sold under Headquarters & blueprints.');
     if (c.blueprints.length && poor) notes.push(`A flagship costs ${money(ECON.gen3)}. You have ${money(c.funds)}.`);
     why = `<div class="lbl">Flagship (Gen 3)</div>${notes.map(n => `<p class="small dim">${esc(n)}</p>`).join('')}`;
-  } else if (su.gen >= 3 && !su.pending) { // a finished flagship can be rebuilt in any other style
+  } else if (su.gen >= 3 && !su.pending) { // a finished flagship can be taken a generation further, and rebuilt in any other style
+    const ceil = genCeil(c), up = ECON.genUp[su.gen + 1] ?? 0;
+    if (su.gen < ceil) work += btn('upgen', x.id, `Rebuild as Gen ${su.gen + 1} — ${money(up)}`, 'go', c.funds < up, c.funds < up ? `That costs ${money(up)}. You have ${money(c.funds)}.` : `Needs Piloting ${LINEAGES[su.lineage].req + GEN[su.gen + 1]!.req}`);
     const poor = c.funds < ECON.restyle;
     for (const l of Object.keys(LINEAGES) as Lineage[]) if (l !== su.lineage) work += btn('restyle', `${x.id}:${l}`, `Change style: ${LINEAGES[l].n} — ${money(ECON.restyle)}`, '', poor, poor ? `Changing style costs ${money(ECON.restyle)}. You have ${money(c.funds)}.` : `Needs Piloting ${LINEAGES[l].req + GEN[3].req}`);
-    why = `<div class="lbl">Flagship style</div><p class="small dim">A flagship can be rebuilt in any other style for ${money(ECON.restyle)}. It stays Gen 3 and keeps what is fitted, where the new frame can carry it. No blueprint is needed for a change of style.</p>`;
+    why = `<div class="lbl">Flagship style</div><p class="small dim">A flagship can be rebuilt in any other style for ${money(ECON.restyle)}. It keeps its generation and what is fitted, where the new frame can carry it. No blueprint is needed for a change of style.</p><p class="small dim">${su.gen >= ceil ? (ceil >= 5 ? 'Gen 5 is the newest generation there is.' : `Gen ${ceil} is as far as your workshops can go. Later generations are unlocked with the Machine generation upgrade, between runs.`) : `Gen ${su.gen + 1} carries more weight, more armour and newer gear.`}</p>`;
   }
   return `<div class="scr-title">Suit settings<small>${S.slot ? 'Pick a part to fit.' : 'Pick a slot to change its part.'}</small></div>
     ${c.heroes.length > 1 ? `<div class="row ms-pilots">${c.heroes.map(q => btn('hsel', q.id, `<i class="sw" style="background:${q.suit.col}"></i>${esc(q.pilot.name)}`, q === x ? 'on' : '')).join('')}</div>` : ''}
@@ -568,6 +570,7 @@ function act(a: string, v: string) {
     else if (a === 'point' && h) e = spendPoint(h, arg as keyof Stats, c);
     else if (a === 'refit' && h) e = refit(c, h, arg as Lineage);
     else if (a === 'restyle' && h) e = restyle(c, h, arg as Lineage);
+    else if (a === 'upgen' && h) e = upgradeGen(c, h);
     else if (a === 'retune' && h) e = retune(c, h);
     else if (a === 'lead' && h) { e = setLead(c, h, arg); S.leadAsk = ''; }
     else if (a === 'gen2' && h) e = upgradeGen2(c, h, arg as Lineage, false);

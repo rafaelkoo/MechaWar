@@ -37,12 +37,17 @@ export const WEAPONS: Record<string, Weapon> = {
   missile: w('missile', 'Missile pod', 20, 0.125, 3, -2, 80, 8, 6, 'artillery', '#fdba74', 14, 8, 5000, { salvo: 6, lock: true, focus: 2 }),
   mlr: w('mlr', 'Lock-on launcher', 18, 0.25, 2, -2, 90, 30, 4, 'artillery', '#fdba74', 14, 10, 5000, { salvo: 4, lock: true, focus: 2 }),
   drone: w('drone', 'Remote drones', 7, 1.2, 1, 0, 90, Infinity, 0.3, 'rifle', '#a5f3fc', 0, 0, 0, { lock: true, focus: 1 }),
+  // Later-generation remote weapons. Blade drones hit hard but must get close; beam drones reach far; the tail blade is one heavy strike at one target.
+  fang: w('fang', 'Blade drones', 13, 1.2, 2, 0, 55, Infinity, 0.3, 'rifle', '#fca5a5', 0, 0, 0, { lock: true, focus: 1 }),
+  bit: w('bit', 'Beam drones', 10, 1.2, 2, 0, 130, Infinity, 0.3, 'rifle', '#c4b5fd', 0, 0, 0, { lock: true, focus: 1 }),
+  tail: w('tail', 'Tail blade', 34, 0.6, 3, 0, 45, Infinity, 0.3, 'rifle', '#fcd34d', 0, 0, 0),
   art: w('art', 'Artillery cannon', 50, 0.2, 0, -4, 120, 30, 5, 'artillery', '#fb923c', 26, 4, 5000, { min: 40, blast: 10, indirect: true }),
   saber: w('saber', 'Beam saber', 45, 1, 0, 2, 5, Infinity, 2, 'melee', '#f9a8d4', 4, 8, 3000, { melee: true }),
   axe: w('axe', 'Heat axe', 55, 0.8, 0, 2, 5, Infinity, 3, 'melee', '#fca5a5', 8, 5, 3000, { melee: true, ap: 3 }),
+  claw: w('claw', 'Rending claws', 38, 1.6, 1, 3, 5, Infinity, 2, 'melee', '#fca5a5', 6, 10, 9000, { melee: true }),
   knife: w('knife', 'Knife', 27, 1, 0, 2, 5, Infinity, 1, 'melee', '#e5e7eb', 2, 0, 500, { melee: true }),
 };
-export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'saber', 'axe'];
+export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'saber', 'axe', 'claw'];
 export const SHIP = {
   hp: 3000, arm: 12, slots: 4, heavyFireUnits: 3, heavyFireWindow: 5, rest: 20, hardRest: 40, slotBlock: 30, restHeal: 0.3, resupply: 55,
   aa: w('aa', 'AA guns', 4, 5, 0, -4, 60, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }),
@@ -77,7 +82,11 @@ export const LINEAGES: Record<Lineage, Frame> = {
   multilock: { n: 'Multi-lock', hp: 205, arm: 3, tier: 1, mob: 4, walk: 22, boost: 42, wl: 65, req: 6, sight: 100, ability: 'burst', abName: 'Full burst', light: true },
 };
 export const LINEAGE_KEYS = Object.keys(LINEAGES) as Lineage[];
-export const GEN = [null, { hp: 1, mob: 0, arm: 0, wl: 0, req: 0, value: 12000 }, { hp: 1.2, mob: 1, arm: 2, wl: 10, req: 2, value: 25000 }, { hp: 1.45, mob: 2, arm: 4, wl: 20, req: 3, value: 60000 }] as const;
+export const GEN = [null, { hp: 1, mob: 0, arm: 0, wl: 0, req: 0, value: 12000 }, { hp: 1.2, mob: 1, arm: 2, wl: 10, req: 2, value: 25000 }, { hp: 1.45, mob: 2, arm: 4, wl: 20, req: 3, value: 60000 },
+  // Gen 4 and 5 exist only once they are unlocked between runs (the Machine generation upgrade). They carry the gear in GEAR_GEN.
+  { hp: 1.75, mob: 3, arm: 6, wl: 30, req: 4, value: 110000 }, { hp: 2.1, mob: 4, arm: 8, wl: 40, req: 5, value: 180000 }] as const;
+/** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
+export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5 };
 export const PARTS = {
   head: [null, { acc: 0, sight: 0, wt: 4, en: 4, price: 0 }, { acc: 1, sight: 15, wt: 5, en: 8, price: 6000 }, { acc: 2, sight: 30, wt: 6, en: 12, price: 14000 }],
   gen: [null, { budget: 40, arm: 0, wt: 10, price: 0 }, { budget: 55, arm: 1, wt: 12, price: 7000 }, { budget: 70, arm: 2, wt: 14, price: 16000 }],
@@ -89,6 +98,10 @@ export const BACKPACKS: Record<string, { n: string; wt: number; en: number; pric
   drn: { n: 'Drone rack', wt: 12, en: 22, price: 30000, d: 'remote drones that each work on their own locked target without pause. Draws a lot of power: needs a better generator' },
   shd: { n: 'Heavy shield', wt: 16, en: 2, price: 7000, d: '+2 defence and +3 armour against hits from the front. The shield itself takes 160 damage before it breaks. Lets the suit guard an ally' },
   rep: { n: 'Repair module', wt: 10, en: 12, price: 9000, d: 'repairs 2 HP per second' },
+  fng: { n: 'Blade drone rack', wt: 14, en: 26, price: 45000, d: 'remote blades that cut at every locked target within 55 m, almost twice as hard as ordinary drones. Gen 4 suits and later' },
+  grd: { n: 'Barrier drones', wt: 12, en: 20, price: 40000, d: 'a shield that covers the suit from every side: +2 defence, +3 armour, and it takes 160 damage before it breaks. Lets the suit guard an ally. Gen 4 suits and later' },
+  bit: { n: 'Beam drone rack', wt: 14, en: 30, price: 70000, d: 'remote beam guns that reach every locked target out to 130 m. Gen 5 suits only' },
+  tal: { n: 'Tail blade', wt: 10, en: 16, price: 60000, d: 'a blade on a cable that strikes one target within 45 m on its own, very hard. Gen 5 suits only' },
 };
 export const WEAPON_TIER = [null, { dmg: 1, att: 0, price: 1 }, { dmg: 1.15, att: 0, price: 2.2 }, { dmg: 1.3, att: 1, price: 4 }] as const;
 export const ABILITY_CD: Record<string, number> = { dash: 12, burst: 20, overwatch: 18, transform: 3, siege: 3 };
@@ -157,7 +170,7 @@ export const ASSIST = 0.3;
  * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
-  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, runLen: 10, lootFunds: [4000, 10000, 25000], restyle: 20000, recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, runLen: 10, lootFunds: [4000, 10000, 25000], restyle: 20000, genUp: [0, 0, 0, 0, 60000, 100000], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxProtos: 2,

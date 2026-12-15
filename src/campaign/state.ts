@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS, WEAPON_TIER, RULES } from '../core/config';
+import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, LINEAGES, PARTS, RANK_XP, RNG, WEAPONS, WEAPON_TIER, RULES } from '../core/config';
 import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -70,12 +70,12 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   if (s.parts.w2) weapons.push({ id: s.parts.w2, tier: s.parts.w2t });
   let weight = head.wt + gen.wt + legs.wt, energy = head.en + legs.en, value: number = g.value + head.price + gen.price + legs.price;
   for (const w of weapons) { const d = WEAPONS[w.id]; weight += d.wt; energy += d.en; value += d.price * WEAPON_TIER[w.tier]!.price; }
-  if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); if (bp === 'drn') weapons.push({ id: 'drone', tier: 1 }); }
+  if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); const remote = ({ drn: 'drone', fng: 'fang', bit: 'bit', tal: 'tail' } as Record<string, string>)[bp]; if (remote) weapons.push({ id: remote, tier: 1 }); }
   const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
   mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
   const wl = f.wl + g.wl;
-  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd', selfRepair: bp === 'rep' ? 2 : 0,
-    ability: f.ability, abLvl: f.ability && s.gen >= 2 ? s.gen - 1 : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
+  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', selfRepair: bp === 'rep' ? 2 : 0,
+    ability: f.ability, abLvl: f.ability && s.gen >= 2 ? Math.min(2, s.gen - 1) : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
 /** The war record, read as steps: what the way you have fought does to the campaign from here on. */
 export function recordEffects(c: Campaign) {
@@ -134,3 +134,8 @@ export function parse(s: string): Campaign | null {
 
 /** How high a pilot's stat can go: 10, or 12 for a Legend, plus what was bought between runs for your own pilots. */
 export const statCap = (p: Pilot, c?: Campaign) => (p.rank >= 5 ? 12 : 10) + (c?.meta?.cap ?? 0);
+
+/** The newest generation a custom suit can be in this campaign: Gen 3, or further when the Machine generation upgrade was bought between runs. */
+export const genCeil = (c: Campaign) => Math.max(3, Math.min(5, 1 + (c.meta?.forge ?? 0)));
+/** The generation a piece of gear needs, 0 when any suit can carry it. `v` is a backpack id, or a weapon as `id:tier`. */
+export const gearGen = (v: string) => GEAR_GEN[v.split(':')[0]] ?? 0;

@@ -5,6 +5,7 @@
 export const TERMS: Record<string, string> = {
   // weapons
   'Lock-on launcher': '鎖定發射器', 'Drone rack': '子機艙', 'Remote drones': '遙控子機',
+  'Blade drone rack': '刃型子機艙', 'Blade drones': '刃型子機', 'Beam drone rack': '光束子機艙', 'Beam drones': '光束子機', 'Barrier drones': '屏障子機', 'Tail blade': '尾刃', 'Rending claws': '裂爪',
   'Machine gun': '機槍', Gatling: '格林機砲', 'Beam rifle': '光束步槍', Bazooka: '火箭筒', 'Sniper rifle': '狙擊步槍', 'Missile pod': '飛彈莢艙', 'Artillery cannon': '榴彈砲',
   'Beam saber': '光束軍刀', 'Heat axe': '熱能斧', Knife: '戰術刀', 'AA guns': '防空砲', 'Main cannon': '主砲', 'Turret gun': '砲塔機槍',
   // parts
@@ -50,6 +51,7 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
   [new RegExp(`^came over from the enemy after their (${RELS}), an enemy (.+) pilot, was killed in week (\\d+)$`), (m, t) => `${REL[m[1]]}（一名敵方${t(m[2])}機師）於第 ${m[3]} 週被擊殺後，由敵方投奔而來`],
   [new RegExp(`^Avenging their (${RELS}), an enemy (.+) pilot killed in week (\\d+) by (.+)\\.$`), (m, t) => `為${REL[m[1]]}復仇。對方是一名敵方${t(m[2])}機師，於第 ${m[3]} 週被${FOE(m[4])}擊殺。`],
   [/^Make commander of (.+)$/, m => `任命為 ${m[1]} 的指揮官`],
+  [/^(.+) \(needs Gen (\d)\)$/, (m, t) => `${t(m[1])}（需要第 ${m[2]} 代）`],
   [/^(.+) takes up the fight after (.+), in (.+) squad$/, m => `${m[1]} 繼承 ${m[2]} 的遺志投身戰場，編入 ${m[3]} 小隊`],
   [/^(.+) was their (brother|sister|cousin|student|childhood friend)$/, m => `${m[1]} 是他的${({ brother: '兄弟', sister: '姊妹', cousin: '表親', student: '老師', 'childhood friend': '兒時好友' } as Record<string, string>)[m[2]]}`],
   [/^It is the successor to (.+)'s machine$/, m => `這是 ${m[1]} 座機的後繼機`],
@@ -322,6 +324,9 @@ export const ZH: Record<string, string> = {
   'Earns Road to ~ progress a quarter faster as a squad pilot.': '當小隊機師時，王牌之路進度快四分之一。', '~ +# and ~ +# on becoming an ~.': '成為王牌時~ +#、~ +#。', '~ +# on becoming an ~.': '成為王牌時~ +#。', 'Makes friends twice as fast.': '交朋友快一倍。', 'Grief and being shaken never lower their attack or defence.': '悲傷和動搖都不會降低他的攻擊或防禦。', 'Back from the brink gives two stat points, not one.': '「死裡逃生」給兩點能力點而不是一點。',
   '◆ @, your main character, flies in this squad as an ordinary pilot.': '◆ 你的主角 @ 在這支小隊當普通機師。', 'This bar is theirs.': '這條進度條屬於他。', 'Their nature decides what a loss does to them.': '性格決定失去對他有何影響。',
   Rage: '暴怒', Resolve: '決心', Grief: '悲傷', Shaken: '動搖',
+  'Machine generation': '機體世代', 'Custom suits are built as Gen #.': '專用機一造出來就是第 # 代。', 'Unlocks Gen # gear: blade drones, barrier drones, rending claws.': '解鎖第 # 代裝備：刃型子機、屏障子機、裂爪。', 'Unlocks Gen # gear: beam drones, the tail blade.': '解鎖第 # 代裝備：光束子機、尾刃。',
+  'remote blades that cut at every locked target within # m, almost twice as hard as ordinary drones. Gen # suits and later': '遙控刀刃，斬擊 # 米內所有已鎖定目標，威力接近普通子機的兩倍。第 # 代或以上機體專用', 'a shield that covers the suit from every side: +# defence, +# armour, and it takes # damage before it breaks. Lets the suit guard an ally. Gen # suits and later': '覆蓋機體四周的護盾：防禦 +#、裝甲 +#，可承受 # 點傷害才會被打破。可以掩護友軍。第 # 代或以上機體專用', 'remote beam guns that reach every locked target out to # m. Gen # suits only': '遙控光束砲，射程 # 米內所有已鎖定目標都打得到。第 # 代機體專用', 'a blade on a cable that strikes one target within # m on its own, very hard. Gen # suits only': '連著纜索的刀刃，會自行重擊 # 米內的一個目標。第 # 代機體專用',
+  'That needs a Gen # suit.': '這需要第 # 代機體。', 'This one is Gen #.': '這部是第 # 代。', 'Rebuild as Gen # — #': '改建成第 # 代 — #', 'That costs #.': '這需要 #。', 'It keeps its generation and what is fitted, where the new frame can carry it.': '機體世代不變，新機架載得起的裝備都會保留。', 'Gen # is the newest generation there is.': '第 # 代已經是最新的世代。', 'Gen # is as far as your workshops can go.': '你的工房最多只能造到第 # 代。', 'Gen # is as far as your workshops can go': '你的工房最多只能造到第 # 代', 'Later generations are unlocked with the Machine generation upgrade, between runs.': '更新的世代要在局與局之間用「機體世代」升級解鎖。', 'Gen # carries more weight, more armour and newer gear.': '第 # 代載重更高、裝甲更厚，可以用更新的裝備。', 'Only a finished flagship suit can be taken further': '只有已完成的旗艦機才能再升世代', 'Their suit was rebuilt as Gen #': '他的機體改建成第 # 代', 'suit rebuilt as Gen #': '機體改建成第 # 代',
   '# of # contracts done': '已完成 # 個合約（共 # 個）',
   Natural: '自然人', Enhanced: '強化人', Coordinator: '調整者', Awakened: '覺醒者', Innovator: '革新者', 'True Innovator': '純種革新者', 'Born as': '出身',
   'The war': '戰爭', Won: '勝利', Lost: '失敗', 'The final battle is next': '下一場就是決戰', 'Contract # of #': '第 # 個合約（共 # 個）', 'This run is over.': '這一局已經完結。', 'This run is over': '這一局已經完結',

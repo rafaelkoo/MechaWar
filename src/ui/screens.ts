@@ -56,6 +56,7 @@ const WEAPON_ART: Record<string, string> = {
   mlr: '<path d="M13 100h24v72h-24z"/><path class="ht" d="M15 90h9v10h-9z"/><path class="ht" d="M26 90h9v10h-9z"/><path d="M15 112h9v6h-9z"/><path d="M26 112h9v6h-9z"/><path d="M37 126h6v20h-6z"/><path d="M21 172h8v18h-8z"/>',
   saber: '<path class="bm" d="M23 150l1-100h2l1 100z"/><path d="M21 150h8v6h-8z"/><path d="M22 156h6v16h-6z"/>',
   axe: '<path d="M23 66h4v128h-4z"/><path class="ht" d="M23 72l-19-8l-4 30l23 6z"/><path d="M27 76h6v18h-6z"/>',
+  claw: '<path d="M20 146h12v22h-12z"/><path class="ht" d="M19 168l3 34l3-34z"/><path class="ht" d="M24 168l3 38l3-38z"/><path class="ht" d="M29 168l3 34l3-34z"/>',
 };
 /** Placeholder suit figure, front view. It shows what is fitted: each weapon type, each backpack and the part marks look different. `hl` is the slot to light up. A `portrait-*` sprite replaces it. */
 export function suitFigure(col: string, hl: string, lineage: string, gen: number, fit: Fit): string {
@@ -68,6 +69,10 @@ export function suitFigure(col: string, hl: string, lineage: string, gen: number
     rep: '<path d="M56 40h22v46h-22z"/><path d="M122 40h22v46h-22z"/><path class="bm" d="M129 52h8v8h8v6h-8v8h-8v-8h-8v-6h8z" transform="translate(2 0) scale(.78) translate(36 16)"/>',
     shd: '<path d="M58 40h20v48h-20z"/><path d="M122 40h20v48h-20z"/>',
     drn: '<path d="M54 34h22v50h-22z"/><path d="M124 34h22v50h-22z"/><path class="bm" d="M38 16l7 10l-7 10l-7-10z"/><path class="bm" d="M162 16l7 10l-7 10l-7-10z"/><path class="bm" d="M65 4l6 9l-6 9l-6-9z"/><path class="bm" d="M135 4l6 9l-6 9l-6-9z"/>',
+    fng: '<path d="M54 34h22v50h-22z"/><path d="M124 34h22v50h-22z"/><path class="bm" d="M38 16l7 10l-7 10l-7-10z"/><path class="bm" d="M162 16l7 10l-7 10l-7-10z"/><path class="bm" d="M65 4l6 9l-6 9l-6-9z"/><path class="bm" d="M135 4l6 9l-6 9l-6-9z"/>',
+    bit: '<path d="M54 34h22v50h-22z"/><path d="M124 34h22v50h-22z"/><path class="bm" d="M38 16l7 10l-7 10l-7-10z"/><path class="bm" d="M162 16l7 10l-7 10l-7-10z"/><path class="bm" d="M65 4l6 9l-6 9l-6-9z"/><path class="bm" d="M135 4l6 9l-6 9l-6-9z"/><path class="bm" d="M100 0l6 9l-6 9l-6-9z"/>',
+    grd: '<path d="M56 36h20v46h-20z"/><path d="M124 36h20v46h-20z"/><path class="bm" d="M22 70l10-6v22l-10 6z"/><path class="bm" d="M178 70l-10-6v22l10 6z"/><path class="bm" d="M90 2h20l-4 12h-12z"/>',
+    tal: '<path d="M92 60h16v40h-16z"/><path d="M98 100h4l10 70h-4z"/><path class="ht" d="M106 168l14 26l-22-12z"/>',
   };
   const shield = fit.bp === 'shd' ? `<g class="pt p3${k('bp')}"><path d="M146 92l40-6l4 84l-22 30l-22-26z"/><path class="mk2" d="M160 106h14v52h-14z"/></g>` : '';
   const head = `<path d="M86 30h28l4 18l-8 12h-20l-8-12z"/><path class="vis" d="M88 40h24v5h-24z"/>${fit.head >= 2 ? '<path d="M116 12h4v30h-4z"/>' : ''}${fit.head >= 3 ? '<path d="M80 18h4v24h-4z"/><path class="vis" d="M92 49h16v3h-16z"/>' : ''}`;

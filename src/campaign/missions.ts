@@ -3,7 +3,7 @@ import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W , EASY_GAP } from '../co
 import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
-import { heroDef, heroReady, nid, recordEffects, roll } from './state';
+import { genCeil, heroDef, heroReady, nid, recordEffects, roll } from './state';
 import { typicalGains } from '../core/levels';
 import { aceMods, leadFate } from './life';
 import { EVADE } from './meta';
@@ -103,7 +103,7 @@ export function genBoard(c: Campaign) {
     const stock = ['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2', 'bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare'];
     const top = ['w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3'];
     // Basic kit is always for sale: the four backpacks and spare parts. Mk II parts come and go; Mk III turn up now and then from week 6.
-    const basics = ['bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare', ...(c.week >= 10 ? ['bp_drn'] : [])], seen = new Set<string>(basics); // the drone rack is late kit: on sale from week 10, and it needs a better generator
+    const ceil = genCeil(c), basics = ['bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare', ...(c.week >= 10 || ceil >= 4 ? ['bp_drn'] : []), ...(ceil >= 4 ? ['bp_fng', 'bp_grd', 'w_claw_2'] : []), ...(ceil >= 5 ? ['bp_bit', 'bp_tal', 'w_claw_3'] : [])], seen = new Set<string>(basics); // the drone rack is late kit: on sale from week 10, and it needs a better generator
     c.shop = basics.map(id => ({ id, price: 0 }));
     while (c.shop.length < basics.length + 5) { const id = c.week >= 6 && r.chance(0.2) ? r.pick(top) : r.pick(stock); if (!seen.has(id)) { seen.add(id); c.shop.push({ id, price: 0 }); } }
   });

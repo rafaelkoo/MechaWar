@@ -26,6 +26,8 @@ export interface Pilot {
   id: string; name: string; rank: number; path: 'ace' | 'elite' | null; xp: number; killXP: number; survXP: number;
   stats: Stats; points: number; traits: string[]; profile: Profile; scars: Scar[];
   triumphs: Partial<Record<Method, number>>; triumphCount: number; injured: number; kills: number; earned: number; grow: Stats;
+  /** Deeds that earned a free stat point, and how many times each (see FEATS). */
+  feats?: Record<string, number>;
 }
 export interface SuitParts { head: number; gen: number; legs: number; bp: string; w1: string; w1t: number; w2: string; w2t: number }
 export interface Suit {
@@ -35,7 +37,7 @@ export interface Suit {
 export interface HeroSettings { ai: boolean; aggr: number; pursuit: Pursuit; held: boolean }
 export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings; rival: boolean; status: 'active' | 'dead'; scouted: boolean; last: string; history: string[];
   /** Set on an enemy ace who took the field to avenge another: who died, what they were to each other, who killed them and when. */
-  avenges?: { name: string; rel: string; by: string; week: number } }
+  avenges?: { name: string; rel: string; by: string; week: number; unit?: string } }
 export interface Squad {
   id: string; name: string; variant: VarKey; suits: number; xp: number; rank: number; starXP: number; starKill: number;
   elite: Commander | null; kills: number; ai: boolean; aggr: number; gains: (keyof Stats)[]; grow: Stats;
@@ -50,7 +52,8 @@ export interface Mission {
   piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
 }
 export interface ShopItem { id: string; price: number }
-export interface Promotion { squadId: string; name: string; path: 'ace' | 'elite'; lineage: Lineage }
+/** An offer waiting for the player: a squad's best pilot earned a promotion, or (`join`) someone from the other side asks to fly for you. */
+export interface Promotion { squadId: string; name: string; path: 'ace' | 'elite'; lineage: Lineage; join?: { rel: string; unit: string; week: number } }
 export interface WeekLog { week: number; lines: string[]; net: number }
 export interface Campaign {
   v: number; seed: number; rng: number; name: string; faction: Side; week: number; funds: number; hq: number;
@@ -77,7 +80,7 @@ export interface HeroDef {
 export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }
 export interface Rec {
   kills: number[]; killXP: number; assistXP: number; taken: number; dmg: Record<Method, number>; flank: number; total: number;
-  hits: number; weak: number; dodged: number; shotAt: number; minHp: number; lost: number; heroKills: string[]; part: boolean; jams?: number; lock?: number;
+  hits: number; weak: number; dodged: number; shotAt: number; minHp: number; lost: number; heroKills: string[]; part: boolean; jams?: number; lock?: number; guarded?: number;
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
@@ -86,5 +89,5 @@ export interface UnitResult {
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {
   outcome: 'win' | 'lose' | 'retreat' | 'draw'; why: string; t: number; units: UnitResult[]; duels: Duel[]; banked: Loot[];
-  score: [number, number]; shipLost: [boolean, boolean]; shipHp?: [number, number];
+  score: [number, number]; shipLost: [boolean, boolean]; shipHp?: [number, number]; swept?: boolean;
 }

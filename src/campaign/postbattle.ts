@@ -68,6 +68,32 @@ function scar(loser: Hero, winner: Hero | null, method: Method, kind: 'destroyed
   if (p.scars.length > 4) p.scars.shift();
   return s;
 }
+/** Deeds that earn a free stat point every time they happen, on both sides. */
+export const FEATS: Record<string, string> = { acekill: 'Ace killer', brink: 'Back from the brink', kills: 'Kill milestone', awaken: 'Awakening', shield: 'Shield of the squad' };
+/** What one pilot's battle earned: [deed, times]. `kills0` is the career kill count before the battle, `fallen` the friendly aces killed in it. */
+export function featsOf(u: UnitResult, kills0: number, kills1: number, fallen: number): [string, number][] {
+  if (u.kia || !u.rec.part) return [];
+  const out: [string, number][] = [], add = (k: string, n: number) => { if (n > 0) out.push([k, n]); };
+  add('acekill', u.rec.heroKills.length);
+  add('brink', u.destroyed || u.rec.minHp < RULES.brink ? 1 : 0);
+  add('kills', RULES.killFeats.filter(k => kills0 < k && kills1 >= k).length);
+  add('awaken', fallen);
+  add('shield', (u.rec.guarded ?? 0) >= RULES.guardFeat ? 1 : 0);
+  return out;
+}
+const featText = (f: [string, number][]) => f.map(([k, n]) => (n > 1 ? `${FEATS[k]} ×${n}` : FEATS[k])).join(', ');
+function award(p: Pilot, f: [string, number][]): number { let n = 0; p.feats ??= {}; for (const [k, v] of f) { p.feats[k] = (p.feats[k] ?? 0) + v; n += v * RULES.featPoint; } return n; }
+export const KIN = ['brother', 'sister', 'son', 'daughter', 'childhood friend', 'old wingmate'];
+/** A relative or friend of an ordinary enemy pilot you killed: trains for a few weeks, then flies as an enemy ace with a grudge. */
+export function kinAce(c: Campaign, variant: VarKey, rel: string, name: string, killer: Hero | undefined, r: RNG): Hero {
+  const lin = VAR_LINEAGE[variant] ?? 'general', f = LINEAGES[lin];
+  const h = newHero(c, name, 4, { re: 5 + r.int(3), pi: Math.max(f.req, 5 + r.int(3)), sh: lin === 'blade' ? 4 : 6 + r.int(3), me: lin === 'blade' ? 8 : 4 + r.int(3), en: 5 + r.int(4), co: 3 }, lin, RIVAL_COLS[c.rivals.length % RIVAL_COLS.length], true);
+  h.pilot.injured = ECON.kinWeeks + 1; // not hurt: in training (the week of the battle itself counts one down). Until it runs out they are not sent on contracts.
+  if (killer) h.pilot.scars.push({ k: 'grudge', vs: killer.id, vsName: killer.pilot.name });
+  h.avenges = { name: '', unit: VARIANTS[variant].name, rel, by: killer ? killer.pilot.name : '', week: c.week };
+  h.history.push(`Week ${c.week}: began training after their ${rel}, an enemy ${VARIANTS[variant].name} pilot, was killed by ${killer ? killer.pilot.name : 'your army'}`);
+  return h;
+}
 export const RELATIONS = ['brother', 'sister', 'old wingmate', 'student', 'mentor', 'childhood friend'];
 /** Someone close to a dead enemy ace takes their place: same rank and frame, a few stat points better, and a grudge against the ace who made the kill. */
 export function avenger(c: Campaign, dead: Hero, killer: Hero | undefined, r: RNG): Hero {
@@ -102,6 +128,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   let bounty = 0, shares = 0, repairs = 0, enemyDown = 0;
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
+    const fallen = [0, 1].map(s => res.units.filter(x => x.side === s && x.type === 'hero' && x.kia).length);
     for (const u of res.units.filter(x => x.side === 0)) {
       const early = u.withdrew && !u.pulled; // a squad its AI called back on its last suits fought its fight: full XP
       if (early) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
@@ -144,6 +171,8 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       rep.units!.unshift(line); if (u.rec.dodged) line.notes.push(`dodged ${u.rec.dodged} shots`);
       line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = u.injured;
       rankUp(p, pilots, false, u.rank, u.ups); line.lv1 = p.rank; line.ups = [...u.ups];
+      const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[0] - (u.kia ? 1 : 0));
+      if (ft.length) { const n = award(p, ft); p.points += n; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
       const value = suitSpec(p, h.suit).value;
       if (u.kia) {
         // A dead ace is not replaced: the custom suit is lost with its pilot and the Headquarters place is free again. Aces only come from squads (or, later, recruiting).
@@ -160,6 +189,8 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     for (const u of res.units.filter(x => x.side === 1 && x.type === 'hero')) {
       const h = c.rivals.find(q => q.id === u.ref); if (!h) continue;
       const p = h.pilot; h.scouted = true; fold(p, u, m.diff); rankUp(p, [], true, u.rank, u.ups);
+      const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[1]);
+      if (ft.length) { const n = award(p, ft), cap = p.rank >= 5 ? 12 : 10; for (const k of allocate(p.grow, n, HERO_KEYS, p.stats, cap, ['re', 'sh'])) p.stats[k] = Math.min(cap, Math.floor(p.stats[k]) + 1); riv.push(`${p.name} grew stronger: ${featText(ft)}`); }
       if (u.kia) {
         // The best enemy ace you faced is the one most likely to be avenged: someone close to them takes the field, better than they were and with a grudge against the killer.
         const rate = (q: Hero) => q.pilot.rank * 1e6 + q.pilot.xp, top = !c.rivals.some(q => q !== h && q.status === 'active' && rate(q) > rate(h));
@@ -197,6 +228,19 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       h.history.push(`Week ${c.week}: rose from the ranks after a strong showing in ${m.name}`); c.rivals.push(h);
       riv.push(`A new enemy ace has made a name: ${h.pilot.name}.`);
     }
+    // The ordinary pilots you kill have people too. Now and then one of them steps forward: most train to come back as an enemy ace, some blame their own side and ask to fly for you.
+    if (m.type !== 'scrap' && enemyDown > 0 && r.chance(Math.min(ECON.kinMax, ECON.kin * enemyDown))) {
+      const worst = res.units.filter(u => u.side === 1 && u.type === 'sq').sort((a, b) => a.suits - b.suits)[0], v = (worst?.kind ?? 'A') as VarKey, unit = VARIANTS[v].name;
+      const rel = r.pick(KIN); let name = pilotName(r); for (let i = 0; i < 8 && [...c.rivals, ...c.heroes].some(q => q.pilot.name === name); i++) name = pilotName(r);
+      const top = res.units.filter(u => u.side === 0 && u.type === 'hero' && sum(u.rec.kills) > 0).sort((a, b) => sum(b.rec.kills) - sum(a.rec.kills))[0], killer = top ? c.heroes.find(q => q.id === top.ref) : undefined;
+      if (r.chance(ECON.kinJoin)) {
+        c.pending.push({ squadId: '', name, path: 'ace', lineage: VAR_LINEAGE[v] ?? 'general', join: { rel, unit, week: c.week } });
+        pilots.push(`${name}, the ${rel} of an enemy ${unit} pilot killed in this battle, blames their own command and asks to fly for you — decide it at the base`);
+      } else if (c.rivals.filter(h => h.status === 'active').length < 6) {
+        c.rivals.push(kinAce(c, v, rel, name, killer, r));
+        riv.push(`${name}, the ${rel} of an enemy ${unit} pilot killed in this battle, has begun training as an ace to take revenge on ${killer ? killer.pilot.name : 'your army'}.`);
+      }
+    }
     // Salvage
     const got = (l: Loot) => {
       if (l.k === 'junk' || l.k === 'cash') return l.v;
@@ -218,7 +262,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     c.funds += scrap; rep.net += scrap;
   });
   // Spoils of a won battle: when the enemy mothership is destroyed, every enemy squad still on the field gives up its suits; so does a broken squad that never got away.
-  // A mothership left alive but crippled, with nothing left to defend it, is taken and sold.
+  // Destroy every enemy suit instead and the mothership itself surrenders and is sold: the more of it is left, the more it fetches.
   let prize = 0;
   if (win && m.type !== 'scrap') {
     const got: Record<string, number> = {};
@@ -228,7 +272,10 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       const k = `${u.kind}:${u.gen ?? 1}`; got[k] = (got[k] ?? 0) + u.suits;
     }
     for (const [k, n] of Object.entries(got)) { const [v, g] = k.split(':'); c.captured ??= {}; c.captured[k] = (c.captured[k] ?? 0) + n; rep.captured = (rep.captured ?? 0) + n; taken.push(`${n} ${VARIANTS[v as VarKey].name} Gen ${g} suit${n > 1 ? 's' : ''} surrendered`); }
-    if (!res.shipLost[1] && (res.shipHp?.[1] ?? -1) >= 0 && res.shipHp![1] < ECON.shipTake) { prize = ECON.shipPrize; taken.push('The enemy mothership was left crippled. It was taken and sold'); rep.money.push(['Captured mothership, sold', prize]); }
+    if (!res.shipLost[1] && res.swept && (res.shipHp?.[1] ?? -1) >= 0) { // every enemy suit is down: the mothership has nothing left to fight with
+      prize = Math.round((ECON.shipPrize[clamp(m.diff, 0, 5)] * Math.max(ECON.shipFloor, res.shipHp![1])) / 100) * 100;
+      if (prize) { taken.push(`With every enemy suit down, the enemy mothership surrendered at ${Math.round(res.shipHp![1] * 100)}% strength. It was sold`); rep.money.push(['Captured mothership, sold', prize]); }
+    }
   }
   if (res.shipLost[0]) rep.money.push(['Mothership repairs', -ECON.shipRepair]);
   if (pay) rep.money.unshift([win ? 'Contract pay' : 'Retreat fee', pay]);

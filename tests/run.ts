@@ -21,7 +21,7 @@ console.log('heroes shot down', down, '/60, KIA', kia, ', avg kills', (hk / 60).
 console.log('skirmish outcomes', tally, 'avg battle', Math.round(time / 30) + 's', 'cpu', Date.now() - t0, 'ms', 'DT', DT);
 
 /* ---------- auto-played campaigns ---------- */
-import { applyResult, lineageOf , avenger, RELATIONS } from '../src/campaign/postbattle';
+import { applyResult, lineageOf , avenger, RELATIONS, featsOf, KIN } from '../src/campaign/postbattle';
 import { buildSetup, contractPay, genBoard } from '../src/campaign/missions';
 import { buySquad, promote, refill, spendPoint, upgradeGen2, gen2Ready, upgradeHQ, buyBlueprint, buildGen3, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured } from '../src/campaign/actions';
 import { heroReady, parse, suitLocks, suitSpec } from '../src/campaign/state';
@@ -279,13 +279,14 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
     foes.forEach((f, i) => Object.assign(f, { x: 372, y: 285 + i * 30, tx: 372, ty: 285 + i * 30, ax: 372, ay: 285 + i * 30 }));
     if (guard) orderGuard(G, [ace], ward);
     for (let i = 0; i < 20 * 12; i++) step(G);
-    return { ward: ward.suits.reduce((a, s) => a + Math.max(0, s.hp), 0), shield: ace.shieldMax - ace.shieldHp, max: ace.shieldMax, between: ace.x > ward.x && ace.x < 372 };
+    return { ward: ward.suits.reduce((a, s) => a + Math.max(0, s.hp), 0), shield: ace.shieldMax - ace.shieldHp, max: ace.shieldMax, between: ace.x > ward.x && ace.x < 372, drew: ace.rec.guarded ?? 0 };
   };
   const alone = mk(false), covered = mk(true);
   if (covered.max !== RULES.shieldHp) throw new Error('a suit with a Heavy shield should start with a full shield');
   if (!covered.between || !(covered.shield > 20)) throw new Error(`a guard should stand between its ward and the enemy and take fire on the shield: between ${covered.between}, shield took ${covered.shield.toFixed(0)}`);
   if (!(covered.ward > alone.ward)) throw new Error(`a guarded squad should end with more health than an unguarded one: ${covered.ward.toFixed(0)} vs ${alone.ward.toFixed(0)}`);
-  console.log(`guard: squad health after 12 s under fire ${alone.ward.toFixed(0)} alone, ${covered.ward.toFixed(0)} with a guard; the shield took ${covered.shield.toFixed(0)} of ${covered.max}`);
+  console.log(`guard: squad health after 12 s under fire ${alone.ward.toFixed(0)} alone, ${covered.ward.toFixed(0)} with a guard; the shield took ${covered.shield.toFixed(0)} of ${covered.max}; fire drawn from the ward ${covered.drew.toFixed(0)}`);
+  if (!(covered.drew >= RULES.guardFeat) || alone.drew) throw new Error(`twelve seconds of guarding under fire from two squads should earn the guard's deed: drew ${covered.drew.toFixed(0)}`);
 }
 
 /* ---------- support squads earn experience by jamming and blinding as well as repairing; basic kit is always in the shop ---------- */
@@ -361,15 +362,16 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   const base = result(G), foes = base.units.filter(u => u.side === 1 && u.type === 'sq');
   const play = (edit: (r: typeof base) => void) => { const c: typeof c0 = JSON.parse(JSON.stringify(c0)), r: typeof base = JSON.parse(JSON.stringify(base)); edit(r); const funds = c.funds, rep = applyResult(c, c.board.find(x => x.id === m.id)!, r); return { c, rep, held: Object.values(c.captured ?? {}).reduce((a, b) => a + b, 0), funds }; };
   const set = (r: typeof base, i: number, o: Partial<typeof foes[number]>) => Object.assign(r.units.filter(u => u.side === 1 && u.type === 'sq')[i], o);
-  const stage = (r: typeof base) => { r.outcome = 'win'; r.shipLost = [false, false]; r.shipHp = [1, 1]; for (const u of r.units) if (u.side === 1 && u.type === 'sq') Object.assign(u, { suits: 0, gone: false, fled: false, morale: 90 }); };
+  const stage = (r: typeof base) => { r.outcome = 'win'; r.swept = false; r.shipLost = [false, false]; r.shipHp = [1, 1]; for (const u of r.units) if (u.side === 1 && u.type === 'sq') Object.assign(u, { suits: 0, gone: false, fled: false, morale: 90 }); };
   const broke = play(r => { stage(r); set(r, 0, { suits: 3, fled: true }); set(r, 1, { suits: 2, fled: true, gone: true }); set(r, 2, { suits: 4, morale: 30 }); });
   if (broke.held !== 3 || broke.rep.captured !== 3) throw new Error(`only a broken squad still on the field should surrender while the enemy ship stands: ${broke.held}`);
   const sunk = play(r => { stage(r); r.shipLost = [false, true]; r.shipHp = [1, 0]; set(r, 2, { suits: 4, morale: 30, gen: 2 }); set(r, 3, { suits: 5, morale: 80 }); });
   if (sunk.held !== 9) throw new Error(`when the mothership falls, every enemy squad still on the field should surrender: ${sunk.held}`);
   const lost = play(r => { stage(r); r.outcome = 'lose'; set(r, 0, { suits: 3, fled: true }); });
   if (lost.held !== 0) throw new Error('nothing is captured in a lost battle');
-  const prize = play(r => { stage(r); r.shipHp = [1, 0.3]; }), noPrize = play(r => { stage(r); r.shipHp = [1, 0.8]; });
-  if (!prize.rep.money.some(q => q[0] === 'Captured mothership, sold' && q[1] === ECON.shipPrize) || noPrize.rep.money.some(q => q[0] === 'Captured mothership, sold')) throw new Error('a mothership left below half strength at a win should be sold for the prize, a healthy one not');
+  const full = ECON.shipPrize[m.diff], sold = (x: ReturnType<typeof play>) => x.rep.money.find(q => q[0] === 'Captured mothership, sold')?.[1] ?? 0;
+  const prize = play(r => { stage(r); r.swept = true; r.shipHp = [1, 1]; }), hurt = play(r => { stage(r); r.swept = true; r.shipHp = [1, 0.5]; }), noPrize = play(r => { stage(r); r.swept = false; r.shipHp = [1, 0.3]; });
+  if (sold(prize) !== full || sold(hurt) !== full / 2 || sold(noPrize) !== 0 || sold(sunk) !== 0) throw new Error(`with every enemy suit down the mothership should be sold for its strength left; with squads still fighting, or the ship destroyed, nothing: ${sold(prize)} ${sold(hurt)} ${sold(noPrize)} ${sold(sunk)}`);
   const c = sunk.c, k = Object.keys(c.captured!).find(q => q.endsWith(':2'))!, v = k.split(':')[0] as VarKey;
   if (studyBlock(c, k) || c.gens[v] !== 1) throw new Error('the lab should accept captured Gen 2 suits of a type still on Gen 1');
   studyCaptured(c, k); if (c.gens[v] !== 1 || c.study![k] !== 4) throw new Error('four suits should not be enough for the lab');
@@ -377,7 +379,7 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   const before = c.funds, spare = c.inv.spare ?? 0; sellCaptured(c, k); if (c.funds !== before + 2 * capValue(k) || c.captured![k]) throw new Error('selling should pay the listed price for each suit');
   c.captured!['A:1'] = 3; spareCaptured(c, 'A:1'); if ((c.inv.spare ?? 0) !== spare + 3) throw new Error('keeping captured suits should add one spare part each');
   parse(JSON.stringify(c));
-  console.log(`spoils: 3 suits from a broken squad, 9 when the mothership fell with two squads still fighting, 0 in a defeat; crippled mothership sold for ${ECON.shipPrize}; lab copied Gen 2 after ${ECON.capStudy} suits; a captured Gen 2 suit sells for ${capValue(k)}`);
+  console.log(`spoils: 3 suits from a broken squad, 9 when the mothership fell with two squads still fighting, 0 in a defeat; a surrendered mothership sold for ${full} whole and ${full / 2} at half strength; lab copied Gen 2 after ${ECON.capStudy} suits; a captured Gen 2 suit sells for ${capValue(k)}`);
 }
 
 /* ---------- avenger: someone close to a killed enemy ace may take the field, stronger and with a grudge against the killer ---------- */
@@ -408,4 +410,51 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
   }
   if (hit[1] < 110 || hit[1] > 170 || hit[0] < 35 || hit[0] > 85) throw new Error(`avenger chance off: best ace ${hit[1]} of 200, lesser ace ${hit[0]} of 200`);
   console.log(`avenger: +${ECON.avengeGain} stat points, same rank and frame, grudge against the killer; family shares the surname (${fam} of 30); appeared after ${hit[1]} of 200 kills of the best enemy ace and ${hit[0]} of 200 kills of a lesser one`);
+}
+
+/* ---------- deeds: a free stat point every time, for ace kills, near-death, kill milestones, a comrade's death, guarding ---------- */
+{
+  const c = newCampaign('Deeds', 0, 6161), stats = { re: 7, pi: 6, sh: 8, me: 4, en: 6, co: 3 };
+  const me = newHero(c, 'Kai Morrow', 4, stats, 'general', '#0f0', false), mate = newHero(c, 'Lena Holt', 4, stats, 'general', '#0ff', false), foe = newHero(c, 'Vex Kessler', 4, stats, 'general', '#f00', true);
+  c.heroes.push(me, mate); c.rivals.push(foe); genBoard(c);
+  const m = c.board.find(x => x.type !== 'scrap')!; m.rivals = [foe.id];
+  const setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [me.id, mate.id] }); setup.fx = false; setup.skipDeploy = true;
+  const res = result(createBattle(setup)); res.outcome = 'win';
+  const U = (id: string) => res.units.find(x => x.ref === id)!;
+  const text = (f: [string, number][]) => f.map(q => q.join(':')).join(' ');
+  const u = U(me.id); u.rec.part = true; u.rec.heroKills = [foe.id]; u.rec.minHp = 0.1; u.rec.kills[1] = 30; u.rec.guarded = RULES.guardFeat + 100;
+  if (text(featsOf(u, 20, 50, 1)) !== 'acekill:1 brink:1 kills:2 awaken:1 shield:1') throw new Error(`deeds not counted as expected: ${text(featsOf(u, 20, 50, 1))}`);
+  if (featsOf({ ...u, kia: true }, 20, 50, 1).length) throw new Error('a dead pilot earns nothing');
+  u.rec.minHp = 1; u.rec.guarded = 0; if (text(featsOf({ ...u, destroyed: true }, 0, 0, 0)) !== 'acekill:1 brink:1') throw new Error('being shot down and living should count as back from the brink');
+  // through the real after-battle code: Kai shoots down the enemy ace at 10% health with 30 kills while Lena is killed
+  u.rec.minHp = 0.1; Object.assign(U(mate.id), { kia: true, destroyed: true }); U(mate.id).rec.part = true; Object.assign(U(foe.id), { destroyed: true }); U(foe.id).rec.part = true; U(foe.id).rec.minHp = 0;
+  const pts = me.pilot.points, fs = Object.values(foe.pilot.stats).reduce((a, b) => a + Math.floor(b), 0);
+  const rep = applyResult(c, m, res), got = me.pilot.points - pts;
+  if (got < 4 || me.pilot.feats?.acekill !== 1 || me.pilot.feats?.brink !== 1 || me.pilot.feats?.kills !== 1 || me.pilot.feats?.awaken !== 1) throw new Error(`Kai should hold four deeds and their points: +${got}, ${JSON.stringify(me.pilot.feats)}`);
+  if (c.heroes.includes(mate)) throw new Error('the killed ace should be gone');
+  if (foe.pilot.feats?.brink !== 1 || Object.values(foe.pilot.stats).reduce((a, b) => a + Math.floor(b), 0) <= fs) throw new Error('an enemy ace shot down alive should also grow from it');
+  for (let i = 0; i < 3; i++) { const r2 = JSON.parse(JSON.stringify(res)); r2.units = r2.units.filter((x: { ref: string }) => x.ref !== mate.id); const cc = JSON.parse(JSON.stringify(c)); const h2 = cc.heroes[0], p0 = h2.pilot.points; applyResult(cc, cc.board.find((x: { id: string }) => x.id === m.id) ?? m, r2); if (h2.pilot.points - p0 < 2) throw new Error('deeds should stack: the same deed in a later battle pays again'); }
+  parse(JSON.stringify(c));
+  console.log(`deeds: one battle gave Kai +${got} free points (${Object.entries(me.pilot.feats!).map(q => q.join(' ')).join(', ')}); the enemy ace who ejected also gained a point; ${rep.sections.length} report sections`);
+}
+
+/* ---------- kin of ordinary pilots: now and then one trains as an enemy ace, or asks to join you ---------- */
+{
+  let ace = 0, joined = 0, training = 0; const N = 400;
+  for (let i = 0; i < N; i++) {
+    const c = newCampaign('Kin', 0, 8000 + i); genBoard(c);
+    const m = c.board.find(x => x.type !== 'scrap')!, setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true;
+    const res = result(createBattle(setup)); res.outcome = 'win'; res.units.find(x => x.side === 0 && x.type === 'sq')!.rec.kills[1] = 50;
+    applyResult(c, m, res);
+    const k = c.rivals.find(h => h.avenges?.unit); if (k) { ace++; if (k.pilot.injured === ECON.kinWeeks && !heroReady(k)) training++; if (k.avenges!.name || !KIN.includes(k.avenges!.rel)) throw new Error('a relative of an ordinary pilot should name the relation and the squad type, not a pilot'); }
+    const j = c.pending.find(p => p.join);
+    if (j) {
+      joined++; const squads = c.squads.filter(s => s.elite).length, funds = c.funds;
+      if (i % 2) { if (promote(c, j, 'elite') || c.squads.filter(s => s.elite).length !== squads + 1 || !c.squads.some(s => s.elite?.name === j.name)) throw new Error('a newcomer should be able to take command of a squad'); }
+      else { c.funds = 50000; if (promote(c, j, 'new') || !c.heroes.some(h => h.pilot.name === j.name && h.history.length === 1)) throw new Error(`a newcomer should be able to take a custom suit (funds ${funds})`); }
+      if (c.pending.includes(j)) throw new Error('the offer should be closed once decided');
+    }
+  }
+  if (ace + joined < N * 0.09 || ace + joined > N * 0.22 || joined < 5 || joined > ace || training !== ace) throw new Error(`kin events off: ${ace} enemy aces (${training} in training), ${joined} joiners in ${N}`);
+  console.log(`kin: after ${N} won battles with 50 enemy suits destroyed, ${ace} relatives began training as enemy aces (ready after ${ECON.kinWeeks} weeks) and ${joined} asked to join`);
 }

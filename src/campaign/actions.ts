@@ -91,7 +91,24 @@ const ACE_STATS: Record<Lineage, Stats> = {
   raider: { re: 7, pi: 7, sh: 6, me: 5, en: 5, co: 3 }, fortress: { re: 5, pi: 4, sh: 6, me: 5, en: 8, co: 4 }, multilock: { re: 7, pi: 6, sh: 7, me: 4, en: 6, co: 3 },
 };
 export const NEW_SUIT_COST = GEN[1].value;
+/** The squad a newcomer would command: the best one that has no commander yet. */
+export const joinSquad = (c: Campaign) => c.squads.filter(q => !q.elite && q.suits > 0).sort((a, b) => b.rank - a.rank || b.xp - a.xp)[0];
+/** Someone from the other side asks to fly for you: a custom suit (an Ace), command of a squad, or turned away. */
+function join(c: Campaign, p: Promotion, choice: string): string {
+  const done = () => { c.pending = c.pending.filter(x => x !== p); return ''; }, j = p.join!;
+  const story = `Week ${c.week}: came over from the enemy after their ${j.rel}, an enemy ${j.unit} pilot, was killed in week ${j.week}`;
+  if (choice === 'stay') return done();
+  if (choice === 'elite') { const s = joinSquad(c); if (!s) return 'Every squad already has a commander'; s.elite = { name: p.name, co: 5 }; return done(); }
+  if (choice === 'new') {
+    if (c.heroes.length >= c.hq) return `Headquarters level ${c.hq} supports ${c.hq} custom suits — upgrade it first`;
+    const e = pay(c, NEW_SUIT_COST); if (e) return e;
+    const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.history.push(story); c.heroes.push(h); return done();
+  }
+  const h = c.heroes.find(q => q.id === choice); if (!h) return 'No such suit';
+  h.pilot = newHero(c, p.name, 4, ACE_STATS[h.suit.lineage], h.suit.lineage, h.suit.col, false).pilot; h.suit.tunedFor = h.pilot.id; h.history.push(story); return done();
+}
 export function promote(c: Campaign, p: Promotion, choice: string): string {
+  if (p.join) return join(c, p, choice);
   const s = c.squads.find(q => q.id === p.squadId), done = () => { c.pending = c.pending.filter(x => x !== p); if (s) { s.starXP = 0; s.starKill = 0; } return ''; };
   if (!s || choice === 'stay') return done();
   if (choice === 'elite') { if (s.elite) return 'That squad already has a commander'; s.elite = { name: p.name, co: 5 }; return done(); }

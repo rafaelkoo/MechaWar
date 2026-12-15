@@ -2,9 +2,9 @@
 import './ui/style.css';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
-import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
+import { NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ } from './campaign/actions';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, tooEasy } from './campaign/missions';
-import { Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
+import { FEATS, Report, UnitLine, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { heroDef, heroReady, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
@@ -109,6 +109,15 @@ function missions(c: Campaign): string {
   let h = '';
   for (const [i, p] of c.pending.entries()) {
     const sq = c.squads.find(s => s.id === p.squadId), orphans = c.heroes.filter(x => x.pilot.rank < 4), wk = weeklyCost(c), bill = wk.wages + wk.upkeep - wk.budget;
+    if (p.join) {
+      const js = joinSquad(c), full = c.heroes.length >= c.hq;
+      h += `<div class="pan note"><h2>Wants to join: ${esc(p.name)}</h2><p>${esc(`${p.name} is the ${p.join.rel} of an enemy ${p.join.unit} pilot your army killed in week ${p.join.week}.`)} They blame the command that sent that pilot to die, not you, and ask to fly for you. Their style suits a <b>${LINEAGES[p.lineage].n}</b> frame.</p><div class="row">
+        ${btn('promote', `${i}:new`, `New custom suit — ${money(NEW_SUIT_COST)}`, '', full, full ? `Headquarters level ${c.hq} supports ${c.hq} custom suits. Upgrade it in Factory & shop.` : '')}
+        ${orphans.map(o => btn('promote', `${i}:${o.id}`, `Take over ${esc(o.pilot.name)}'s suit`)).join('')}
+        ${btn('promote', `${i}:elite`, js ? `Make commander of ${esc(js.name)}` : 'Make squad commander', '', !js, js ? 'The best of the squads that have no commander yet' : 'Every squad already has a commander')}${btn('promote', `${i}:stay`, 'Turn them away')}</div>
+        <div class="cost"><div class="lbl">What it costs each week</div><div class="sr"><span>Weekly bill now, after the war budget</span><b>${money(bill)}</b></div><div class="sr"><span>As an Ace</span><b>${money(bill + ECON.heroWage[4])} a week (+${money(ECON.heroWage[4])})</b></div><div class="sr"><span>As squad commander</span><b>${money(bill + ECON.eliteWage)} a week (+${money(ECON.eliteWage)})</b></div></div></div>`;
+      continue;
+    }
     h += `<div class="pan note"><h2>Promotion: ${esc(p.name)}</h2><p>${esc(p.name)} of ${esc(sq?.name ?? '?')} squad has fought well enough to become ${p.path === 'ace' ? 'an Ace' : 'an Elite'}. Their style suits a <b>${LINEAGES[p.lineage].n}</b> frame.</p><div class="row">
       ${btn('promote', `${i}:new`, `New custom suit — ${money(NEW_SUIT_COST)}`, '', c.heroes.length >= c.hq, c.heroes.length >= c.hq ? `Headquarters level ${c.hq} supports ${c.hq} custom suits. Upgrade it in Factory & shop.` : '')}
       ${orphans.map(o => btn('promote', `${i}:${o.id}`, `Take over ${esc(o.pilot.name)}'s suit`)).join('')}
@@ -151,6 +160,7 @@ function army(c: Campaign): string {
       <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per week', money(ECON.heroWage[p.rank]))}
         ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'r', '')}</p>` : ''}
         ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}
+        ${Object.keys(p.feats ?? {}).length ? `<div class="lbl">Deeds</div><p>${featTags(p)}</p>` : ''}
         <div class="lbl">Orders</div><div class="row small"><label>Control <select data-c="heroai" data-h="${x.id}"><option value="0" ${x.set.ai ? '' : 'selected'}>You</option><option value="1" ${x.set.ai ? 'selected' : ''}>AI</option></select></label>
         <label>Pursuit <select data-c="pursuit" data-h="${x.id}">${(['ask', 'judge', 'always', 'never'] as Pursuit[]).map(v => `<option value="${v}" ${x.set.pursuit === v ? 'selected' : ''}>${{ ask: 'Ask me', judge: 'AI decides', always: 'Always chase', never: 'Never chase' }[v]}</option>`).join('')}</select></label>
         <label>Style <select data-c="heroaggr" data-h="${x.id}">${['Careful', 'Normal', 'Reckless'].map((n, i) => `<option value="${i}" ${x.set.aggr === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
@@ -228,13 +238,13 @@ function factory(c: Campaign): string {
 }
 function rivals(c: Campaign): string {
   const act = c.rivals.filter(x => x.status === 'active'), dead = c.rivals.filter(x => x.status === 'dead'), all = [...act, ...dead];
-  const head = `<div class="scr-title">Rivals<small>Enemy aces who survive a battle come back changed: adapted to how they lost, or with better weapons in the style they won with. Kill one and someone close to them may come for revenge. The better the ace, the more likely.</small></div>`;
+  const head = `<div class="scr-title">Rivals<small>Enemy aces who survive a battle come back changed: adapted to how they lost, or with better weapons in the style they won with. Kill one and someone close to them may come for revenge. The better the ace, the more likely. Ordinary pilots have people too: now and then one trains to become an ace, or asks to join you.</small></div>`;
   if (!all.length) return head + '<p class="dim">No known enemy aces.</p>';
   const x = all.find(q => q.id === S.rsel) ?? all[0], p = x.pilot;
   const row = (q: Hero) => `<button class="mrow ${q === x ? 'sel' : ''}" data-a="rsel" data-v="${q.id}"><i class="sw" style="background:${q.suit.col}"></i><span>${esc(q.pilot.name)}</span><em>${q.status === 'dead' ? 'Dead' : q.scouted ? rankName(q) : 'Never fought'}</em></button>`;
   const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
-  const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag('Recovering', 'g') : ''}${x.avenges ? tagT('Avenger', 'Avenger\nTook the field after you killed someone close to them. Starts stronger than the ace you killed and turns up in contracts twice as often.', 'r') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
-    ${x.avenges ? `<p class="small">${esc(`Avenging ${x.avenges.name}, their ${x.avenges.rel}, killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.`)}</p>` : ''}
+  const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.status === 'active' && p.injured ? tag(x.avenges && !x.scouted ? 'In training' : 'Recovering', 'g') : ''}${x.avenges ? tagT('Avenger', 'Avenger\nTook the field after you killed someone close to them. Turns up in contracts twice as often.', 'r') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
+    ${x.avenges ? `<p class="small">${esc(x.avenges.name ? `Avenging ${x.avenges.name}, their ${x.avenges.rel}, killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.` : `Avenging their ${x.avenges.rel}, an enemy ${x.avenges.unit} pilot killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.`)}</p>` : ''}
     ${x.scouted ? `<div class="cols"><div><div class="lbl">Known stats</div>${sr('Reaction', Math.floor(p.stats.re))}${sr('Shooting', Math.floor(p.stats.sh))}${sr('Melee', Math.floor(p.stats.me))}
       ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'g', 'r')}</p>` : ''}
       ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}</div>
@@ -270,6 +280,12 @@ function brief(c: Campaign, m: Mission): string {
       <div class="lbl">Objective</div><p>${esc(m.desc)}</p><div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
 }
+const FEAT_TIP: Record<string, string> = {
+  acekill: 'Shot down a named enemy ace.', brink: 'Ended a battle below 20% suit health, or was shot down and lived.', kills: 'Reached 25, 50, 100, 200 or 400 suits destroyed over a career.',
+  awaken: 'Was on the field when a friendly ace was killed, and lived.', shield: 'Drew 1,500 or more damage away from the unit it was guarding in one battle.',
+};
+/** A pilot's deeds as tags: each one gave a free stat point every time it happened. */
+const featTags = (p: Pilot) => Object.entries(p.feats ?? {}).map(([k, n]) => tagT(n > 1 ? `${FEATS[k]} ×${n}` : FEATS[k], `${FEATS[k]}\n${FEAT_TIP[k]}\nOne free stat point each time.`, 'y')).join(' ');
 /** Enemy suits taken after won battles and not yet dealt with: sell them, keep them as spare parts, or let the lab copy a newer generation. Shown in the debrief and in the Store. */
 function capturedPanel(c: Campaign): string {
   const keys = Object.keys(c.captured ?? {}).filter(k => c.captured![k] > 0).sort(), study = Object.entries(c.study ?? {}).filter(q => q[1] > 0);
@@ -278,7 +294,7 @@ function capturedPanel(c: Campaign): string {
     const { v, gen } = capKey(k), n = c.captured![k], block = studyBlock(c, k), had = c.study?.[k] ?? 0;
     return `<div class="lrow cap"><div><b>${n} × ${VARIANTS[v].name} Gen ${gen}</b><small>Sells for ${money(capValue(k))} each</small></div><div class="row">${btn('capsell', k, `Sell all — ${money(n * capValue(k))}`)}${btn('capspare', k, `Keep as spare parts — +${n}`, '', false, 'Each spare part refills one suit in any squad')}${gen >= 2 ? btn('caplab', k, `Give to the lab — ${Math.min(ECON.capStudy, had + n)} / ${ECON.capStudy}`, 'go', !!block, block || `After ${ECON.capStudy} of these, every ${VARIANTS[v].name} squad fields Gen ${gen} with no research to pay for`) : ''}</div></div>`;
   };
-  return `<div class="pan"><div class="lbl">Captured suits</div><p class="small dim">Enemy squads still on the field when their mothership was destroyed. Decide what to do with each kind.</p>${keys.map(row).join('')}${study.map(([k, n]) => { const { v, gen } = capKey(k); return `<p class="small">The lab is studying ${VARIANTS[v].name} Gen ${gen}: ${n} / ${ECON.capStudy} suits.</p>`; }).join('')}</div>`;
+  return `<div class="pan"><div class="lbl">Captured suits</div><p class="small dim">Enemy squads still on the field when their mothership was destroyed. Decide what to do with each kind. Destroy every enemy suit instead and the mothership itself surrenders and is sold.</p>${keys.map(row).join('')}${study.map(([k, n]) => { const { v, gen } = capKey(k); return `<p class="small">The lab is studying ${VARIANTS[v].name} Gen ${gen}: ${n} / ${ECON.capStudy} suits.</p>`; }).join('')}</div>`;
 }
 /** One row of the debrief's army table: suits left as pips (or an ace's suit health as a bar), the level change, what was learned, kills. */
 function unitRow(u: UnitLine): string {

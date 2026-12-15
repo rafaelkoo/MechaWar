@@ -143,6 +143,8 @@ export const ASSIST = 0.3;
  * quick: Road to Ace progress of a main character with the Quick study talent.
  * The front is the share of the world the enemy holds (frontStart at the beginning). Every week it rises by frontDrift. A won contract pushes it back by frontWin for each star plus one;
  *   a lost or abandoned one lets it rise by frontLose for each star. Story contracts move it by frontStory [won, lost]. Salvage runs do not move it. 100 loses the war, 0 wins it.
+ * Other hostile forces hold their own share (`fronts`: where it starts, how much it grows a week, the most it can reach, the week it begins). Your faction holds what is left; at nothing left the war is lost.
+ *   thirdPush: what winning a contract against the third force pushes it back; thirdDown: what each of its aces you shoot down pushes it back; thirdPay: pay per ace in that contract.
  * recBlood / recMercy: points of Blood or Mercy on the war record that make one step (recMax steps at most). Each step of Blood adds recAvenge to the chance of an avenger
  *   and recKin (as a share) to the chance that a fallen pilot's relative steps forward; each step of Mercy adds recJoin to the share of them who ask to join you.
  *   Each third-force ace you shot down adds recThird (as a share, doubling at most) to the chance that it breaks into your battles.
@@ -155,7 +157,7 @@ export const ASSIST = 0.3;
  * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
-  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, frontStart: 50, frontDrift: 1.2, frontWin: 0.6, frontLose: 0.5, frontStory: [6, 4], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, frontStart: 50, frontDrift: 1.2, fronts: { third: { start: 0, drift: 0.25, max: 15, from: 8 } } as Record<string, { start: number; drift: number; max: number; from: number }>, thirdPush: 4, thirdDown: 1.5, thirdPay: 25000, frontWin: 0.6, frontLose: 0.5, frontStory: [6, 4], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxProtos: 2,

@@ -43,7 +43,7 @@ const RIVAL_SEEDS: { lineage: Lineage; stats: Stats }[] = [
 export function newCampaign(name: string, faction: Side, seed: number, withAces = false): Campaign {
   const c: Campaign = {
     v: 1, seed, rng: seed, name: name.slice(0, 30) || 'Commander', faction, week: 1, funds: ECON.start, hq: 2, squads: [], heroes: [], rivals: [], inv: { spare: 2 }, shop: [], board: [],
-    blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false, front: ECON.frontStart, record: { blood: 0, mercy: 0, met: 0, hunted: 0 }, captured: {}, study: {},
+    blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false, front: ECON.frontStart, fronts: Object.fromEntries(Object.entries(ECON.fronts).map(([k, f]) => [k, f.start])), record: { blood: 0, mercy: 0, met: 0, hunted: 0 }, captured: {}, study: {},
   };
   roll(c, r => {
     for (const v of ['A', 'A', 'M', 'H', 'S', 'T', 'A'] as VarKey[]) c.squads.push(newSquad(c, v, r));
@@ -122,7 +122,7 @@ export function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothin
 export function parse(s: string): Campaign | null {
   try {
     const c = JSON.parse(s) as Campaign; if (!c || c.v !== 1 || !Array.isArray(c.squads) || !Array.isArray(c.heroes)) return null;
-    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.front ??= ECON.frontStart; // saves from older builds
+    c.gens ??= { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }; c.research ??= null; c.easy ??= false; c.rep ??= 0; c.captured ??= {}; c.study ??= {}; c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }; c.front ??= ECON.frontStart; c.fronts ??= Object.fromEntries(Object.entries(ECON.fronts).map(([k, f]) => [k, f.start])); // saves from older builds
     for (const q of c.squads) { q.gains ??= typicalGains(q.variant, q.rank); q.grow ??= newGrow(); }
     for (const h of [...c.heroes, ...c.rivals]) h.pilot.grow ??= newGrow();
     return c;

@@ -99,7 +99,7 @@ function heroThink(G: Battle, u: Unit): boolean {
   if (u.chase) { u.target = u.chase.t; return true; }
   const allout = G.stance[u.side] === 'allout', home = ship(G, u.side);
   // The third force has no ship on the field: an ace that is badly hurt breaks off and leaves the way it came.
-  if (u.side === 2) { if (!u.withdraw && u.hp < u.max * RULES.thirdLeave) { if (u.abOn) useAbility(G, u); u.withdraw = true; u.target = null; u.order = null; u.chase = null; msg(G, `${u.name} breaks off and leaves the field`); } if (u.withdraw) return true; }
+  if (u.side === 2 || u.flee) { if (!u.withdraw && u.hp < u.max * RULES.thirdLeave) { if (u.abOn) useAbility(G, u); u.withdraw = true; u.target = null; u.order = null; u.chase = null; msg(G, `${u.name} breaks off and leaves the field`); } if (u.withdraw) return true; }
   const hpAt = allout ? 0.1 : [0.55, 0.4, 0.2][u.aggr], fAt = allout ? 0 : [0.35, 0.25, 0.1][u.aggr];
   if (home && (u.hp < u.max * hpAt || u.focus < u.maxF * fAt || (u.fearOn && u.hp < u.max * 0.6))) {
     if (u.abOn) useAbility(G, u);

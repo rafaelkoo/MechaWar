@@ -53,6 +53,8 @@ export interface Mission {
   squads: EnemySquadPlan[]; rivals: string[]; hunt?: string; story?: number;
   /** Third-force aces expected to break into this battle. */
   third?: string[];
+  /** Who the contract is against when it is not the enemy army: the third force itself. */
+  foe?: 'third';
   piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
 }
 export interface ShopItem { id: string; price: number }
@@ -82,6 +84,8 @@ export interface Campaign {
   record?: { blood: number; mercy: number; met: number; hunted: number };
   /** The front: the share of the world the enemy holds, 0 to 100. At 100 the war is lost, at 0 it is won. `over` is set when either happens. */
   front?: number; over?: 'won' | 'lost';
+  /** The shares of the world held by the other hostile forces (the third force). `front` is the enemy army's. All of them together at 100 loses the war. */
+  fronts?: Record<string, number>;
 }
 
 /* ---------- battle setup / result ---------- */
@@ -98,6 +102,8 @@ export interface HeroDef {
   hpPct: number; xp?: number; grow?: Stats; x?: number; y?: number;
   /** The main character in a contract where they cannot die: a shot that would have killed them leaves them alive in the wreck. */
   lead?: boolean;
+  /** Leaves the battle when badly hurt, having no ship to go back to (third-force aces, whichever side they are fought as). */
+  flee?: boolean;
   /** Added to the roll that decides whether a pilot gets out of a destroyed suit alive (the main character in the last story contract). */
   fate?: number;
 }

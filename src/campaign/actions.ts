@@ -60,10 +60,29 @@ export function partOptions(c: Campaign, h: Hero, slot: Slot): { v: string; labe
   else for (const t of [1, 2, 3]) add(String(t), `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[slot]} Mk ${'I'.repeat(t)}`);
   return out;
 }
+/** What the last rebuild had to take off, for the screen to show once. */
+let fitNote = '';
+export const takeFitNote = () => { const s = fitNote; fitNote = ''; return s; };
+/**
+ * After a frame change the suit keeps everything that was fitted. Only what the new frame cannot carry or power comes off,
+ * most optional first, and goes back to the stores. Returns the names of what came off.
+ */
+export function fitFrame(c: Campaign, h: Hero): string[] {
+  const off: string[] = [], std = DEFAULT_WEAPONS[h.suit.lineage][0], fits = () => suitSpec(h.pilot, h.suit).ok;
+  const steps: [Slot, string][] = [['bp', ''], ['w2', ''], ['w1', `${std}:1`], ['head', '1'], ['legs', '1']];
+  for (const [slot, to] of steps) {
+    if (fits()) break;
+    const old = cur(h, slot); if (old === to) continue;
+    const k = key(slot, old); if (k) give(c, k);
+    off.push(k ? itemName(k) : slot === 'bp' ? BACKPACKS[old].n : slot === 'w1' || slot === 'w2' ? WEAPONS[old.split(':')[0]].n : slot);
+    put(h, slot, to);
+  }
+  if (off.length) fitNote = `The new frame cannot carry everything. Returned to the stores: ${off.join(', ')}`;
+  return off;
+}
 function reframe(c: Campaign, h: Hero, lineage: Lineage, gen: number) {
-  for (const s of ['head', 'gen', 'legs', 'bp', 'w1', 'w2'] as Slot[]) { const k = key(s, cur(h, s)); if (k) give(c, k); }
-  const [w1, w2] = DEFAULT_WEAPONS[lineage];
-  h.suit.lineage = lineage; h.suit.gen = gen; h.suit.parts = { head: 1, gen: 1, legs: 1, bp: '', w1, w1t: 1, w2, w2t: 1 }; h.suit.tunedFor = h.pilot.id;
+  h.suit.lineage = lineage; h.suit.gen = gen; h.suit.tunedFor = h.pilot.id;
+  fitFrame(c, h);
 }
 export const REFIT_COST = 8000, RETUNE_COST = 3000;
 export function refit(c: Campaign, h: Hero, lineage: Lineage): string { const e = pay(c, REFIT_COST); if (!e) reframe(c, h, lineage, h.suit.gen); return e; }

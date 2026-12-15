@@ -165,7 +165,20 @@ textarea{width:100%;min-height:60px;font:11px/1.3 ui-monospace,monospace}
 .lrow b{font:600 13.5px var(--f-ui);letter-spacing:.03em}.lrow small{display:block;font-size:12.5px;color:var(--dim)}.lrow .row{margin:0;flex:none}.lrow .price{font-variant-numeric:tabular-nums}
 .field.big{max-height:300px}
 /* on a wide screen the detail panel follows you down a long list */
-@media(min-width:701px){.duo>.det{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow-y:auto}}
+/* A panel that scrolls inside itself cannot use the two-layer trick: the inner sheet and the accent tick are positioned boxes, so they would scroll away
+   with the text and leave the border colour showing. These panels draw the same look with a border and backgrounds, which stay put. */
+.box{border:1px solid var(--b);background:
+  linear-gradient(var(--acc),var(--acc)) top left/30px 2px no-repeat border-box,
+  linear-gradient(to top right,transparent calc(50% - 1.3px),var(--b) calc(50% - 1.3px)) top right/var(--cut) var(--cut) no-repeat border-box,
+  linear-gradient(to bottom left,transparent calc(50% - 1.3px),var(--b) calc(50% - 1.3px)) bottom left/var(--cut) var(--cut) no-repeat border-box,
+  var(--sheet)}
+.box::before,.box::after{display:none}
+@media(min-width:701px){.duo>.det{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow-y:auto;border:1px solid var(--b);background:
+  linear-gradient(var(--acc),var(--acc)) top left/30px 2px no-repeat border-box,
+  linear-gradient(to top right,transparent calc(50% - 1.3px),var(--b) calc(50% - 1.3px)) top right/var(--cut) var(--cut) no-repeat border-box,
+  linear-gradient(to bottom left,transparent calc(50% - 1.3px),var(--b) calc(50% - 1.3px)) bottom left/var(--cut) var(--cut) no-repeat border-box,
+  var(--sheet)}
+  .duo>.det::before,.duo>.det::after{display:none}}
 @media(max-width:700px){.duo,.duo.wide{grid-template-columns:1fr}.duo>.ulist{max-height:36vh;overflow-y:auto;padding-right:2px}.lrow{flex-wrap:wrap}}
 
 .sr.total{margin-top:4px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--acc) 12%,transparent)}.sr.total span{color:var(--ink);font-weight:700}
@@ -241,4 +254,4 @@ textarea{width:100%;min-height:60px;font:11px/1.3 ui-monospace,monospace}
 @media (max-width:640px){.lrow.cap .row{flex:1 1 100%;justify-content:stretch}.lrow.cap .row button{flex:1 1 100%}}
 
 /* the front: the enemy's share of the world as a bar, enemy from the left */
-.pan.front{margin-bottom:10px}.frontbar{height:10px;background:color-mix(in srgb,var(--acc) 45%,transparent);margin:5px 0;position:relative}.frontbar i{display:block;height:100%;background:var(--bad);border-right:2px solid var(--sheet)}
+.pan.front{margin-bottom:10px}.frontbar{height:10px;background:color-mix(in srgb,var(--acc) 45%,transparent);margin:5px 0;position:relative}.frontbar{display:flex}.frontbar i{display:block;height:100%;border-right:2px solid var(--sheet);flex:none}.frs{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0;font-size:13px}.frs .fr{display:inline-flex;align-items:center;gap:5px}.frs small{color:var(--dim)}

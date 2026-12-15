@@ -55,13 +55,16 @@ export interface Mission {
   squads: EnemySquadPlan[]; rivals: string[]; hunt?: string; story?: number;
   /** Third-force aces expected to break into this battle. */
   third?: string[];
-  /** Who the contract is against when it is not the enemy army: the third force itself. */
-  foe?: 'third';
   piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
   /** What winning this contract gives on top of its pay. `tier` 0 to 2 follows the stars: common, rare, legendary. */
   loot?: { k: 'funds' | 'part' | 'talent'; tier: number };
-  /** The battle that decides the war: an assault on the enemy's last base, or the last stand of your own. */
-  final?: 'attack' | 'defend';
+  /** The battle that decides the war. It comes when the run's contracts are done. */
+  final?: boolean;
+}
+/** A finished life, as it is kept for the lives that follow: in the campaign while a run lasts, and outside it between runs. `aces` are the aces who flew with them at the end. */
+export interface Life {
+  id: string; name: string; title: string; how: string; week: number; nature: string; talents: Record<string, number>; story: { w: number; t: string }[]; kills: number; missions: number; life: number; commander: string;
+  suit?: { lineage: Lineage; gen: number }; aces?: { name: string; rank: number; lineage: Lineage; gen: number; stats: Stats; learned?: string }[];
 }
 /** A choice waiting for the player at the base: a talent for the main character (one of `keys`), or one of the main character's talents for an ace to learn. */
 export type Pick = { kind: 'talent'; keys: string[]; tier: number } | { kind: 'teach'; hero: string; keys: string[] };
@@ -78,6 +81,8 @@ export interface Lead {
   id: string; name: string; since: number; fell?: number; squad?: string; nature?: string; talent?: string;
   /** Talents held, by level (1 to 3). `talent` is the single talent of saves from before talents could be gathered. `life` counts the lives of this line, `heirOf` names the one before. */
   talents?: Record<string, number>; life?: number; heirOf?: string;
+  /** `last`: the custom suit they flew, kept when they are killed. `suit`: the successor machine promised to them, built in the same style and generation as their predecessor's. */
+  last?: { lineage: Lineage; gen: number }; suit?: { lineage: Lineage; gen: number };
   bonds?: Record<string, { name: string; n: number; lost?: number }>; mood?: { k: string; left: number }; story?: { w: number; t: string }[];
   n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
@@ -92,12 +97,16 @@ export interface Campaign {
   lead?: Lead;
   /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
   record?: { blood: number; mercy: number; met: number; hunted: number };
-  /** The front: the share of the world the enemy holds, 0 to 100. At 100 the war is lost, at 0 it is won. `over` is set when either happens. */
-  front?: number; over?: 'won' | 'lost';
-  /** The shares of the world held by the other hostile forces (the third force). `front` is the enemy army's. All of them together at 100 loses the war. */
-  fronts?: Record<string, number>;
-  /** Set when the front has been pushed to one end: only the final battle is left. */
-  final?: 'attack' | 'defend';
+  /** Set when the final battle has been fought. `settled`: the run's points have been paid out and its lives filed. */
+  over?: 'won' | 'lost'; settled?: boolean;
+  /** Set when the run's contracts are done: only the final battle is left. */
+  final?: boolean;
+  /** A run: `len` contracts, then the final battle. `done` counts the contracts taken, `won` the ones won. */
+  run?: { done: number; len: number; won: number };
+  /** The upgrades bought between runs, as they stood when this run began (see campaign/meta.ts). */
+  meta?: Record<string, number>;
+  /** Main characters of this run who were killed before the one who carries on. */
+  past?: Life[];
   /** Choices waiting at the base (see Pick). */
   picks?: Pick[];
 }
@@ -114,8 +123,8 @@ export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;
   hpPct: number; xp?: number; grow?: Stats; x?: number; y?: number;
-  /** The main character in a contract where they cannot die: a shot that would have killed them leaves them alive in the wreck. */
-  lead?: boolean;
+  /** The main character's upgrade bought between runs: squad fire cannot hit them while their Focus is above this share. 0 = none. */
+  evade?: number;
   /** Leaves the battle when badly hurt, having no ship to go back to (third-force aces, whichever side they are fought as). */
   flee?: boolean;
   /** Added to the roll that decides whether a pilot gets out of a destroyed suit alive (the main character in the last story contract). */
@@ -128,7 +137,7 @@ export interface Rec {
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
-  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; gone?: boolean; morale?: number; gen?: number; spared?: boolean; downBy?: Side; rank: number; ups: (keyof Stats)[]; grow: Stats;
+  crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; gone?: boolean; morale?: number; gen?: number; downBy?: Side; rank: number; ups: (keyof Stats)[]; grow: Stats;
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {

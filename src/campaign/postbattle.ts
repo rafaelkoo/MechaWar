@@ -1,8 +1,7 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
 import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
-import { FRONT_KEYS, LOOT_PARTS, frontDrift, frontMove, frontOf, frontSwing, genBoard, hostile, tooEasy } from './missions';
-const FRONT_THE: Record<string, string> = { army: 'The enemy army', third: 'The third force' };
+import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
@@ -38,8 +37,8 @@ function nextTrait(p: Pilot): string | null {
  * handed out in the field (ups); later ones are worked out here from the same growth record.
  * Players keep one free point per rank to place themselves; enemy aces get everything automatically.
  */
-function rankUp(p: Pilot, lines: string[], auto: boolean, battleRank: number, ups: StatKey[]) {
-  const got = [...ups], put = (ks: StatKey[]) => { for (const k of ks) p.stats[k] = Math.min(p.rank >= 5 ? 12 : 10, Math.floor(p.stats[k]) + 1); };
+function rankUp(p: Pilot, lines: string[], auto: boolean, battleRank: number, ups: StatKey[], over = 0) {
+  const got = [...ups], put = (ks: StatKey[]) => { for (const k of ks) p.stats[k] = Math.min((p.rank >= 5 ? 12 : 10) + over, Math.floor(p.stats[k]) + 1); };
   put(ups);
   while (p.rank < 5 && (p.rank < battleRank || p.xp >= RANK_XP[p.rank + 1])) {
     const field = p.rank < battleRank; p.rank++;
@@ -157,7 +156,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         rep.units!.push(line); if (early) line.notes.push('Withdrew early: half XP'); else if (u.withdrew) line.notes.push('Called back on its last suits');
         s.kills += sum(u.rec.kills); s.suits = u.suits + back;
         s.xp = Math.round((s.xp + gain) * (1 - (0.6 * lost) / 5));
-        const mine = !!c.lead && !c.lead.id && c.lead.squad === s.id, fast = mine ? quickMul(c) : 1; // the main character is this squad's pilot on the Road to Ace
+        const mine = !!c.lead && !c.lead.id && c.lead.squad === s.id, fast = (mine ? quickMul(c) : 1) * (1 + 0.25 * (c.meta?.ace ?? 0)); // the main character is this squad's pilot on the Road to Ace
         if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare * fast; s.starKill += u.rec.killXP * roadShare * fast; }
         if (s.elite && u.suits > 0) { // the commander learns from the squad's battles
           const e = s.elite; e.xp = (e.xp ?? 0) + gain; e.lvl ??= 0; e.gains ??= [];
@@ -187,7 +186,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       rep.units!.unshift(line); if (u.rec.dodged) line.notes.push(`dodged ${u.rec.dodged} shots`);
       const hurt = u.injured && !giftOf(c, h, 'tough'), fix = partOf(c, h, 'light'); // what a talent changes: the main character's own, or the one a wingmate was taught
       line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = hurt;
-      rankUp(p, pilots, false, u.rank, u.ups); line.lv1 = p.rank; line.ups = [...u.ups];
+      rankUp(p, pilots, false, u.rank, u.ups, c.meta?.cap ?? 0); line.lv1 = p.rank; line.ups = [...u.ups];
       const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[0] - (u.kia ? 1 : 0));
       if (ft.length) { const n = award(p, ft) + (ft.some(f => f[0] === 'brink') ? giftOf(c, h, 'survivor') : 0) + giftOf(c, h, 'hunter') * u.rec.heroKills.length; p.points += n; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
       const value = suitSpec(p, h.suit).value;
@@ -196,12 +195,11 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         c.memorial.push(`${p.name}, ${RANK_NAMES[p.rank]} — ${p.kills} kills — week ${c.week}`);
         c.heroes = c.heroes.filter(q => q !== h);
         pilots.push(`${p.name} was killed in action. The ${LINEAGES[h.suit.lineage].n} suit was lost with its pilot`);
-        if (c.lead?.id === h.id) { c.lead.fell = c.week; pilots.push(`${p.name} was your main character. Their story ends on the last line`); }
+        if (c.lead?.id === h.id) { c.lead.fell = c.week; c.lead.last = { lineage: h.suit.lineage, gen: h.suit.gen }; pilots.push(`${p.name} was your main character. Their story ends here`); }
         continue;
       }
       if (u.destroyed) { h.suit.repair = 2; h.suit.hpPct = 1; repairs += Math.round(value * 0.5 * fix); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }
       else { repairs += Math.round((1 - u.hpPct) * value * 0.3 * fix); h.suit.hpPct = 1; }
-      if (u.spared) pilots.push(`${p.name} should not have lived through that. They were pulled from the wreck alive`);
       if (hurt) { p.injured = 2; pilots.push(`${p.name} is injured and misses the next mission`); }
       else if (u.injured) pilots.push(`${p.name} was hurt and will fly the next mission anyway`); // the week of the battle counts one down, so 2 keeps them out of next week's mission
     }
@@ -323,18 +321,11 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   c.funds = Math.max(ECON.debtFloor, c.funds + delta); rep.net += delta; // the backers absorb losses beyond the debt limit
   if (m.type !== 'scrap') c.rep = Math.max(0, c.rep + (win ? 1 : -1));
   if (m.story && win && !m.final) c.storyDone = m.story;
-  // The front: winning pushes the enemy back, losing or walking away lets them advance. The week's own advance is added when the week turns.
-  const sw = frontSwing(m), f0 = frontOf(c, sw.force), move = m.final ? 0 : frontMove(c, sw.force, win ? -sw.win : res.outcome === 'draw' ? 0 : sw.lose);
-  // Every third-force ace your army shoots down, in whatever battle, costs it ground.
-  const shot = res.units.filter(u => u.type === 'hero' && u.side !== 0 && u.destroyed && u.downBy === 0 && c.rivals.find(h => h.id === u.ref)?.third).length, back3 = shot ? -frontMove(c, 'third', -shot * ECON.thirdDown) : 0;
-  // The final battle decides the war one way or throws the front back the other. Until it is fought nothing else moves.
+  // A run is a set number of contracts, then one battle that decides the war. Salvage runs count; whatever the result, the contract is spent.
+  const run = (c.run ??= { done: 0, len: ECON.runLen, won: 0 });
   let finale = '';
-  if (m.final && res.outcome !== 'draw') {
-    if (m.final === 'attack') { if (win) { c.over = 'won'; c.won = true; c.front = 0; finale = 'The enemy army is beaten. The war is won'; } else { c.front = ECON.finalBack; finale = `The assault failed. The enemy army took back ${ECON.finalBack}% of the world and the war goes on`; } }
-    else if (win) { c.front = Math.max(0, frontOf(c, 'army') - ECON.finalBack); finale = `The last stand held. The enemy army was thrown back ${ECON.finalBack} and the war goes on`; }
-    else { c.over = 'lost'; finale = 'The last stand fell. The war is lost'; }
-    delete c.final;
-  } else if (!c.final && !c.over && frontOf(c, 'army') <= 0) c.final = 'attack'; // the enemy army is pushed back to its last base
+  if (m.final) { c.over = win ? 'won' : 'lost'; c.won = win; delete c.final; finale = win ? 'The enemy army is beaten. The war is won' : 'The final battle was lost, and the war with it'; }
+  else { run.done++; if (win && m.type !== 'scrap') run.won++; if (!c.over && run.done >= run.len) c.final = true; }
   c.board = c.board.filter(x => x.id !== m.id && (x.type === 'story'));
   // The war record: what this battle adds to it. Blood is what you destroyed and who you killed; Mercy is what you captured and who you let go.
   if (m.type !== 'scrap') {
@@ -352,12 +343,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
   lifeAfter(c, m, res, snap);
   endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));
-  if (m.type !== 'scrap') { // written after the week has turned, so the numbers are the ones on the Missions screen
-    const lines = finale ? [finale] : [`${FRONT_THE[sw.force]} held ${f0.toFixed(1)}% of the world. This contract ${move < 0 ? `pushed them back ${(-move).toFixed(1)}` : move > 0 ? `let them advance ${move.toFixed(1)}` : 'changed nothing'}. After the week they hold ${frontOf(c, sw.force).toFixed(1)}%`];
-    if (back3) lines.push(`The aces you shot down pushed the third force back ${back3.toFixed(1)}`);
-    lines.push(`All hostile forces together hold ${hostile(c).toFixed(1)}%. Your faction holds ${(100 - hostile(c)).toFixed(1)}%`);
-    rep.sections.push({ h: 'The front', lines });
-  }
+  rep.sections.push({ h: 'The war', lines: [finale || (c.final ? `That was contract ${run.done} of ${run.len}. One battle is left: The Last Line` : `That was contract ${run.done} of ${run.len}. ${run.len - run.done} to go before the final battle`)] });
   return rep;
 }
 
@@ -390,10 +376,7 @@ export function endWeek(c: Campaign, rep?: Report, flew: string[] = []) {
   if (c.funds < 0) { give(c, 'spare', ECON.debtSpares); lines.push(`In debt: your backers sent ${ECON.debtSpares} crates of spare suit parts`); }
   if (c.funds < 0 && c.squads.filter(s => s.suits > 0).length < 4 && c.squads.length < ECON.maxSquads) roll(c, r => { const s = newSquad(c, 'A', r); c.squads.push(s); lines.push(`Out of money: your backers lent you ${s.name}, an Assault squad`); });
   c.log.push({ week: c.week, lines, net: rep ? rep.net : -paid }); if (c.log.length > 60) c.log.shift();
-  // The front moves every week, mission or not. At 100 the enemy holds the world and the war is lost; at 0 it is won.
-  if (c.final && !c.over) lines.push(c.final === 'attack' ? 'The enemy army is down to its last base. One battle is left: The Last Line' : 'Hostile forces hold almost everything. One battle is left: The Last Stand');
-  else if (!c.over) { for (const k of FRONT_KEYS) frontMove(c, k, frontDrift(c, k)); if (hostile(c) >= 100) { c.final = 'defend'; lines.push('Hostile forces hold almost everything. One battle is left: The Last Stand'); } else if (frontOf(c, 'army') <= 0) { c.final = 'attack'; lines.push('The enemy army is down to its last base. One battle is left: The Last Line'); } }
-  lifeWeek(c);
+  { const heir = lifeWeek(c); if (heir) { lines.push(heir); rep?.sections.push({ h: 'Main character', lines: [heir, 'They inherit a version of the talents, and will earn a successor machine'] }); } }
   c.week++;
   // The third force: from this week a small group with machines far better than either army's starts breaking into battles and attacking both sides.
   if (c.week >= ECON.thirdWeek && !c.rivals.some(h => h.third)) roll(c, r => { for (let i = 0; i < ECON.thirdStart; i++) { const h = thirdAce(c, r); h.history.push(`Week ${c.week}: first seen with the third force`); c.rivals.push(h); } c.log[c.log.length - 1]?.lines.push('A third force has appeared. It says it will end the war by attacking both armies, and its machines are far better than anything in the field'); });

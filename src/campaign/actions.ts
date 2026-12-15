@@ -2,7 +2,7 @@
 import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS } from '../core/config';
 import { NATURES, Nature, leadPromoted, tell } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
-import { DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
+import { statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec } from './state';
 
 const pay = (c: Campaign, n: number) => (c.funds >= n ? ((c.funds -= n), '') : `Not enough funds (needs ${n.toLocaleString()})`);
 export const refillCost = (s: Squad, gen = 1) => Math.round((5 - s.suits) * (VARIANTS[s.variant].price / 5) * (1 + ECON.genRefill * (gen - 1)));
@@ -106,9 +106,9 @@ export function buildGen3(c: Campaign, h: Hero, lineage: Lineage): string {
   if (h.suit.gen >= 3 || h.suit.pending) return 'This pilot already has a flagship suit or one on order';
   const e = pay(c, ECON.gen3); if (!e) h.suit.pending = { lineage, gen: 3, weeks: ECON.gen3Weeks }; return e;
 }
-export function spendPoint(h: Hero, k: keyof Stats): string {
+export function spendPoint(h: Hero, k: keyof Stats, c?: Campaign): string {
   if (h.pilot.points <= 0) return 'No stat points left';
-  if (h.pilot.stats[k] >= (h.pilot.rank >= 5 ? 12 : 10)) return 'That stat is at its limit';
+  if (h.pilot.stats[k] >= statCap(h.pilot, c)) return 'That stat is at its limit';
   h.pilot.stats[k] = Math.floor(h.pilot.stats[k]) + 1; h.pilot.points--; return '';
 }
 export { STAT_KEYS, GEN, LINEAGES };
@@ -149,7 +149,9 @@ export function promote(c: Campaign, p: Promotion, choice: string): string {
   if (choice === 'elite') { if (s.elite) return 'That squad already has a commander'; s.elite = { name: p.name, co: 5 }; return done(); }
   if (choice === 'new') {
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
-    const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
+    const heirloom = p.lead && c.lead && !c.lead.id ? c.lead.suit : undefined, lin = heirloom?.lineage ?? p.lineage; // a successor's machine follows the one that was lost
+    const h = newHero(c, p.name, 4, ACE_STATS[lin], lin, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
+    if (heirloom) h.suit.gen = Math.max(1, Math.min(3, heirloom.gen)) as typeof h.suit.gen;
     if (p.lead && c.lead && !c.lead.id) leadPromoted(c, h);
     s.xp = Math.round(s.xp * 0.85); return done();
   }

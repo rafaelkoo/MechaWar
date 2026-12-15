@@ -86,13 +86,24 @@ export const GEN = [null, { hp: 1, mob: 0, arm: 0, wl: 0, req: 0, value: 12000 }
   // Gen 4 and 5 exist only once they are unlocked between runs (the Machine generation upgrade). They carry the gear in GEAR_GEN.
   { hp: 1.75, mob: 3, arm: 6, wl: 30, req: 4, value: 110000 }, { hp: 2.1, mob: 4, arm: 8, wl: 40, req: 5, value: 180000 },
   // Gen 6 and later also need a war level won: Gen 5+N opens once war level N has been won. Gen 6 carries the Limiter release.
-  { hp: 2.45, mob: 5, arm: 10, wl: 50, req: 6, value: 260000 }] as const;
+  { hp: 2.45, mob: 5, arm: 10, wl: 50, req: 6, value: 260000 },
+  // Gen 7 to 10: one new system each. The Piloting they need stops rising at +6, so a pilot's stat limit can keep up.
+  { hp: 2.8, mob: 5, arm: 11, wl: 60, req: 6, value: 340000 }, { hp: 3.15, mob: 6, arm: 12, wl: 70, req: 6, value: 430000 },
+  { hp: 3.5, mob: 6, arm: 13, wl: 80, req: 6, value: 530000 }, { hp: 3.9, mob: 7, arm: 14, wl: 90, req: 6, value: 650000 }] as const;
 /** The newest generation the game has. */
 export const GEN_MAX = GEN.length - 1;
 /**
  * Limiter release (Gen 6 and later): for `t` seconds attack +att, defence +def, melee damage ×melee, other damage ×shot, speed ×speed and no heat;
  * then for `after` seconds the suit is spent: attack −xAtt, defence −xDef, speed ×xSpeed. Once per `cd` seconds, counted from the start.
  */
+/** Overdrive (Gen 7): for `t` s speed ×speed, rate of fire ×rof, defence +def, no heat; then Focus drops to `focus` of its pool and speed is ×xSpeed for `after` s. */
+export const OVERDRIVE = { gen: 7, t: 10, cd: 60, speed: 1.8, rof: 1.5, def: 4, after: 6, xSpeed: 0.8, focus: 0.3 };
+/** Neural link (Gen 8, always on): attack and defence +1 above `steps[0]` of the Focus pool, +2 above `steps[1]`. */
+export const NEURAL = { gen: 8, steps: [0.5, 0.8] };
+/** Awakening (Gen 9): once a battle, on its own when the suit falls below `hp` of its health: Focus refilled, attack +att and defence +def for `t` s. */
+export const AWAKEN = { gen: 9, hp: 0.4, t: 20, att: 3, def: 3 };
+/** Resonance field (Gen 10): once a battle, for `t` s within `rad` m of the suit: no ranged shot hits a friendly unit, and enemy units cannot fire. */
+export const RESONANCE = { gen: 10, t: 8, rad: 60 };
 export const LIMITER = { t: 12, after: 8, cd: 45, att: 3, def: 2, melee: 1.4, shot: 1.15, speed: 1.3, xAtt: 1, xDef: 3, xSpeed: 0.7 };
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
 export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5 };
@@ -187,7 +198,7 @@ export const ASSIST = 0.3;
  * Measured with AI-played armies (Dec 2026): 1★ ≈ 11–14k, 2★ ≈ 18–21k, 3★ ≈ 34k all campaign; 4★ and 5★ rise with the weeks as the enemy grows (≈ 75k to 195k).
  */
 export const ECON = {
-  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, runLen: 10, lootFunds: [4000, 10000, 25000], restyle: 20000, genUp: [0, 0, 0, 0, 60000, 100000, 150000], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
+  start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, runLen: 10, lootFunds: [4000, 10000, 25000], restyle: 20000, genUp: [0, 0, 0, 0, 60000, 100000, 150000, 200000, 260000, 330000, 400000], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
   squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxProtos: 2,

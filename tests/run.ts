@@ -837,13 +837,13 @@ import { warLock } from '../src/campaign/meta';
   const bank = blankMeta(); bank.pts = 500; for (let i = 0; i < 4; i++) if (buyMeta(bank, 'forge')) throw new Error('the first four Machine generation levels need no war level');
   if (!buyMeta(bank, 'forge') || !warLock(bank, 'forge') || bank.up.forge !== 4) throw new Error('Gen 6 should need war level 1 won');
   bank.war = 1; if (!buyMeta(bank, 'forge')) throw new Error('winning only the ordinary war should not open Gen 6');
-  bank.war = 2; if (buyMeta(bank, 'forge') || (bank.up.forge as number) !== 5 || warLock(bank, 'forge')) throw new Error('winning war level 1 should open Gen 6');
+  bank.war = 2; if (buyMeta(bank, 'forge') || (bank.up.forge as number) !== 5) throw new Error('winning war level 1 should open Gen 6');
   const c = newCampaign('G6', 0, 7700, false, { forge: 5 }); c.funds = 400000; const sq = c.squads[0]; c.pending.push({ squadId: sq.id, name: 'Kit Arden', path: 'ace', lineage: 'blade' }); promote(c, c.pending[0], 'new');
   const h = c.heroes[0]; h.pilot.stats = { re: 9, pi: 12, sh: 8, me: 9, en: 9, co: 4 };
   { const base = newCampaign('G0', 0, 7700); base.funds = 1e6; base.pending.push({ squadId: base.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'blade' }); promote(base, base.pending[0], 'new');
     const f5 = newCampaign('G0', 0, 7700, false, { forge: 5 }); f5.funds = 1e6; f5.pending.push({ squadId: f5.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'blade' }); promote(f5, f5.pending[0], 'new');
     const p0 = base.heroes[0].pilot.stats.pi, p5 = f5.heroes[0].pilot.stats.pi; if (p5 !== Math.min(10, p0 + 5)) throw new Error(`Machine generation 5 should give a new ace 5 more Piloting: ${p0} then ${p5}`); }
-  if (genCeil(c) !== GEN_MAX || h.suit.gen !== 6 || !suitSpec(h.pilot, h.suit).limiter || suitSpec(h.pilot, { ...h.suit, gen: 5 }).limiter) throw new Error(`Gen 6 custom suits should carry the Limiter release: Gen ${h.suit.gen}`);
+  if (genCeil(c) !== 6 || h.suit.gen !== 6 || !suitSpec(h.pilot, h.suit).limiter || suitSpec(h.pilot, { ...h.suit, gen: 5 }).limiter) throw new Error(`Gen 6 custom suits should carry the Limiter release: Gen ${h.suit.gen}`);
   // in a fight: on, then spent, then the cooldown
   c.rep = 8; genBoard(c); const m = c.board.find(x => x.diff === 2)!, setup = buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes: [h.id] }); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [false, true];
   const G = createBattle(setup), u = G.U.find(q => q.ref === h.id)!; u.ai = false;
@@ -859,6 +859,47 @@ import { warLock } from '../src/campaign/meta';
   u.limCd = 0; if (!useLimiter(G, u)) throw new Error('the limiter should work again after its cooldown');
   parse(JSON.stringify(c));
   console.log(`gen 6: needs war level 1 won; custom suits built as Gen ${h.suit.gen} with ${suitSpec(h.pilot, h.suit).hp} health; limiter attack ${after.a} → ${on.a} on, ${spent.a} spent; defence ${after.d} → ${on.d} on, ${spent.d} spent`);
+}
+
+/* ---------- Gen 7 to 10: overdrive, neural link, awakening, resonance field ---------- */
+import { AWAKEN, NEURAL, OVERDRIVE, RESONANCE } from '../src/core/config';
+import { neural, shoot, useOverdrive, useResonance } from '../src/sim/battle';
+{
+  const bank = blankMeta(); bank.pts = 2000; bank.war = 2; for (let i = 0; i < 5; i++) buyMeta(bank, 'forge');
+  if (bank.up.forge !== 5 || !buyMeta(bank, 'forge')) throw new Error('Gen 7 should need war level 2 won');
+  bank.war = 6; for (let i = 0; i < 4; i++) if (buyMeta(bank, 'forge')) throw new Error('Gen 7 to 10 should open as war levels are won');
+  if ((bank.up.forge as number) !== 9 || GEN_MAX !== 10) throw new Error('Machine generation should stop at Gen 10');
+  const c = newCampaign('G10', 0, 7900, false, { forge: 9 }); c.funds = 1e6; c.pending.push({ squadId: c.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'general' }); promote(c, c.pending[0], 'new');
+  const h = c.heroes[0]; h.pilot.stats = { re: 9, pi: 12, sh: 9, me: 8, en: 9, co: 4 };
+  const sp = suitSpec(h.pilot, h.suit); if (h.suit.gen !== 10 || sp.sgen !== 10 || !sp.limiter || sp.deficit) throw new Error(`Gen 10 custom suit expected: Gen ${h.suit.gen}, short ${sp.deficit}`);
+  c.rep = 8; genBoard(c); const m = c.board.find(x => x.diff === 3)!, setup = buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes: [h.id] }); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [false, true];
+  const G = createBattle(setup), u = G.U.find(q => q.ref === h.id)!; u.ai = false;
+  if (!u.od || !u.nl || !u.aw || !u.rs || !u.lim) throw new Error('a Gen 10 suit should carry all five systems');
+  const foe = G.U.find(q => q.side === 1 && q.type === 'sq')!, w = foe.wp[0].w;
+  const calm = () => { u.stunT = 0; u.headT = 0; u.backT = 0; u.fearOn = false; u.state = 'idle'; };
+  // neural link: Focus decides
+  u.focus = u.maxF; if (neural(u) !== 2) throw new Error('the neural link should give +2 at full Focus'); u.focus = u.maxF * (NEURAL.steps[0] + 0.05); if (neural(u) !== 1) throw new Error('+1 above half Focus'); u.focus = u.maxF * 0.3; if (neural(u) !== 0) throw new Error('nothing at low Focus');
+  // overdrive: defence up, then Focus spent
+  calm(); u.focus = u.maxF; const d0 = defScore(G, u, foe, w); if (!useOverdrive(G, u) || useOverdrive(G, u)) throw new Error('overdrive should start once');
+  if (defScore(G, u, foe, w) - d0 !== OVERDRIVE.def) throw new Error('overdrive should raise defence');
+  u.odT = 1e-4; step(G); if (!(u.odX > 0) || !(u.focus <= u.maxF * OVERDRIVE.focus + 1e-6)) throw new Error('overdrive should leave the pilot spent');
+  // awakening: on its own, once
+  u.odX = 0; calm(); u.focus = u.maxF * 0.2; u.hp = u.max * (AWAKEN.hp - 0.05); step(G);
+  if (!u.awUsed || !(u.awT > 0) || u.focus < u.maxF * 0.9) throw new Error('awakening should start below the health line and refill Focus');
+  const a1 = attScore(G, u, u.wp[0], foe); u.awT = 0; const a0 = attScore(G, u, u.wp[0], foe); if (a1 - a0 !== AWAKEN.att) throw new Error('awakening should raise attack');
+  u.hp = u.max * 0.1; step(G); if (u.awT > 0) throw new Error('awakening should happen once a battle');
+  // resonance field: ranged shots at friends nearby miss, enemies nearby cannot fire
+  u.hp = u.max; calm(); const mate = G.U.find(q => q.side === 0 && q.type === 'sq')!; mate.x = u.x + 10; mate.y = u.y; foe.x = u.x + 30; foe.y = u.y + 5;
+  if (!useResonance(G, u) || useResonance(G, u)) throw new Error('the resonance field should open once a battle');
+  step(G); if (!(foe.silT > 0)) throw new Error('an enemy inside the field should be unable to fire');
+  const gun = G.U.find(q => q.side === 1 && q.type === 'sq' && q !== foe && q.wp.some(x => !x.w.melee))!;
+  gun.x = u.x + 200; gun.y = u.y; let hits = 0; const shots = 40;
+  for (let i = 0; i < shots; i++) { const ok = shoot(G, gun, gun.wp.find(x => !x.w.melee)!, mate); if (ok) hits++; }
+  if (hits) throw new Error(`no ranged shot should hit inside the resonance field: ${hits} of ${shots}`);
+  u.rsT = 1e-4; step(G); let after = 0; for (let i = 0; i < shots; i++) if (shoot(G, gun, gun.wp.find(x => !x.w.melee)!, mate)) after++;
+  if (!after) throw new Error('shots should hit again once the field closes');
+  parse(JSON.stringify(c));
+  console.log(`gen 7-10: Gen 10 suit health ${sp.hp}, Piloting need ${sp.req}; overdrive defence +${OVERDRIVE.def}; neural link 0/1/2; awakening attack ${a0} → ${a1}; resonance field: 0 of ${shots} shots hit inside, ${after} after`);
 }
 
 /* ---------- a rebuilt suit keeps what was fitted; only what the new frame cannot carry comes off, and goes back to the stores ---------- */

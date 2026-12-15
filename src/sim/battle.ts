@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { ABILITY_CD, ASSIST, DT, LIMITER, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { ABILITY_CD, ASSIST, AWAKEN, DT, LIMITER, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -27,6 +27,8 @@ export interface Unit {
   sight: number; repair: number; shield: boolean; elite: boolean; aura: number; rival: boolean; col: string;
   ability: string | null; abLvl: number; abCd: number; abOn: boolean; abT: number;
   /** Limiter release: has it, seconds left on, seconds spent afterwards, cooldown. */ lim: boolean; limT: number; limX: number; limCd: number;
+  /** Gen 7 to 10: overdrive (on, spent, cooldown), neural link, awakening (on, used), resonance field (on, used); `silT` = cannot fire. */
+  od: boolean; odT: number; odX: number; odCd: number; nl: boolean; aw: boolean; awT: number; awUsed: boolean; rs: boolean; rsT: number; rsUsed: boolean; silT: number;
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
   passT: number; passCd: number; px: number; py: number; passHit: number[]; passN: number; passHitN: number;
   grudge: string[]; fear: string[]; adapted: Method[]; tri: Partial<Record<Method, number>>; traits: string[]; shots: number; counterT: number; lastM: Method;
@@ -39,7 +41,7 @@ export interface BattleSetup {
 export interface Battle {
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
   over: { outcome: BattleResult['outcome']; why: string } | null; stance: Stance[]; cmdAI: boolean[]; smart: boolean[]; cmdT: number; visT: number;
-  guards: number; capPlan: number[]; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
+  guards: number; /** Resonance fields opened in this battle (a quick check before looking for one). */ rsOn: number; capPlan: number[]; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
   events: { t: number; army: ArmyDef; msg: string; side?: Side; edge?: 'top' | 'bottom' }[]; duels: Duel[]; blocks: number[][]; holdT: number; limit: number;
 }
 
@@ -78,7 +80,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
-    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
+    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
@@ -101,7 +103,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   if ((d.tri.rifle || 0) >= 3 || (d.tri.sniper || 0) >= 3 || (d.tri.artillery || 0) >= 3) st.sh += 2;
   Object.assign(u, { role: 'ace', ref: d.ref, kind: d.look, rad: 3, arm: sp.arm, tier: sp.tier, mob: sp.mob, speed: sp.walk, boost: sp.boost, st, rank: d.rank, attMod: sp.attMod, defMod: sp.defMod,
     max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield, shieldAll: !!sp.shieldAll, shieldHp: sp.shield ? RULES.shieldHp : 0, shieldMax: sp.shield ? RULES.shieldHp : 0, lockB: sp.lockB,
-    ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, lim: !!sp.limiter, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
+    ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, lim: !!sp.limiter, od: (sp.sgen ?? 0) >= OVERDRIVE.gen, nl: (sp.sgen ?? 0) >= NEURAL.gen, aw: (sp.sgen ?? 0) >= AWAKEN.gen, rs: (sp.sgen ?? 0) >= RESONANCE.gen, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
     rival: d.rival, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
   u.wp = sp.weapons.map(ws => { const w = WEAPONS[ws.id], t = WEAPON_TIER[ws.tier]!, tr = d.tri[w.method] || 0; return wi(w, 1, t.dmg * (tr >= 1 ? 1.15 : 1), t.att + (tr >= 1 ? 1 : 0), tr >= 2 ? 2 : 0); });
@@ -134,7 +136,7 @@ export function createBattle(s: BattleSetup): Battle {
   // stance, cmdAI and smart carry a third entry for the third force: no commander, always attacking
   const G: Battle = {
     t: 0, nid: 0, rng: new RNG(s.seed), U: [], byId: new Map(), FX: [], fx: s.fx ?? false, terr: s.terrain, type: s.type, phase: s.skipDeploy ? 'fight' : 'deploy', over: null,
-    stance: [...(s.stance ?? ['advance', 'advance']), 'allout'], cmdAI: [...(s.cmdAI ?? [false, true]), false], smart: [...(s.smart ?? [true, true]), true], cmdT: 0, visT: 0, guards: 0, capPlan: [-1, -1, -1], msgs: [], prompts: [],
+    stance: [...(s.stance ?? ['advance', 'advance']), 'allout'], cmdAI: [...(s.cmdAI ?? [false, true]), false], smart: [...(s.smart ?? [true, true]), true], cmdT: 0, visT: 0, guards: 0, rsOn: 0, capPlan: [-1, -1, -1], msgs: [], prompts: [],
     cps: (s.cps ?? []).map(c => ({ x: c[0], y: c[1], owner: -1, prog: 0 })), score: [0, 0],
     piles: (s.piles ?? []).map(p => ({ ...p, taken: false, by: 0, prog: 0, glint: false })), banked: [],
     events: [...(s.events ?? [])].sort((a, b) => a.t - b.t), duels: [], blocks: [[], [], []], holdT: s.holdT ?? RULES.holdT, limit: s.type === 'scrap' ? RULES.scrapT : RULES.limit,
@@ -204,6 +206,8 @@ export function attScore(G: Battle, a: Unit, x: WInst, t: Unit): number {
     if (a.traits.includes(w.melee ? 'Duelist' : 'Gunner')) s += 1;
     if (a.abT > 0 && a.ability === 'overwatch' && !w.melee) s += 3;
     if (a.limT > 0) s += LIMITER.att; else if (a.limX > 0) s -= LIMITER.xAtt;
+    if (a.awT > 0) s += AWAKEN.att;
+    s += neural(a);
     if (w.method === 'sniper' && (a.tri.sniper || 0) >= 2 && a.firedT <= 0) s += 6; // tailor-made rifle: the first shot from a quiet gun
     if (w.method === 'artillery' && (a.tri.artillery || 0) >= 2) s += 1;
   }
@@ -220,6 +224,9 @@ export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon): number {
     if (t.state === 'returning') d -= RULES.retreatDef;
     if (t.abOn && t.ability === 'siege') d -= 2;
     if (t.limT > 0) d += LIMITER.def; else if (t.limX > 0) d -= LIMITER.xDef;
+    if (t.odT > 0) d += OVERDRIVE.def;
+    if (t.awT > 0) d += AWAKEN.def;
+    d += neural(t);
     if (t.traits.includes('Survivor') && t.hp < t.max / 2) d += 1;
   }
   if (t.adapted.includes(w.method)) d += 2;
@@ -331,7 +338,8 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
   t.underT = 0; if (t.type === 'ship') t.att.set(a.id, G.t);
   if (t.type === 'hero') t.rec.shotAt++;
   const untouched = t.evade > 0 && a.type === 'sq' && t.focus > t.maxF * t.evade; // bought between runs: squads cannot hit this pilot while their Focus holds
-  const hit = G.rng.next() < p && !untouched, base = w.dmg * x.dmg * (opt.mult || 1) * (a.abOn && a.ability === 'siege' ? 1.5 : 1) * (a.limT > 0 ? (w.melee ? LIMITER.melee : LIMITER.shot) : 1);
+  const field = !w.melee && G.rsOn > 0 && G.U.some(f => f.rsT > 0 && f.side === t.side && targetable(f) && d2(f, t) < RESONANCE.rad); // a resonance field turns every ranged shot aside
+  const hit = G.rng.next() < p && !untouched && !field, base = w.dmg * x.dmg * (opt.mult || 1) * (a.abOn && a.ability === 'siege' ? 1.5 : 1) * (a.limT > 0 ? (w.melee ? LIMITER.melee : LIMITER.shot) : 1);
   if (G.fx && (w.rof <= 3 || G.rng.next() < 0.3)) {
     const j = hit ? 0 : 10;
     fx(G, { k: w.melee ? 'slash' : 'shot', x: a.x, y: a.y, x2: t.x + (G.rng.next() - 0.5) * j * 2, y2: t.y + (G.rng.next() - 0.5) * j * 2, ttl: w.melee ? 0.25 : 0.16, col: w.col });
@@ -431,7 +439,7 @@ function lockTargets(G: Battle, a: Unit, x: WInst, n: number): Unit[] {
  */
 function fireLock(G: Battle, a: Unit, x: WInst) {
   const w = x.w; if (x.ammo <= 0 || (a.jamT > 0 && x === a.wp[0])) return;
-  x.carry = Math.min(1, x.carry + w.rof * (a.hot ? 0.5 : 1) * DT); if (x.carry < 1) return;
+  x.carry = Math.min(1, x.carry + w.rof * (a.hot ? 0.5 : 1) * (a.odT > 0 ? OVERDRIVE.rof : 1) * DT); if (x.carry < 1) return;
   const ts = lockTargets(G, a, x, locks(a)); if (!ts.length) return;
   let n = ts.length;
   if (w.focus) { const cost = w.focus * (a.lockB > 0 ? RULES.lockFrame : 1); n = Math.max(1, Math.min(n, 1 + Math.floor(Math.max(0, a.focus - a.maxF * RULES.lockKeep) / cost))); a.focus -= (n - 1) * cost; } // a Multi-lock frame's own lock computer halves the strain
@@ -439,7 +447,7 @@ function fireLock(G: Battle, a: Unit, x: WInst) {
   for (let i = 0, m = Math.max(w.salvo || 1, n); i < m; i++) { const t = ts[i % n]; if (targetable(t)) shoot(G, a, x, t); }
 }
 function fire(G: Battle, a: Unit) {
-  if (!targetable(a) || a.routing || a.stunT > 0 || (a.type === 'turret' && !a.awake) || (a.abOn && a.ability === 'transform')) return;
+  if (!targetable(a) || a.routing || a.stunT > 0 || a.silT > 0 || (a.type === 'turret' && !a.awake) || (a.abOn && a.ability === 'transform')) return;
   const unit = a.type === 'sq' || a.type === 'hero';
   if (unit) a.engaged = engagedBy(G, a);
   if (a.type === 'ship') { shipGuns(G, a); return; }
@@ -453,7 +461,7 @@ function fire(G: Battle, a: Unit) {
     if (a.jamT > 0 && x === a.wp[0]) continue; // main weapon jammed by a support squad
     if (melee ? !w.melee : w.melee || !inRange(G, a, x, t, ed)) continue;
     if ((w.still && a.moving) || x.ammo <= 0) continue;
-    x.carry += n * w.rof * (a.hot ? 0.5 : 1) * DT;
+    x.carry += n * w.rof * (a.hot ? 0.5 : 1) * (a.odT > 0 ? OVERDRIVE.rof : 1) * DT;
     let k = 0;
     while (x.carry >= 1 && k < 25 && x.ammo > 0) {
       x.carry--; k++; x.ammo--;
@@ -515,6 +523,7 @@ function move(G: Battle, u: Unit) {
   if (u.slowT > 0 || u.backT > 0) sp *= 0.7;
   if (u.hot) sp *= 0.5;
   if (u.limT > 0) sp *= LIMITER.speed; else if (u.limX > 0) sp *= LIMITER.xSpeed;
+  if (u.odT > 0) sp *= OVERDRIVE.speed; else if (u.odX > 0) sp *= OVERDRIVE.xSpeed;
   if (inWater(G.terr, u.x, u.y)) sp *= 0.5; else if (inForest(G.terr, u.x, u.y)) sp *= 0.8;
   const m = u.rad * 0.6 + 2;
   u.moving = hyp(tx - u.x, ty - u.y) > 1.5;
@@ -638,6 +647,10 @@ function heroTick(G: Battle, h: Unit) {
   if (h.repair) h.hp = Math.min(h.max, h.hp + h.repair * DT);
   if (h.abCd > 0) h.abCd -= DT; if (h.abT > 0) h.abT -= DT; if (h.counterT > 0) h.counterT -= DT;
   if (h.limCd > 0) h.limCd -= DT; if (h.limX > 0) h.limX -= DT;
+  if (h.odCd > 0) h.odCd -= DT; if (h.odX > 0) h.odX -= DT; if (h.awT > 0) h.awT -= DT;
+  if (h.odT > 0) { h.heat = 0; h.hot = false; if ((h.odT -= DT) <= 0) { h.odT = 0; h.odX = OVERDRIVE.after; h.focus = Math.min(h.focus, h.maxF * OVERDRIVE.focus); fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE SPENT', ttl: 1.2, col: '#fb923c' }); } }
+  if (h.aw && !h.awUsed && h.hp < h.max * AWAKEN.hp && targetable(h)) { h.awUsed = true; h.awT = AWAKEN.t; h.focus = h.maxF; fx(G, { k: 'txt', x: h.x, y: h.y, s: 'AWAKENING', ttl: 1.6, col: '#fde047' }); msg(G, `${h.name} has awakened`); }
+  if (h.rsT > 0) { for (const e of G.U) if (e.side !== h.side && e.type !== 'ship' && targetable(e) && d2(e, h) < RESONANCE.rad) e.silT = Math.max(e.silT, 0.3); if ((h.rsT -= DT) <= 0) { h.rsT = 0; G.rsOn--; } }
   if (h.limT > 0) { h.heat = 0; h.hot = false; if ((h.limT -= DT) <= 0) { h.limT = 0; h.limX = LIMITER.after; fx(G, { k: 'txt', x: h.x, y: h.y, s: 'LIMITER SPENT', ttl: 1.2, col: '#fb923c' }); } }
   if (h.state === 'returning') {
     if (!s) { h.state = 'idle'; return; }
@@ -659,6 +672,20 @@ function heroTick(G: Battle, h: Unit) {
 }
 
 /* ---------- hero abilities ---------- */
+/** Overdrive (Gen 7 and later): far faster, firing faster and hard to hit for a few seconds, then the pilot's Focus is spent. */
+export function useOverdrive(G: Battle, h: Unit): boolean {
+  if (!h.od || h.odCd > 0 || h.odT > 0 || h.odX > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
+  h.odT = OVERDRIVE.t; h.odCd = OVERDRIVE.cd; h.heat = 0; h.hot = false; h.firedT = 5;
+  fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE', ttl: 1.4, col: '#f472b6' }); return true;
+}
+/** Resonance field (Gen 10): once a battle, nothing fired from range hits a friendly unit near the suit, and nearby enemies cannot fire. */
+export function useResonance(G: Battle, h: Unit): boolean {
+  if (!h.rs || h.rsUsed || !targetable(h) || h.state === 'docked') return false;
+  h.rsUsed = true; h.rsT = RESONANCE.t; G.rsOn++; h.firedT = 5;
+  fx(G, { k: 'txt', x: h.x, y: h.y, s: 'RESONANCE FIELD', ttl: 1.6, col: '#a7f3d0' }); msg(G, `${h.name} opens a resonance field`); return true;
+}
+/** Neural link (Gen 8 and later): the suit answers the pilot's mind, so a clear head (high Focus) fights better. */
+export const neural = (u: Unit) => (u.nl && u.maxF ? (u.focus >= u.maxF * NEURAL.steps[1] ? 2 : u.focus >= u.maxF * NEURAL.steps[0] ? 1 : 0) : 0);
 /** Limiter release (Gen 6 and later): a short burst far past the suit's limits, then a spell when it is spent. */
 export function useLimiter(G: Battle, h: Unit): boolean {
   if (!h.lim || h.limCd > 0 || h.limT > 0 || h.limX > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
@@ -744,7 +771,7 @@ function jam(G: Battle, u: Unit) {
 function upkeep(G: Battle, u: Unit) {
   if (u.type === 'ship') return;
   u.underT += DT;
-  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT', 'jamT'] as const) if (u[k] > 0) u[k] -= DT;
+  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT', 'jamT', 'silT'] as const) if (u[k] > 0) u[k] -= DT;
   if (u.type === 'turret') { if (!u.awake && alive(u)) u.awake = G.U.some(o => o.side === 0 && targetable(o) && d2(o, u) < 90); return; }
   if (u.type === 'hero') heroTick(G, u);
   if (!targetable(u)) return;

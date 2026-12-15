@@ -14,12 +14,17 @@ export interface MetaDef {
 export const EVADE = [0, 0.6, 0.4, 0.2];
 /** What the main character is born as, by the level of the Bloodline upgrade. Everyone starts as an ordinary person. */
 export const ORIGINS = ['Natural', 'Enhanced', 'Coordinator', 'Awakened', 'Innovator', 'True Innovator'];
+/** What each generation adds, in a sentence. Gen 6 and later need a war level won: Gen 5+N needs war level N. */
+export const GEN_NEW: Record<number, string> = {
+  4: 'Unlocks Gen 4 gear: blade drones, barrier drones, rending claws.', 5: 'Unlocks Gen 5 gear: beam drones, the tail blade.',
+  6: 'Gen 6 suits carry the Limiter release.', 7: 'Gen 7 suits add Overdrive.', 8: 'Gen 8 suits add the Neural link.', 9: 'Gen 9 suits add Awakening.', 10: 'Gen 10 suits add the Resonance field.',
+};
 export const META: Record<string, MetaDef> = {
   funds: { n: 'War chest', cost: [2, 3, 4, 5, 6], d: l => `The army starts with ${(l * 10000).toLocaleString()} more funds.` },
   len: { n: 'Longer war', cost: [4, 6, 8], d: l => `${l * 2} more contracts before the final battle.` },
   ace: { n: 'Fast track', cost: [3, 5, 7], d: l => `Road to Ace progress ${l * 25}% faster for every squad.` },
   gen: { n: 'Newer suits', cost: [10, 20], d: l => `Every squad starts in Gen ${l + 1} suits.` },
-  forge: { n: 'Machine generation', cost: [6, 10, 16, 24, 34], needWar: [0, 0, 0, 0, 1], d: l => `Custom suits are built as Gen ${l + 1}, and every new ace's Piloting is ${l} higher.${l === 3 ? ' Unlocks Gen 4 gear: blade drones, barrier drones, rending claws.' : l === 4 ? ' Unlocks Gen 5 gear: beam drones, the tail blade.' : l === 5 ? ' Gen 6 suits carry the Limiter release.' : ''}` },
+  forge: { n: 'Machine generation', cost: [6, 10, 16, 24, 34, 46, 60, 76, 94], needWar: [0, 0, 0, 0, 1, 2, 3, 4, 5], d: l => `Custom suits are built as Gen ${l + 1}, and every new ace's Piloting is ${l} higher.${GEN_NEW[l + 1] ? ' ' + GEN_NEW[l + 1] : ''}` },
   stat: { n: 'Bloodline', cost: [4, 6, 8, 10, 12], d: l => `${ORIGINS[l]}: the main character's six stats are ${l} higher when they become an Ace.` },
   cap: { n: 'Beyond the limit', cost: [6, 8, 10, 12], d: l => `Your pilots' stats can go ${l} above the usual limit.` },
   evade: { n: 'Untouchable', cost: [8, 12, 16], d: l => `Squads cannot hit the main character while their Focus is above ${Math.round(EVADE[l] * 100)}%. Enemy aces still can.` },

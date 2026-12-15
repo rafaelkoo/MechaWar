@@ -100,7 +100,6 @@ function join(c: Campaign, p: Promotion, choice: string): string {
   if (choice === 'stay') return done();
   if (choice === 'elite') { const s = joinSquad(c); if (!s) return 'Every squad already has a commander'; s.elite = { name: p.name, co: 5 }; return done(); }
   if (choice === 'new') {
-    if (c.heroes.length >= c.hq) return `Headquarters level ${c.hq} supports ${c.hq} custom suits — upgrade it first`;
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
     const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.history.push(story); c.heroes.push(h); return done();
   }
@@ -113,7 +112,6 @@ export function promote(c: Campaign, p: Promotion, choice: string): string {
   if (!s || choice === 'stay') return done();
   if (choice === 'elite') { if (s.elite) return 'That squad already has a commander'; s.elite = { name: p.name, co: 5 }; return done(); }
   if (choice === 'new') {
-    if (c.heroes.length >= c.hq) return `Headquarters level ${c.hq} supports ${c.hq} custom suits — upgrade it first`;
     const e = pay(c, NEW_SUIT_COST); if (e) return e;
     const h = newHero(c, p.name, 4, ACE_STATS[p.lineage], p.lineage, FACTION_COLS[c.heroes.length % FACTION_COLS.length], false); h.pilot.path = p.path; c.heroes.push(h);
     s.xp = Math.round(s.xp * 0.85); return done();

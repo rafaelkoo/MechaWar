@@ -181,9 +181,9 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         pilots.push(`${p.name} was killed in action. The ${LINEAGES[h.suit.lineage].n} suit was lost with its pilot`);
         continue;
       }
-      if (u.destroyed) { h.suit.repair = 1; h.suit.hpPct = 1; repairs += Math.round(value * 0.5); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }
+      if (u.destroyed) { h.suit.repair = 2; h.suit.hpPct = 1; repairs += Math.round(value * 0.5); pilots.push(`${p.name}'s suit was ${u.crashed ? 'wrecked in a crash landing' : 'destroyed'} — rebuilt by the week after next`); }
       else { repairs += Math.round((1 - u.hpPct) * value * 0.3); h.suit.hpPct = 1; }
-      if (u.injured) { p.injured = 1; pilots.push(`${p.name} is injured and misses the next mission`); }
+      if (u.injured) { p.injured = 2; pilots.push(`${p.name} is injured and misses the next mission`); } // the week of the battle counts one down, so 2 keeps them out of next week's mission
     }
     // Enemy aces: they grow, get hurt, die or come back changed.
     for (const u of res.units.filter(x => x.side === 1 && x.type === 'hero')) {
@@ -203,7 +203,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         continue;
       }
       if (u.destroyed) {
-        p.injured = 1; const d = res.duels.find(x => x.lose === h.id);
+        p.injured = 2; const d = res.duels.find(x => x.lose === h.id);
         if (!d) { const s = scar(h, null, u.lastM, 'destroyed', r); if (s) { h.last = s; h.history.push(`Week ${c.week}: shot down, ${s}`); riv.push(`${p.name} was shot down but ejected, and ${s}.`); } else riv.push(`${p.name} was shot down but ejected.`); }
       }
     }
@@ -289,22 +289,27 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   c.board = c.board.filter(x => x.id !== m.id && (x.type === 'story'));
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
-  endWeek(c, rep);
+  endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));
   return rep;
 }
 
-/** The week's fixed bill, and the war budget the faction pays towards it: the squads' own wages. Commanders and aces are the player's own cost. */
-export const weeklyCost = (c: Campaign) => {
+/** What an ace is paid for one mission flown. */
+export const aceWage = (h: Hero) => ECON.heroWage[h.pilot.rank];
+/**
+ * The week's bill, and the war budget the faction pays towards it: the squads' own wages. Commanders and aces are the player's own cost.
+ * Aces are paid by the mission: only those in `flew` (the aces who went out this week) draw a wage. `wages` is squads and commanders, `aces` the aces' pay.
+ */
+export const weeklyCost = (c: Campaign, flew: string[] = []) => {
   const squads = sum(c.squads.map(s => Math.round((ECON.squadWage[s.rank] * s.suits) / 5)));
-  return { wages: squads + sum(c.squads.map(s => (s.elite ? ECON.eliteWage : 0))) + sum(c.heroes.map(h => ECON.heroWage[h.pilot.rank])), upkeep: ECON.upkeep, budget: Math.round(squads * ECON.budget) };
+  return { wages: squads + sum(c.squads.map(s => (s.elite ? ECON.eliteWage : 0))), aces: sum(c.heroes.filter(h => flew.includes(h.id)).map(aceWage)), upkeep: ECON.upkeep, budget: Math.round(squads * ECON.budget) };
 };
 /** Wages, upkeep, timers, a fresh board and shop. Also the safety net when the money runs out. */
-export function endWeek(c: Campaign, rep?: Report) {
-  const w = weeklyCost(c), lines: string[] = [];
+export function endWeek(c: Campaign, rep?: Report, flew: string[] = []) {
+  const w = weeklyCost(c, flew), lines: string[] = [];
   // Wages can only push the army a little way into debt; past that they are deferred, so mission income goes into rebuilding.
-  const owed = w.wages + w.upkeep - w.budget, before = c.funds; c.funds = Math.max(Math.min(c.funds, ECON.wageFloor), c.funds - owed);
+  const owed = w.wages + w.aces + w.upkeep - w.budget, before = c.funds; c.funds = Math.max(Math.min(c.funds, ECON.wageFloor), c.funds - owed);
   const paid = before - c.funds;
-  if (rep) { rep.costs.push(['Wages', -w.wages], ['Mothership upkeep', -w.upkeep]); if (w.budget) rep.costs.push(['War budget from your faction', w.budget]); if (paid < owed) rep.costs.push(['Wages deferred (in debt)', owed - paid]); rep.net -= paid; lines.push(`${rep.title}: ${rep.outcome}`); }
+  if (rep) { rep.costs.push(['Wages', -w.wages]); if (w.aces) rep.costs.push(['Aces who flew this mission', -w.aces]); rep.costs.push(['Mothership upkeep', -w.upkeep]); if (w.budget) rep.costs.push(['War budget from your faction', w.budget]); if (paid < owed) rep.costs.push(['Wages deferred (in debt)', owed - paid]); rep.net -= paid; lines.push(`${rep.title}: ${rep.outcome}`); }
   else lines.push('Rested for the week');
   for (const h of [...c.heroes, ...c.rivals]) {
     if (h.pilot.injured > 0) h.pilot.injured--;

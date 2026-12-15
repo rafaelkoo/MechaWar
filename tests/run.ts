@@ -32,7 +32,7 @@ function campaign(seed: number, weeks: number, verbose: boolean) {
   const out: Record<string, number> = {};
   for (let w = 0; w < weeks; w++) {
     for (const s of c.squads) if (s.suits < 5) refill(c, s);
-    for (const p of [...c.pending]) if (promote(c, p, p.path === 'ace' ? 'new' : 'elite')) { if (upgradeHQ(c) || promote(c, p, 'new')) promote(c, p, 'stay'); }
+    for (const p of [...c.pending]) { if (p.path === 'ace' && c.heroes.length >= c.hq) upgradeHQ(c); if (promote(c, p, p.path === 'ace' ? 'new' : 'elite')) promote(c, p, 'stay'); }
     for (const h of c.heroes) { while (h.pilot.points > 0) if (spendPoint(h, STAT_KEYS[(h.pilot.points + w) % 5])) break; if (gen2Ready(h) && c.funds > 40000) upgradeGen2(c, h, lineageOf(h.pilot.profile), false); }
     if (c.bpOffer && c.funds > 200000 && c.heroes[0]) { const l = c.bpOffer; buyBlueprint(c); buildGen3(c, c.heroes[0], l); }
     while (c.funds > 25000 && c.squads.length < 14) buySquad(c, (['A', 'M', 'H', 'S', 'B', 'T'] as const)[c.squads.length % 6]);
@@ -333,12 +333,25 @@ import { endWeek, weeklyCost } from '../src/campaign/postbattle';
 
 /* ---------- the faction's war budget pays the squads' own wages; commanders and aces stay the player's cost ---------- */
 {
-  const c = newCampaign('Budget', 0, 6060, true), w = weeklyCost(c);
-  const squads = c.squads.reduce((n, s) => n + Math.round((ECON.squadWage[s.rank] * s.suits) / 5), 0), own = c.squads.filter(s => s.elite).length * ECON.eliteWage + c.heroes.reduce((n, h) => n + ECON.heroWage[h.pilot.rank], 0);
-  if (w.budget !== squads || w.wages !== squads + own || !(own > 0)) throw new Error(`the war budget should equal the squads' own wages: budget ${w.budget}, squads ${squads}, wages ${w.wages}`);
-  const before = c.funds; endWeek(c);
-  if (before - c.funds !== own + ECON.upkeep) throw new Error(`a week should cost the player only commanders, aces and upkeep: paid ${before - c.funds}, expected ${own + ECON.upkeep}`);
-  console.log(`war budget: wages ${w.wages}, of which the faction pays ${w.budget}; the player paid ${before - c.funds} for the week (commanders, aces, upkeep)`);
+  const c = newCampaign('Budget', 0, 6060, true), ids = c.heroes.map(h => h.id), w = weeklyCost(c, ids);
+  const squads = c.squads.reduce((n, s) => n + Math.round((ECON.squadWage[s.rank] * s.suits) / 5), 0), cmd = c.squads.filter(s => s.elite).length * ECON.eliteWage, aces = c.heroes.reduce((n, h) => n + ECON.heroWage[h.pilot.rank], 0);
+  if (w.budget !== squads || w.wages !== squads + cmd || w.aces !== aces || !(aces > 0) || weeklyCost(c).aces !== 0) throw new Error(`the war budget should equal the squads' own wages, and aces should be counted only when they fly: budget ${w.budget}, squads ${squads}, wages ${w.wages}, aces ${w.aces}`);
+  // aces are paid by the mission: a week at the base costs commanders and upkeep only; a week in which they fly adds their pay
+  const before = c.funds; endWeek(c); const rest = before - c.funds, mid = c.funds; endWeek(c, undefined, ids); const flew = mid - c.funds;
+  if (rest !== cmd + ECON.upkeep || flew !== cmd + aces + ECON.upkeep) throw new Error(`a week at the base should cost commanders and upkeep (${cmd + ECON.upkeep}), a week flying should add the aces (${aces}): paid ${rest} and ${flew}`);
+  // Headquarters sets how many aces fly in one mission, not how many you keep
+  c.hq = 1; const extra = newHero(c, 'Lena Holt', 4, { re: 7, pi: 6, sh: 8, me: 4, en: 6, co: 3 }, 'general', '#0ff', false); c.heroes.push(extra); genBoard(c);
+  const m = c.board.find(x => x.type !== 'scrap')!, setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: c.heroes.map(h => h.id) });
+  if (setup.armies[0].heroes.length !== 1) throw new Error(`Headquarters level 1 should let one ace fly, however many are kept: ${setup.armies[0].heroes.length}`);
+  c.pending.push({ squadId: c.squads[0].id, name: 'Rook Vance', path: 'ace', lineage: 'general' }); c.funds = 50000;
+  if (promote(c, c.pending[0], 'new') || c.heroes.length !== 3) throw new Error('a promotion should not be refused for lack of Headquarters places');
+  // an injured pilot, and a destroyed suit, really miss the next mission
+  const setup2 = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes: [c.heroes[0].id] }); setup2.fx = false; setup2.skipDeploy = true;
+  const res = result(createBattle(setup2)); res.outcome = 'lose'; const hu = res.units.find(x => x.ref === c.heroes[0].id)!; Object.assign(hu, { destroyed: true, injured: true }); hu.rec.part = true;
+  const hurt = c.heroes[0]; applyResult(c, m, res);
+  if (heroReady(hurt) || hurt.pilot.injured !== 1 || hurt.suit.repair !== 1) throw new Error(`an injured ace with a destroyed suit should miss the next mission: injured ${hurt.pilot.injured}, repair ${hurt.suit.repair}`);
+  endWeek(c); if (!heroReady(hurt)) throw new Error('and should be back the week after');
+  console.log(`war budget: wages ${w.wages} of which the faction pays ${w.budget}; a week at the base cost the player ${rest}, a week with the aces flying ${flew}; Headquarters level 1 flies 1 ace of ${c.heroes.length} kept; an injured ace missed one mission`);
 }
 
 /* ---------- capture missions: the army goes for two points in two groups, and repair, sniper and artillery squads stay behind the point ---------- */

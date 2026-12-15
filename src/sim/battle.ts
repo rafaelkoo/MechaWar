@@ -22,7 +22,7 @@ export interface Unit {
   focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number; wx: number; wy: number; wgx: number; wgy: number; wT: number;
   order: { k: 'attack'; t: Unit } | null; target: Unit | null; fireT: Unit | null; chase: { t: Unit; minD: number; minT: number } | null;
   ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; pulled: boolean; shieldHp: number; shieldMax: number; guard: Unit | null; guardT: number; guardCd: number; gen: number; xp0: number; max0: number; suitHp: number; grow: Stats; ups: StatKey[]; spot: { x: number; y: number; tid: number; until: number } | null;
-  firedT: number; underT: number; flankT: number; flankL: number; headT: number; backT: number; slowT: number; stunT: number; aiT: number; scanT: number;
+  firedT: number; jamT: number; jamCd: number; jamN: number; underT: number; flankT: number; flankL: number; headT: number; backT: number; slowT: number; stunT: number; aiT: number; scanT: number;
   engaged: boolean; auraOn: boolean; fearOn: boolean; awake: boolean;
   sight: number; repair: number; shield: boolean; elite: boolean; aura: number; rival: boolean; col: string;
   ability: string | null; abLvl: number; abCd: number; abOn: boolean; abT: number;
@@ -74,7 +74,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     rad: 10, speed: 0, boost: 0, moving: false, wp: [], arm: 0, tier: 1, mob: 0, st: { re: 3, pi: 3, sh: 3, me: 3, en: 3, co: 0 }, rank: 1,
     attMod: 0, defMod: 0, hp: 1, max: 1, suits: [], morale: 100, routing: false, routs: 0, rallyT: 0, gone: false, dead: false, kia: false, ejected: false, crashed: false, injured: false, eliteKia: false,
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
-    ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, shieldHp: 0, shieldMax: 0, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
+    ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, shieldHp: 0, shieldMax: 0, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1], rec: newRec(), canT: 2,
@@ -418,6 +418,7 @@ function fire(G: Battle, a: Unit) {
   const ed = effD(a, t), melee = a.wp.some(x => x.w.melee && ed <= x.w.rng), n = a.type === 'sq' ? nAlive(a) : 1;
   for (const x of a.wp) {
     const w = x.w;
+    if (a.jamT > 0 && x === a.wp[0]) continue; // main weapon jammed by a support squad
     if (melee ? !w.melee : w.melee || !inRange(G, a, x, t, ed)) continue;
     if ((w.still && a.moving) || x.ammo <= 0) continue;
     x.carry += n * w.rof * (a.hot ? 0.5 : 1) * DT;
@@ -668,11 +669,37 @@ function levelTick(G: Battle, u: Unit) {
   for (const o of G.U) if (o.side === u.side && o.type === 'sq' && alive(o) && d2(o, u) < 80) o.morale = Math.min(100, o.morale + 8); // the unit next to you just proved itself
 }
 
+/**
+ * Support squads work on the nearest enemy every few seconds: jam its legs (slow), jam its main weapon, or fire a flash shell that
+ * blinds whatever stands where it lands, friend or foe. Each effect has to get past the target's Reaction. This is how a support squad earns experience.
+ */
+function jam(G: Battle, u: Unit) {
+  let t: Unit | null = null, bd = RULES.jamRange;
+  for (const e of G.U) { if (e.side === u.side || (e.type !== 'sq' && e.type !== 'hero') || !targetable(e) || !e.vis[u.side]) continue; const d = d2(u, e); if (d < bd) { bd = d; t = e; } }
+  if (!t) { u.jamCd = 1; return; }
+  u.jamCd = RULES.jamCd; u.firedT = 5;
+  const kind = t.role === 'melee' || t.wp[0]?.w.melee ? 'slow' : t.role === 'sniper' || t.role === 'artillery' ? 'blind' : (['jam', 'slow', 'blind'] as const)[u.jamN % 3];
+  u.jamN++;
+  const land = (o: Unit, k: 'slow' | 'blind' | 'jam') => {
+    if (G.rng.next() >= curve(u.st.sh + RULES.jamAtt - o.st.re)) return;
+    if (k === 'slow') o.slowT = Math.max(o.slowT, RULES.jamSlow); else if (k === 'blind') o.headT = Math.max(o.headT, RULES.jamBlind); else o.jamT = Math.max(o.jamT, RULES.jamWeapon);
+    o.lastHit.set(u.id, G.t); u.rec.assistXP += RULES.jamXP * (o.type === 'hero' ? 2 : 1); u.rec.part = true; u.grow.sh += 30; u.rec.jams = (u.rec.jams || 0) + 1;
+    fx(G, { k: 'txt', x: o.x, y: o.y, s: k === 'slow' ? 'LEGS JAMMED' : k === 'blind' ? 'BLINDED' : 'WEAPON JAMMED', ttl: 1, col: '#c4b5fd' });
+  };
+  if (kind !== 'blind') { fx(G, { k: 'trail', x: u.x, y: u.y, x2: t.x, y2: t.y, ttl: 0.3, col: '#c4b5fd' }); land(t, kind); return; }
+  const lx = t.x + G.rng.range(-RULES.flashScatter, RULES.flashScatter), ly = t.y + G.rng.range(-RULES.flashScatter, RULES.flashScatter);
+  fx(G, { k: 'boom', x: lx, y: ly, r: RULES.flashR, ttl: 0.35 });
+  for (const o of G.U) {
+    if ((o.type !== 'sq' && o.type !== 'hero') || !targetable(o) || hyp(o.x - lx, o.y - ly) > RULES.flashR + o.rad) continue;
+    if (o.side !== u.side) land(o, 'blind');
+    else if (o !== u) { o.headT = Math.max(o.headT, RULES.jamBlind / 2); fx(G, { k: 'txt', x: o.x, y: o.y, s: 'BLINDED', ttl: 1, col: '#fca5a5' }); } // the flash does not care whose eyes they are
+  }
+}
 /* ---------- per-tick upkeep: morale, heat, supply, repairs, scrap ---------- */
 function upkeep(G: Battle, u: Unit) {
   if (u.type === 'ship') return;
   u.underT += DT;
-  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT'] as const) if (u[k] > 0) u[k] -= DT;
+  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT', 'jamT'] as const) if (u[k] > 0) u[k] -= DT;
   if (u.type === 'turret') { if (!u.awake && alive(u)) u.awake = G.U.some(o => o.side === 0 && targetable(o) && d2(o, u) < 90); return; }
   if (u.type === 'hero') heroTick(G, u);
   if (!targetable(u)) return;
@@ -699,6 +726,7 @@ function upkeep(G: Battle, u: Unit) {
     let q: SuitRT | null = null; for (const x of o.suits) if (!x.dead && x.hp < x.max && (!q || x.hp < q.hp)) q = x;
     if (q) { const h = Math.min(q.max - q.hp, u.repair * DT); q.hp += h; u.rec.assistXP += h * RULES.repairXP; u.grow.en += h * 0.4; u.grow.re += h * 0.4; u.rec.part = true; }
   }
+  if (u.role === 'support' && !u.routing && !u.withdraw && G.phase === 'fight' && (u.jamCd -= DT) <= 0) jam(G, u);
   const k = u.auraOn ? 0.5 : 1;
   if (u.flankT > 0) { u.morale -= u.flankL * DT * k; if ((u.flankT -= DT) <= 0) u.flankL = 0; }
   for (const e of G.U) if (e.type === 'hero' && e.side !== u.side && targetable(e) && d2(u, e) < 50) { u.morale -= RULES.moraleAce * DT * k; break; }

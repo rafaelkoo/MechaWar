@@ -49,6 +49,19 @@ const scarTip = (q: Pilot['scars'][number]) => q.k === 'adapted' ? `Adapted vs $
   : q.k === 'augmented' ? 'Augmented\nReaction +2, Endurance −2. Already counted in the stats.'
   : q.k === 'grudge' ? `Grudge: ${q.vsName}\n+2 attack score against this pilot.\nGoes for them first and always gives chase.`
   : `Fears ${q.vsName}\n−3 attack and −3 defence within 60 m of this pilot.\nWill not chase them and pulls back sooner.`;
+/** What a frame is for: its numbers, the fighting style it is offered to, its ability, and the weapons and pilot stats that suit it. */
+const frameTip = (l: Lineage): string => {
+  const f = LINEAGES[l], wn = (id: string) => WEAPONS[id].n, nums = `HP ${f.hp}, armour ${f.arm}, mobility ${f.mob}. Needs Piloting ${f.req}.`;
+  const body: Record<Lineage, string[]> = {
+    general: [`All-rounder: ${nums}`, 'Given when a pilot has no clear style yet. No ability.', 'Any weapon works. Pilot stats: whatever the weapons use.'],
+    blade: [`Light and fast: ${nums}`, 'Offered to pilots who do half or more of their damage in melee.', 'Dash strike (from Gen 2): jumps to an enemy within 40 m and strikes at +3 attack.', `Weapons: ${wn('saber')} or ${wn('axe')}. Pilot stats: Melee first, then Reaction.`],
+    marksman: [`Long sight, ${f.sight} m: ${nums}`, 'Offered to pilots who do half or more of their damage by sniping.', 'Overwatch (from Gen 2): for 12 s, +3 ranged attack and range ×1.5.', `Weapons: ${wn('snp')}. Pilot stats: Shooting first.`],
+    raider: [`Fastest frame: ${nums}`, 'Offered to pilots who do much of their damage from the flank or rear.', 'Transform (from Gen 2): moves at twice its boost speed but cannot fire while changed.', 'Weapons: light, quick-firing guns. Pilot stats: Reaction, and Piloting for the newer generations.'],
+    fortress: [`Heavy, carries ${f.wl}: ${nums}`, 'Offered to pilots who fight with heavy ordnance or take more damage than they deal.', 'Siege mode (from Gen 2): cannot move; damage ×1.5, armour +4, defence −2.', `Weapons: ${wn('bazooka')}, ${wn('art')}, ${wn('gat')}; room for a ${BACKPACKS.shd.n}. Pilot stats: Shooting; it does not rely on dodging.`],
+    multilock: [`Light and quick: ${nums}`, 'Offered to pilots who do most damage with rifle-type guns, hit weak points often and dodge most shots.', 'Full burst (from Gen 2): one shot from the main ranged weapon at each of up to 5 enemies within 1.2× its range, each aimed at a weak point.', `Weapons: a heavy single shot gets the most from it (${wn('snp')}, ${wn('rifle')}); a ${wn('gat')} gets little. Pilot stats: Shooting first, then Reaction.`],
+  };
+  return [`${f.n} frame`, ...body[l], 'Each generation raises the Piloting needed: +2 at Gen 2, +3 at Gen 3. Each point short costs 1 mobility and 7% speed.'].join('\n');
+};
 const scarTags = (p: Pilot, fear: string, other: string) => p.scars.map(q => tagT(q.k === 'adapted' ? `Adapted vs ${METHOD_NAMES[q.method!]}` : q.k === 'augmented' ? 'Augmented' : `${q.k === 'grudge' ? 'Grudge:' : 'Fears'} ${q.vsName}`, scarTip(q), q.k === 'fear' ? fear : other)).join('');
 const triumphTags = (p: Pilot) => (Object.keys(p.triumphs) as Method[]).map(m => tagT(`${TRIUMPH_STEP[p.triumphs[m]!]} ${METHOD_NAMES[m]}`, triumphTip(m, p.triumphs[m]!), 'y')).join('');
 /** A warning when the enemy in a contract fields newer suits than the player's squads (all of them, or just the ones picked to go). */
@@ -133,7 +146,7 @@ function army(c: Campaign): string {
   let d = '';
   if (x) {
     const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
-    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`)}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
+    d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
       <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per week', money(ECON.heroWage[p.rank]))}
         ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'r', '')}</p>` : ''}
         ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}
@@ -187,7 +200,7 @@ function hangar(c: Campaign): string {
     ${c.heroes.length > 1 ? `<div class="row ms-pilots">${c.heroes.map(q => btn('hsel', q.id, `<i class="sw" style="background:${q.suit.col}"></i>${esc(q.pilot.name)}`, q === x ? 'on' : '')).join('')}</div>` : ''}
     <div class="ms"><div class="ms-left"><div class="lbl">Weapon</div>${slot('w1', 'Main weapon')}${slot('w2', 'Second weapon')}<div class="lbl">Frame parts</div>${slot('head', 'Head')}${slot('gen', 'Generator')}${slot('legs', 'Legs')}<div class="lbl">Backpack</div>${slot('bp', 'Backpack')}
       <p class="small dim">Mk I parts are free to swap. Better parts come from the shop, salvage and scrap runs.</p></div>
-    <div class="ms-mid"><div class="plate"><b>${esc(p.name)}</b><div>${tag(`${f.n} frame`)}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}</div></div>
+    <div class="ms-mid"><div class="plate"><b>${esc(p.name)}</b><div>${tagT(`${f.n} frame`, frameTip(su.lineage))}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}</div></div>
       <div class="stage">${pic ? `<img class="fig" src="${pic.src}" alt="${esc(f.n)} suit">` : suitFigure(su.col, S.slot, su.lineage, su.gen, { w1: su.parts.w1, w1t: su.parts.w1t, w2: su.parts.w2 || '', w2t: su.parts.w2t, bp: su.parts.bp || '', head: su.parts.head, gen: su.parts.gen, legs: su.parts.legs })}<div class="plat"></div></div>
       ${su.repair ? `<p class="bad small">Being rebuilt. Ready in ${su.repair} week${su.repair > 1 ? 's' : ''}.</p>` : ''}${su.pending ? `<p class="acc small">On order: ${LINEAGES[su.pending.lineage].n} Gen ${su.pending.gen}, ${su.pending.weeks} week${su.pending.weeks > 1 ? 's' : ''} to go.</p>` : ''}</div>
     <div class="ms-right"><div class="lbl">Frame</div>${sr('Hit points', sp.hp)}${sr('Armour', sp.arm)}${sr('Mobility', sp.mob)}${sr('Speed walk / boost', `${Math.round(sp.walk)} / ${Math.round(sp.boost)}`)}${sr('Sight', sp.sight)}
@@ -197,7 +210,7 @@ function hangar(c: Campaign): string {
       <div class="lbl">Workshop</div>${work ? `<div class="row">${work}</div>` : ''}${su.gen === 1 && !gen2Ready(x) ? `<p class="small dim">Gen 2 needs a Legend pilot or 3 triumphs (${p.triumphCount}/3).</p>` : work ? '' : '<p class="small dim">Nothing to build for this suit right now.</p>'}</div></div>`;
 }
 function factory(c: Campaign): string {
-  const blurb: Record<VarKey, string> = { A: 'Machine guns and knives. The all-rounder.', M: 'Heat axes and shields. Closes in and hunts snipers and artillery.', H: 'Gatlings and thick armour. Holds the front.', S: 'Long rifles. Fragile, deadly to heavies, must stand still to fire.', B: 'Indirect cannon fire. Breaks groups and wears down aces.', T: 'Repairs nearby suits and restores ace Focus.' };
+  const blurb: Record<VarKey, string> = { A: 'Machine guns and knives. The all-rounder.', M: 'Heat axes and shields. Closes in and hunts snipers and artillery.', H: 'Gatlings and thick armour. Holds the front.', S: 'Long rifles. Fragile, deadly to heavies, must stand still to fire.', B: 'Indirect cannon fire. Breaks groups and wears down aces.', T: 'Repairs nearby suits and restores ace Focus. Jams enemy legs and weapons, and fires flash shells that blind whoever is near, your own units included.' };
   const inv = Object.keys(c.inv), full = c.squads.length >= ECON.maxSquads;
   const secs: [string, string, string][] = [['build', 'Build squads', `${c.squads.length}/${ECON.maxSquads}`], ['research', 'Research', c.research ? `${c.research.weeks} wk left` : 'Labs free'], ['shop', 'Parts shop', `${c.shop.length} in stock`], ['store', 'Store', `${inv.length} kinds`], ['hq', 'Headquarters & blueprints', `Level ${c.hq}`]];
   const cur = secs.some(q => q[0] === S.fsel) ? S.fsel : 'build';

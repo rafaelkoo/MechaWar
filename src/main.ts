@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.003';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.004';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -448,7 +448,7 @@ function log(c: Campaign): string {
 }
 function base(c: Campaign): string {
   const f = FACTIONS[c.faction], body = ({ missions, army, hangar, factory, rivals, log } as Record<string, (c: Campaign) => string>)[S.tab](c);
-  return `<div class="page"><div class="bar-top"><div class="hdr"><b>${esc(c.name)}</b><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span>${langBtn()}${themeBtn()}</div>
+  return `<div class="page"><div class="bar-top"><div class="hdr"><span class="cond-pill">CONDITION // SORTIE READY</span><b>${esc(c.name)}</b><div class="wave" title="Minovsky Telemetry"><i></i><i></i><i></i><i></i></div><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span>${langBtn()}${themeBtn()}</div>
     <div class="tabs">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : t[0] === 'factory' && Object.values(c.captured ?? {}).some(n => n > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div></div>${body}</div>`;
 }
 function brief(c: Campaign, m: Mission): string {

@@ -1,5 +1,9 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
 import './ui/style.css';
+declare const __APP_VERSION__: string;
+declare const __BUILD_SHA__: string;
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
+const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
 import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
@@ -171,7 +175,7 @@ function menu(): string {
   }
   else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div>`;
   else d = `<div class="lbl">Move a save</div><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea><div class="row">${btn('import', '', 'Load this save', 'go')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a save code')}</div>`}`;
-  return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${langBtn()}${themeBtn()}</div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
+  return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span><span class="ver-badge" title="Build ${BUILD_SHA}">v${APP_VER} · ${BUILD_SHA}</span>${langBtn()}${themeBtn()}</div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
     <div class="duo"><div class="ulist">${items.map(i => `<button class="mrow ${i[0] === cur ? 'sel' : ''}" data-a="menusel" data-v="${i[0]}"><i>▸</i><span>${i[1]}</span><em>${i[2]}</em></button>`).join('')}</div><div class="pan det">${d}</div></div></div>`;
 }
 function intel(c: Campaign, m: Mission): string {

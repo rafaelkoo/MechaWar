@@ -543,4 +543,5 @@ export const ZH: Record<string, string> = {
   'Awakening < #%': '覺醒 < #%', 'Your own units in it lose #% of their health.': '線上的我方單位損失 #% 耐久。',
   'Every # contracts won': '每贏 # 個合約', 'Aces alive at the end (up to #)': '完局時在生王牌（最多 #）',
   '# upgrade points earned so far': '目前已賺 # 點升級點數', '# more contracts won for # more': '再贏 # 個合約多 # 點', '# more contract won for # more': '再贏 # 個合約多 # 點',
+  'Show or hide the unit details': '顯示或收起單位資料', 'Unit details': '單位資料',
 };

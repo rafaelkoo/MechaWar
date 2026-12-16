@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
+import { BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
 import { newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -75,11 +75,11 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   if (s.parts.w2) weapons.push({ id: s.parts.w2, tier: s.parts.w2t });
   let weight = head.wt + gen.wt + legs.wt, energy = head.en + legs.en, value: number = g.value + head.price + gen.price + legs.price;
   for (const w of weapons) { const d = WEAPONS[w.id]; weight += d.wt; energy += d.en; value += d.price * WEAPON_TIER[w.tier]!.price; }
-  if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); const remote = ({ drn: 'drone', fng: 'fang', bit: 'bit', tal: 'tail' } as Record<string, string>)[bp]; if (remote) weapons.push({ id: remote, tier: 1 }); }
+  if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); const remote = BP_REMOTE[bp]; if (remote) weapons.push({ id: remote, tier: 1 }); }
   const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
   mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
   const wl = f.wl + g.wl;
-  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', limiter: s.gen >= 6, sgen: s.gen, selfRepair: bp === 'rep' ? 2 : 0,
+  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', fin: bp === 'fin', wide: bp === 'map' || bp === 'sat' ? bp : undefined, limiter: s.gen >= 6, sgen: s.gen, selfRepair: bp === 'rep' ? 2 : 0,
     ability: f.ability, abLvl: f.ability && s.gen >= 2 ? Math.min(2, s.gen - 1) : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
 /**

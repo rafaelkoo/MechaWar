@@ -13,7 +13,12 @@ export interface Stats { re: number; pi: number; sh: number; me: number; en: num
 export interface Weapon {
   id: string; n: string; dmg: number; rof: number; att: number; prec: number; rng: number; min?: number;
   ammo: number; heat: number; method: Method; melee?: boolean; blast?: number; still?: boolean; ap?: number;
-  salvo?: number; indirect?: boolean; lock?: boolean; focus?: number; col: string; wt: number; en: number; price: number; fixed?: number;
+  salvo?: number; indirect?: boolean; lock?: boolean; focus?: number;
+  /** Remote weapons: how many pods fly out. Each pod fires from where it is, so its hits come from the side or behind and pass a front shield. */ pods?: number;
+  /** Every so many seconds all pods fire one heavy volley at a single target. */ volley?: number;
+  /** A hit holds the target in place for this many seconds. */ snare?: number;
+  /** One shot per pod: the pod is spent. */ spend?: boolean;
+  /** The beam goes on past the target: every enemy this many metres either side of the line, out to the weapon's range, is hit too. */ pierce?: number; col: string; wt: number; en: number; price: number; fixed?: number;
 }
 
 /* ---------- campaign ---------- */
@@ -130,7 +135,7 @@ export interface Campaign {
 export interface WSpec { id: string; tier: number }
 export interface HeroSpec {
   hp: number; arm: number; tier: number; mob: number; walk: number; boost: number; sight: number; weapons: WSpec[];
-  attMod: number; defMod: number; shield: boolean; /** The shield covers every side, not only the front. */ shieldAll?: boolean; /** Gen 6 and later: the Limiter release. */ limiter?: boolean; /** The suit's generation: later systems (Gen 7 to 10) follow it. */ sgen?: number; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
+  attMod: number; defMod: number; shield: boolean; /** Fin barrier pods: they shoot, and close into a barrier when the suit is hit hard. */ fin?: boolean; /** A wide-area backpack weapon fired by button or by the AI. */ wide?: 'map' | 'sat'; /** The shield covers every side, not only the front. */ shieldAll?: boolean; /** Gen 6 and later: the Limiter release. */ limiter?: boolean; /** The suit's generation: later systems (Gen 7 to 10) follow it. */ sgen?: number; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
 export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number; /** A unit of the swarm: light, fast, never breaks. */ swarm?: boolean }

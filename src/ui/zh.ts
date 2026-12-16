@@ -5,6 +5,7 @@
 export const TERMS: Record<string, string> = {
   // weapons
   'Lock-on launcher': '鎖定發射器', 'Drone rack': '子機艙', 'Remote drones': '遙控子機',
+  'Wired claws': '有線爪', 'Wired claw pods': '有線爪艙', 'Burst drones': '自爆子機', 'Burst drone rack': '自爆子機艙', 'Volley pods': '齊射浮游砲', 'Volley pod rack': '齊射浮游砲艙', 'Fin pods': '鰭型浮游砲', 'Fin pod rack': '鰭型浮游砲艙', 'Sword pods': '劍型浮游砲', 'Sword pod rack': '劍型浮游砲艙', 'Long beam cannon': '長程光束砲', 'MAP launcher': 'MAP 發射器', 'Satellite cannon': '衛星蓄力砲',
   'Blade drone rack': '刃型子機艙', 'Blade drones': '刃型子機', 'Beam drone rack': '光束子機艙', 'Beam drones': '光束子機', 'Barrier drones': '屏障子機', 'Tail blade': '尾刃', 'Rending claws': '裂爪',
   'Machine gun': '機槍', Gatling: '格林機砲', 'Beam rifle': '光束步槍', Bazooka: '火箭筒', 'Sniper rifle': '狙擊步槍', 'Missile pod': '飛彈莢艙', 'Artillery cannon': '榴彈砲',
   'Beam saber': '光束軍刀', 'Heat axe': '熱能斧', Knife: '戰術刀', 'AA guns': '防空砲', 'Main cannon': '主砲', 'Turret gun': '砲塔機槍',
@@ -494,4 +495,22 @@ export const ZH: Record<string, string> = {
   '@ is injured and sits out the next mission.': '@ 負傷，缺席下次任務。', "@'s suit is in repair.": '@ 的機體維修中。',
   '# squads are below # suits.': '# 支小隊不足 # 部機。', '# captured suits are waiting in the store.': '倉庫有 # 部俘虜機體等待處理。',
   "The third force has been sighted near one of this week's contracts.": '本週其中一個合約附近發現第三勢力。',
+  // new remote pods and wide-area gear
+  'two claws on cables that strike targets within # m from the side and hold them in place for # s. Gen # suits and later': '兩隻連住纜線的爪，由側面攻擊 # 米內的目標，並將目標定住 # 秒。第 # 代或以上機體專用',
+  'six one-use drones that fly into a target and blow up (# to it, and a blast around it). Refilled every battle. Gen # suits and later': '六架一次性子機，飛向目標自爆（對目標 #，周圍有爆炸範圍）。每場戰鬥補充。第 # 代或以上機體專用',
+  'eight small gun pods spread over every locked target; every # s all eight fire together at one target. Gen # suits and later': '八個小型砲台分散攻擊所有已鎖定目標；每 # 秒八個一齊向同一目標齊射。第 # 代或以上機體專用',
+  'six fin-shaped beam pods. When the suit is hit hard they close round it into a barrier that takes # damage for # s (every # s). Gen # suits and later': '六個鰭型光束砲台。機體受重創時會圍住機體形成屏障，承受 # 傷害，維持 # 秒（每 # 秒一次）。第 # 代或以上機體專用',
+  'six sword-shaped pods that cut targets within # m from every side, through armour. Gen # suits and later': '六個劍型砲台，由四方八面斬擊 # 米內的目標，可穿透裝甲。第 # 代或以上機體專用',
+  'a shell that bursts over the thickest group of enemies within # m: # to everything within # m, your own units too (#%). Twice a battle. Gen # suits and later': '一發砲彈在 # 米內敵人最密集處爆開，造成 # 傷害，範圍 # 米，我方單位亦會受傷（#%）。每場兩次。第 # 代或以上機體專用',
+  'once a battle: the suit stands still for # s, then fires one beam # m wide and # m long, # to every enemy in it, #% to your own. Gen # suits and later': '每場一次：機體停定 # 秒蓄力，之後發射一道闊 # 米、長 # 米的光束，對範圍內每個敵人造成 # 傷害，我方受 #%。第 # 代或以上機體專用',
+  '@ is charging the ~': '@ 正在為~蓄力', '@ fires the ~': '@ 發射~', '@ is charging the satellite cannon': '@ 正在為衛星蓄力砲蓄力', '@ fires the satellite cannon': '@ 發射衛星蓄力砲',
+  VOLLEY: '齊射', 'FIN BARRIER': '鰭型屏障', MAP: 'MAP', CHARGING: '蓄力中',
+  'No shells left': '砲彈已用完', 'Already fired': '已經發射', Charging: '蓄力中', 'Ready in # s': '# 秒後可用',
+  'Fin barrier': '鰭型屏障', '# for # s, every # s': '# 點，維持 # 秒，每 # 秒', '# shells, every # s': '# 發，每 # 秒', 'Once a battle': '每場一次',
+  'When the suit is hit below #% of its health, the fin pods close round it: a barrier from every side that takes # damage, for # s. Then # s before it can close again.': '機體耐久跌到 #% 以下時，鰭型浮游砲會圍住機體：四面八方的屏障承受 # 傷害，維持 # 秒。之後要等 # 秒才可以再展開。',
+  'A shell over the thickest group of enemies within # m: # to everything within # m. Your own units there lose #% of their health.': '向 # 米內敵人最密集處發射一發砲彈，造成 # 傷害，範圍 # 米。範圍內的我方單位損失 #% 耐久。',
+  'Ready after # s. In battle: the button, or the V key. The AI fires it at # enemy units or more.': '開戰 # 秒後可用。戰鬥中：按鈕或者 V 鍵。AI 在範圍內有 # 個或以上敵方單位時發射。',
+  'The suit stands still for # s, then fires one beam # m wide and # m long: # to every enemy in it. Your own units in it lose #% of their health.': '機體停定 # 秒蓄力，之後發射一道闊 # 米、長 # 米的光束，對範圍內每個敵人造成 # 傷害。範圍內的我方單位損失 #% 耐久。',
+  'Ready after # s. In battle: the button, or the V key. The AI fires it at # enemy suits in the line.': '開戰 # 秒後可用。戰鬥中：按鈕或者 V 鍵。AI 在光束線上有 # 部或以上敵機時發射。',
+  'Gen # suits and later.': '第 # 代或以上機體。',
 };

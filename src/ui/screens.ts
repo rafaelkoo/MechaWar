@@ -106,6 +106,13 @@ export function suitOverlay(gen: number, bp: string, hl: string): string {
     bit: ring([[30, 36], [170, 36], [14, 84], [186, 84], [16, 136], [184, 136], [100, 12]], 6, 'ov-bm'),
     grd: [[30, 100], [170, 100], [100, 182]].map(([x, y]) => `<path class="ov-shd" d="M${x} ${y - 16}l14 8v16l-14 8l-14-8v-16z"/>`).join(''),
     tal: '<path class="ov-line" d="M112 120c40 10 60 40 66 74"/><path class="ov-ht" d="M178 194l8 -6l-2 18z"/>',
+    wir: '<path class="ov-line" d="M70 100c-30 6-44 30-50 52M130 100c30 6 44 30 50 52"/><path class="ov-ht" d="M14 150l8 4l-4 10zM186 150l-8 4l4 10z"/>',
+    bom: ring([[24, 70], [176, 70], [16, 122], [184, 122], [30, 170], [170, 170]], 5, 'ov-ht'),
+    vol: ring([[22, 40], [178, 40], [10, 80], [190, 80], [10, 124], [190, 124], [24, 164], [176, 164]], 4.5, 'ov-bm'),
+    fin: [[22, 46], [178, 46], [12, 96], [188, 96], [22, 146], [178, 146]].map(([x, y]) => `<path class="ov-fin" d="M${x} ${y - 14}l7 22l-7 -5l-7 5z"/>`).join(''),
+    swd: [[26, 44], [174, 44], [14, 98], [186, 98], [26, 152], [174, 152]].map(([x, y]) => `<path class="ov-swd" d="M${x} ${y - 16}l4 26l-4 4l-4 -4z"/>`).join(''),
+    map: '<path class="ov-ht" d="M128 50l30-18l6 10l-30 18z"/><circle class="ov-glow" cx="168" cy="30" r="10"/>',
+    sat: '<path class="ov-wing" d="M86 70l-40-50l-10 8l42 52zM114 70l40-50l10 8l-42 52z"/><path class="ov-line" d="M100 64v-40"/>',
   };
   const g = [
     gen >= 4 ? '<ellipse class="ov-glow" cx="100" cy="190" rx="64" ry="7"/>' : '',

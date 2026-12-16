@@ -42,8 +42,8 @@ function rankUp(p: Pilot, lines: string[], auto: boolean, battleRank: number, up
   put(ups);
   while (p.rank < 5 && (p.rank < battleRank || p.xp >= RANK_XP[p.rank + 1])) {
     const field = p.rank < battleRank; p.rank++;
-    if (!field) { const ks = allocate(p.grow, RANK_POINTS[p.rank] - 1, HERO_KEYS, p.stats, p.rank >= 5 ? 12 : 10, ['re', 'sh']); put(ks); got.push(...ks); }
-    if (auto) { const ks = allocate(p.grow, 1, HERO_KEYS, p.stats, 12, ['re', 'sh']); put(ks); } else p.points++;
+    if (!field) { const ks = allocate(p.grow, RANK_POINTS[p.rank] - 1, HERO_KEYS, p.stats, (p.rank >= 5 ? 12 : 10) + over, ['re', 'sh']); put(ks); got.push(...ks); }
+    if (auto) { const ks = allocate(p.grow, 1, HERO_KEYS, p.stats, 12 + over, ['re', 'sh']); put(ks); } else p.points++;
     if (p.rank === 4) p.path = p.killXP / Math.max(1, p.killXP + p.survXP) >= 0.6 ? 'ace' : 'elite';
     const name = p.rank === 4 ? (p.path === 'elite' ? 'Elite' : 'Ace') : RANK_NAMES[p.rank];
     let extra = '';

@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.015';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.016';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -13,7 +13,7 @@ import { swarmRoster, swarmSetup } from './campaign/swarm';
 import { gearArt, hangarArt } from './ui/art';
 import { SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe, sqTop } from './campaign/state';
+import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe, sqTop, statCap } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -274,7 +274,7 @@ function army(c: Campaign): string {
     return `<div class="lbl">Commander</div>${sr(`Cdr ${esc(e.name)}`, `Command level ${l} / ${CMD_XP.length}`)}${nx ? `${sr('To the next level', `${Math.floor(e.xp ?? 0)} / ${nx}`)}${meter((e.xp ?? 0) - pv, nx - pv)}` : ''}${sr('Command reach', `${RULES.auraBase + e.co * RULES.auraPer} m`)}${g.length ? sr('Squad bonus', g.map(k => '+1 ' + STAT_LABEL[k]).join(', ')) : ''}<p class="small dim">A commander steadies units inside the command reach and learns from the squad's battles: each level widens the reach and adds 1 to a squad skill.</p>`; };
   let d = '';
   if (x) {
-    const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = p.rank >= 5 ? 12 : 10;
+    const p = x.pilot, nx = p.rank < 5 ? RANK_XP[p.rank + 1] : 0, cap = statCap(p, c);
     d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${tag(rankName(x), 'y')}${tagT(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`, frameTip(x.suit.lineage))}${c.lead?.id === x.id ? tagT('Main character', LEAD_TIP, 'y') : ''}${c.lead?.id === x.id && c.lead.mood ? moodTag(c, c.lead.mood.k) : ''}${x.learned ? talentTag(x.learned, 1) : ''}${p.injured ? tag('Injured: misses next mission', 'r') : ''}${x.suit.repair ? tag('Suit being rebuilt', 'r') : ''}${p.traits.map(t => tagT(t, `${t}\n${TRAITS[t]}`, 'g')).join('')}</div></div>
       <div class="cols"><div><div class="lbl">Service</div>${sr('Experience', nx ? `${Math.floor(p.xp)} / ${nx}` : Math.floor(p.xp))}${nx ? meter(p.xp - RANK_XP[p.rank], nx - RANK_XP[p.rank]) : ''}${sr('Kills', p.kills)}${sr('Wage per mission flown', money(aceWage(x, c)))}
         ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'r', '')}</p>` : ''}

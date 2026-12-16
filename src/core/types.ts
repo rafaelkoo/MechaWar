@@ -140,6 +140,7 @@ export interface HeroSpec {
 }
 export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; /** Highest level and stat limit this squad can reach (more with the Veteran cadre). */ maxRank?: number; statCap?: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number; /** A unit of the swarm: light, fast, never breaks. */ swarm?: boolean }
 export interface HeroDef {
+  /** How far above the usual stat limit (10, Legend 12) this pilot can grow: Beyond the limit. */ over?: number;
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;
   hpPct: number; xp?: number; grow?: Stats; x?: number; y?: number;

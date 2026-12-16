@@ -1,7 +1,7 @@
 // Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
 import { DT, RNG, RULES } from '../src/core/config';
 import type { ArmyDef, BattleResult, Campaign, Life, Mission, SquadDef, VarKey } from '../src/core/types';
-import { RICH, TALENTS, TALENT_CAP, TALENT_KEYS, aceMods, gainTalent, gift, giftOf, inherit, leadFate, leadMods, lifeRecord, lifeTitle, newLead, talentOffer, teach } from '../src/campaign/life';
+import { RICH, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, aceMods, gainTalent, gift, giftOf, inherit, leadFate, leadMods, lifeRecord, lifeTitle, mentorOffers, mentorTeachCap, newLead, talentOffer, teach } from '../src/campaign/life';
 import { createBattle, result, step } from '../src/sim/battle';
 import { genTerrain } from '../src/sim/terrain';
 import { heroDef, newCampaign, newHero, recordEffects } from '../src/campaign/state';
@@ -728,6 +728,21 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   const heirL = d.lead!;
   if (d.over || heirL.end || heirL.name === 'Neil Varga' || heirL.life !== 2 || heirL.heirOf !== 'Neil Varga' || heirL.id || !d.squads.some(q => q.id === heirL.squad) || d.past?.length !== 1 || d.past[0].how !== 'died' || Object.keys(heirL.talents!).length !== 2 || Object.values(heirL.talents!).some(v => v !== 1) || heirL.suit?.lineage !== dsuit.lineage || heirL.suit?.gen !== dsuit.gen) throw new Error(`a successor should take over in the same army: ${JSON.stringify({ ...heirL, story: undefined })}`);
   const hh = ace(d); if (hh.suit.lineage !== dsuit.lineage || hh.suit.gen !== dsuit.gen || d.lead!.suit || !d.lead!.story!.some(e => e.t === "It is the successor to Neil Varga's machine")) throw new Error('the successor should earn a machine in the style and generation of the one that was lost');
+  // mentor encounter: surviving past protagonist teaches skills up to a level gated by their Command, and teacher+student bond in Swarm
+  if (mentorTeachCap(3) !== 1 || mentorTeachCap(5) !== 2 || mentorTeachCap(8) !== 3) throw new Error('mentor teach cap should scale with Command');
+  const mLife: Life = { ...rec, id: 'mentor-1', name: 'Ivo Rourke', how: 'won', talents: { eye: 3, glass: 2 }, pilot: { rank: 5, stats: { re: 8, pi: 8, sh: 8, me: 7, en: 8, co: 8 }, lineage: 'general', gen: 2, parts: { head: 2, gen: 2, legs: 2, w1: 'rifle', w1t: 2, w2: 'saber', w2t: 2, bp: 'thr' } } };
+  const stC = start(8900, 'company');
+  const offersHigh = mentorOffers(stC, mLife);
+  if (offersHigh.find(o => o.k === 'eye')?.lv !== 3 || offersHigh.find(o => o.k === 'glass')?.lv !== 2) throw new Error(`high-Command mentor should teach up to Lv3: ${JSON.stringify(offersHigh)}`);
+  const lowMentor: Life = { ...mLife, id: 'mentor-low', pilot: { ...mLife.pilot!, stats: { ...mLife.pilot!.stats, co: 3 } } };
+  if (mentorOffers(stC, lowMentor).find(o => o.k === 'eye')?.lv !== 1) throw new Error('low-Command mentor should only teach Lv1');
+  if (acceptMentor(stC, mLife.id, mLife.name, 8, 'eye', 3) || stC.lead!.talents!.eye !== 3 || stC.lead!.mentor?.name !== 'Ivo Rourke') throw new Error('accepting mentor should grant skill at target level and record teacher');
+  const stAce = ace(stC), stRec = lifeRecord(stC)!;
+  if (stRec.mentor?.id !== mLife.id) throw new Error('lifeRecord should persist mentor');
+  const swBonded = swarmSetup([mLife, stRec], 9001);
+  const swTeacher = swBonded.setup.armies[0].heroes.find(h => h.name === 'Ivo Rourke')!;
+  const swStudent = swBonded.setup.armies[0].heroes.find(h => h.name === stRec.name)!;
+  if (swTeacher.stats.sh !== mLife.pilot!.stats.sh + 1 || swStudent.stats.sh !== stAce.pilot.stats.sh + 1) throw new Error('teacher and student should boost each other in Swarm');
   // a squad pilot dies with a squad wiped out in a battle that is not won
   const sp = start(8900); { const m2 = plain(sp), setup = buildSetup(sp, m2, { squads: sp.squads.map(q => q.id), heroes: [] }); setup.fx = false; setup.skipDeploy = true; const r = result(createBattle(setup)); r.outcome = 'lose'; for (const u of r.units) u.rec.part = true; r.units.find(u => u.ref === sp.lead!.squad)!.suits = 0; applyResult(sp, m2, r); }
   if (sp.lead!.life !== 2 || sp.past?.[0].name !== 'Neil Varga') throw new Error('a squad pilot whose squad is wiped out in a lost battle should die with it');
@@ -959,7 +974,7 @@ import { swarmRoster, swarmSetup } from '../src/campaign/swarm';
 import { SHIP_PARTS, SHIP_RULES, shipSpecOf } from '../src/core/config';
 import { buyShipPart } from '../src/campaign/actions';
 import { shipOf, shipRepair, shipUpkeep, startShip } from '../src/campaign/state';
-import { fireBeam, moveShip, nAlive, ship as shipOfSide, slotsFree } from '../src/sim/battle';
+import { chargeBeam, fireBeam, moveShip, nAlive, ship as shipOfSide, slotsFree } from '../src/sim/battle';
 {
   const c = newCampaign('Ship', 0, 9900); if (JSON.stringify(c.ship) !== JSON.stringify({ hull: 1, guns: 1, beam: 1, engine: 1, hangar: 1 })) throw new Error(`a campaign should start with Mk I parts: ${JSON.stringify(c.ship)}`);
   if (JSON.stringify(newCampaign('Ship', 0, 1, false, { yard: 2 }).ship) !== JSON.stringify({ hull: 3, guns: 3, beam: 3, engine: 3, hangar: 3 })) throw new Error('the Shipyard upgrade should start parts higher');
@@ -982,6 +997,14 @@ import { fireBeam, moveShip, nAlive, ship as shipOfSide, slotsFree } from '../sr
   const before = foes.reduce((n, e) => n + nAlive(e), 0);
   if (!fireBeam(G, s0) || !(s0.bmCd > 0) || fireBeam(G, s0)) throw new Error('the cannon should fire once, then wait');
   const after = foes.reduce((n, e) => n + nAlive(e), 0); if (!(after < before)) throw new Error(`the cannon should destroy suits in its line: ${before} then ${after}`);
+  // charging the main cannon warns friendly squads in the firing corridor so they spread out before it fires
+  s0.bmCd = 0; const ally = G.U.find(u => u.side === 0 && u.type === 'sq' && nAlive(u) > 0)!, foes2 = G.U.filter(u => u.side === 1 && u.type === 'sq' && nAlive(u) > 0).slice(0, 4);
+  ally.x = s0.x + 120; ally.y = s0.y + 4; ally.tx = ally.x; ally.ty = ally.y;
+  foes2.forEach((e, i) => { e.x = s0.x + 260 + i * 40; e.y = s0.y; for (const q of e.suits) { q.x = e.x; q.y = e.y; } });
+  const ay0 = ally.y;
+  if (!chargeBeam(G, s0) || !s0.bmCharge) throw new Error('chargeBeam should start the cannon warning');
+  for (let i = 0; i < 20 * 3; i++) step(G);
+  if (s0.bmCharge || !(Math.abs(ally.y - ay0) > 15)) throw new Error(`friendly squad should spread out of the cannon line: y ${ay0} -> ${ally.y}`);
   console.log(`mothership: Mk III hull ${sp.hp} health; moved ${Math.round(s0.x - x0)} m in 5 s; cannon took ${before} suits to ${after}; upkeep ${up0} to ${shipUpkeep(c)}; repairs ${rep0} to ${shipRepair(c)}`);
 }
 

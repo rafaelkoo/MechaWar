@@ -3,7 +3,7 @@
 import { setNames, tr } from './i18n';
 import { DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN, SWARM, SWEEP, INFECT } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
-import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip } from '../sim/battle';
+import { Battle, Prompt, Unit, active, alive, beginReturn, chargeBeam, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip } from '../sim/battle';
 import { esc } from './dom';
 import { hangarArt } from './art';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
@@ -139,6 +139,16 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         else { cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
         cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12); if (lv) for (let i = 0; i < lv.guns * 2; i++) { const [tx, ty] = P(-L + 10 + (i % lv.guns) * ((2 * L - 20) / lv.guns), (i < lv.guns ? -1 : 1) * (Wd - 4)); cx.beginPath(); cx.arc(tx, ty, 2.2, 0, Math.PI * 2); cx.fillStyle = '#fde68a'; cx.fill(); } }
         bar(u.x, u.y, 50, u.hp / u.max, '#4ade80', -32); lab(u.x, u.y, u.side ? 'ENEMY SHIP' : 'YOUR SHIP', '#e6edf3', -36);
+        if (u.bmCharge) {
+          const { ang, range, width, t } = u.bmCharge, dx = Math.cos(ang), dy = Math.sin(ang);
+          cx.save(); cx.translate(u.x, u.y); cx.rotate(ang);
+          cx.fillStyle = u.side ? 'rgba(239,68,68,.18)' : 'rgba(56,189,248,.18)';
+          cx.fillRect(0, -width / 2, range, width);
+          cx.strokeStyle = u.side ? '#f87171' : '#facc15'; cx.lineWidth = 1.5 * lw; cx.setLineDash([8, 6]);
+          cx.strokeRect(0, -width / 2, range, width); cx.setLineDash([]);
+          cx.restore();
+          lab(u.x + dx * 68, u.y + dy * 68, `CANNON ${t.toFixed(1)}s`, u.side ? '#fca5a5' : '#fde047', -10);
+        }
       } else if (u.type === 'turret') {
         const sp = sprite('turret');
         if (sp) drawSprite(cx, sp, u.x, u.y, u.fx, u.fy, SPRITE_LEN.turret);
@@ -265,7 +275,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   window.addEventListener('keydown', e => {
     const t = e.target as HTMLElement; if (t.tagName === 'SELECT' || t.tagName === 'INPUT' || (t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'))) return;
     const k = e.key.toLowerCase(); keys.add(k);
-    if (e.key === ' ') { e.preventDefault(); togglePause(); } else if (k === 'r') doReturn(false); else if (k === 'f') { for (const u of selList()) if (u.type === 'hero') useAbility(G, u); } else if (k === 'c') { const s = ship(G, 0); if (s) fireBeam(G, s); } else if (k === 'g') { for (const u of selList()) if (u.type === 'hero') useLimiter(G, u); } else if (k === 'h') { for (const u of selList()) if (u.type === 'hero') useOverdrive(G, u); } else if (k === 'j') { for (const u of selList()) if (u.type === 'hero') useResonance(G, u); } else if (k === 'k') { for (const u of selList()) if (u.type === 'hero') useSweep(G, u); }
+    if (e.key === ' ') { e.preventDefault(); togglePause(); } else if (k === 'r') doReturn(false); else if (k === 'f') { for (const u of selList()) if (u.type === 'hero') useAbility(G, u); } else if (k === 'c') { const s = ship(G, 0); if (s) chargeBeam(G, s); } else if (k === 'g') { for (const u of selList()) if (u.type === 'hero') useLimiter(G, u); } else if (k === 'h') { for (const u of selList()) if (u.type === 'hero') useOverdrive(G, u); } else if (k === 'j') { for (const u of selList()) if (u.type === 'hero') useResonance(G, u); } else if (k === 'k') { for (const u of selList()) if (u.type === 'hero') useSweep(G, u); }
     else if (k === 't') cam.tilt = cam.tilt === 1 ? 0.6 : 1; else if (e.key === 'Escape') sel.clear();
     else if (/^[1-9]$/.test(e.key)) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); groups[e.key] = [...sel]; } else if (groups[e.key]) { sel.clear(); for (const u of groups[e.key]) if (active(u)) sel.add(u); } }
     sync();
@@ -320,7 +330,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (L.length === 1 && L[0].type === 'ship') {
       const u = L[0], b = u.beam;
       h = `<b>${esc(u.name)}</b><br>Health ${Math.ceil(u.hp)}/${u.max} · Armour ${u.arm} · Speed ${u.speed} m/s · Hangar ${u.slots}<br>${u.moving ? 'Under way' : 'Holding position'}${u.ai ? ' · AI fires the cannon' : ''}
-        <div class="row"><button data-b="beam" ${!b || u.bmCd > 0 ? 'disabled' : ''} title="${b ? `${b.dmg} to every suit in a line ${b.width} m wide and ${b.range} m long, aimed where it hits the most enemy suits. Your own units in the line are hurt too. Key C.` : 'This mothership has no main cannon. Fit one in the Factory.'}">${!b ? 'No main cannon' : u.bmCd > 0 ? `Main cannon ${Math.ceil(u.bmCd)}s` : 'Main cannon'}</button><button data-b="shipai" class="${u.ai ? 'on' : ''}" title="With AI on, the ship fires its cannon by itself when the line is worth it">${u.ai ? 'AI fires' : 'You fire'}</button></div><p class="small dim">Right click (or tap) the ground to move the ship.</p>`;
+        <div class="row"><button data-b="beam" ${!b || u.bmCd > 0 || u.bmCharge ? 'disabled' : ''} title="${b ? `${b.dmg} to every suit in a line ${b.width} m wide and ${b.range} m long, aimed where it hits the most enemy suits. Warns your army to spread out of the line before firing. Key C.` : 'This mothership has no main cannon. Fit one in the Factory.'}">${!b ? 'No main cannon' : u.bmCharge ? `Charging ${u.bmCharge.t.toFixed(1)}s` : u.bmCd > 0 ? `Main cannon ${Math.ceil(u.bmCd)}s` : 'Main cannon'}</button><button data-b="shipai" class="${u.ai ? 'on' : ''}" title="With AI on, the ship fires its cannon by itself when the line is worth it">${u.ai ? 'AI fires' : 'You fire'}</button></div><p class="small dim">Right click (or tap) the ground to move the ship.</p>`;
     } else if (L.length === 1) {
       const u = L[0], ammo = u.wp.map(x => `${esc(x.w.n)}${isFinite(x.max) ? ` ${Math.ceil(x.ammo)}/${x.max}` : ''}`).join(' · ');
       if (u.type === 'hero') {
@@ -376,7 +386,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     else if (b === 'launch' && one) { if (G.phase === 'deploy') one.held = false, one.state = 'idle'; else launch(G, one); }
     else if (b === 'hold' && one) { one.held = true; one.state = 'docked'; }
     else if (b === 'withdraw') orderWithdraw(G, L);
-    else if (b === 'ret') doReturn(false); else if (b === 'emer') doReturn(true); else if (b === 'abil' && one) useAbility(G, one); else if (b === 'lim' && one) useLimiter(G, one); else if (b === 'beam' && one) fireBeam(G, one); else if (b === 'shipai' && one) one.ai = !one.ai; else if (b === 'od' && one) useOverdrive(G, one); else if (b === 'swp' && one) useSweep(G, one); else if (b === 'cut' && one) cutAway(G, one); else if (b === 'boom' && one) selfDestruct(G, one); else if (b === 'rs' && one) useResonance(G, one);
+    else if (b === 'ret') doReturn(false); else if (b === 'emer') doReturn(true); else if (b === 'abil' && one) useAbility(G, one); else if (b === 'lim' && one) useLimiter(G, one); else if (b === 'beam' && one) chargeBeam(G, one); else if (b === 'shipai' && one) one.ai = !one.ai; else if (b === 'od' && one) useOverdrive(G, one); else if (b === 'swp' && one) useSweep(G, one); else if (b === 'cut' && one) cutAway(G, one); else if (b === 'boom' && one) selfDestruct(G, one); else if (b === 'rs' && one) useResonance(G, one);
     else if (b === 'ai') { const on = !L.every(u => u.ai); for (const u of L) { u.ai = on; if (!on) { u.tx = u.x; u.ty = u.y; u.order = null; u.target = null; } } }
     else if (b === 'aggr') { const v = (one.aggr + 1) % 3; for (const u of L) u.aggr = v; }
     else if (b === 'guard' && one) { if (one.guard) { orderGuard(G, [one], null); guardPick = false; } else guardPick = !guardPick; }

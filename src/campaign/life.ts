@@ -138,10 +138,51 @@ export function inherit(talents: Record<string, number>, r: RNG): Record<string,
   }
   return out;
 }
+export function mentorTeachCap(co: number): number {
+  return co >= 8 ? 3 : co >= 5 ? 2 : 1;
+}
+export function mentorOffers(c: Campaign, life: Life): { k: string; lv: number }[] {
+  const L = fullLead(c); if (!L || L.fell || L.end) return [];
+  const held = L.talents!, full = Object.keys(held).length >= TALENT_CAP;
+  const cap = mentorTeachCap(life.pilot?.stats.co ?? 3);
+  const out: { k: string; lv: number }[] = [];
+  for (const [k, rawLv] of Object.entries(life.talents ?? {})) {
+    const T = TALENTS[k]; if (!T || rawLv <= 0) continue;
+    const have = held[k] ?? 0;
+    if (!have && full) continue;
+    if ((k === 'wing' && held.loner) || (k === 'loner' && (held.wing || held.company))) continue;
+    const target = Math.min(rawLv, cap, T.max);
+    if (target > have) out.push({ k, lv: target });
+  }
+  return out;
+}
+export function maybeOfferMentor(c: Campaign, lives: Life[], r: RNG): boolean {
+  const L = fullLead(c);
+  if (!L || c.over || L.fell || L.end || L.mentor || c.week < 2) return false;
+  if ((c.picks ?? []).some(p => p.kind === 'mentor')) return false;
+  const pool = lives.filter(l => l.how !== 'died' && l.name !== L.name && mentorOffers(c, l).length > 0);
+  if (!pool.length || !r.chance(0.25)) return false;
+  const m = r.pick(pool), co = m.pilot?.stats.co ?? 3, keys = mentorOffers(c, m);
+  (c.picks ??= []).push({ kind: 'mentor', lifeId: m.id, name: m.name, title: m.title, co, maxLv: mentorTeachCap(co), keys });
+  return true;
+}
+export function acceptMentor(c: Campaign, lifeId: string, name: string, co: number, k: string, targetLv: number): string {
+  const L = fullLead(c), T = TALENTS[k];
+  if (!L || !T) return 'No student available';
+  if (L.mentor) return 'Already has a teacher';
+  const have = L.talents![k] ?? 0;
+  if (targetLv <= have) return 'Already knows this skill at that level';
+  if (!have && Object.keys(L.talents!).length >= TALENT_CAP) return 'No free talent slot';
+  L.mentor = { id: lifeId, name, co };
+  while ((L.talents![k] ?? 0) < targetLv && gainTalent(c, k, true)) {}
+  tell(c, `Became ${name}'s student and learned ${T.n} (level ${L.talents![k] ?? 1})`);
+  return '';
+}
 export function lifeRecord(c: Campaign): Life | undefined {
   const L = fullLead(c); if (!L) return undefined;
   const h = leadHero(c), suit = h ? { lineage: h.suit.lineage, gen: h.suit.gen } : L.last;
   return { id: `${c.seed}:${L.life ?? 1}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? (L.fell ? 'died' : 'left'), week: L.end?.week ?? L.fell ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name, suit,
+    mentor: L.mentor ? { ...L.mentor } : undefined,
     aces: c.heroes.map(q => ({ name: q.pilot.name, rank: q.pilot.rank, lineage: q.suit.lineage, gen: q.suit.gen, stats: { ...q.pilot.stats }, learned: q.learned, parts: { ...q.suit.parts } })),
     pilot: h ? { rank: h.pilot.rank, stats: { ...h.pilot.stats }, lineage: h.suit.lineage, gen: h.suit.gen, parts: { ...h.suit.parts } } : L.lastPilot };
 }

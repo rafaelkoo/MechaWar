@@ -29,7 +29,7 @@ export interface Unit {
   /** Limiter release: has it, seconds left on, seconds spent afterwards, cooldown. */ lim: boolean; limT: number; limX: number; limCd: number;
   /** Gen 7 to 10: overdrive (on, spent, cooldown), neural link, awakening (on, used), resonance field (on, used); `silT` = cannot fire. */
   /** Sweep beam (Gen 10): has it, cooldown. */ swp: boolean; swpCd: number;
-  /** A mothership: aces that can land at once, its main cannon (null when it has none) and the cannon's cooldown. */ slots: number; beam: ShipSpec['beam']; bmCd: number; shipLv: ShipSpec['lv'];
+  /** A mothership: aces that can land at once, its main cannon (null when it has none), cooldown, and charging warning. */ slots: number; beam: ShipSpec['beam']; bmCd: number; bmCharge?: { t: number; ang: number; range: number; width: number } | null; shipLv: ShipSpec['lv'];
   /** A swarm unit: never breaks. `inf`: how far the swarm has got into this unit (0 to 100; at 100 it turns). */ sw: boolean; inf: number;
   od: boolean; odT: number; odX: number; odCd: number; nl: boolean; aw: boolean; awT: number; awUsed: boolean; rs: boolean; rsT: number; rsUsed: boolean; silT: number;
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
@@ -513,8 +513,18 @@ export function moveShip(G: Battle, s: Unit, x: number, y: number) { if (s.type 
 function steer(G: Battle, s: Unit) {
   if (s.hp <= 0 || !s.speed) return;
   if (s.bmCd > 0) s.bmCd -= DT;
+  if (s.bmCharge) {
+    s.bmCharge.t -= DT;
+    if (s.bmCharge.t <= 0) {
+      const { ang } = s.bmCharge; s.bmCharge = null;
+      if (s.beam) {
+        beamFireAt(G, s, s.beam, ang, SHIP_RULES.friend, 'Main cannon');
+        s.bmCd = s.beam.cd; msg(G, `${s.side ? 'The enemy mothership' : 'Your mothership'} fires its main cannon`);
+      }
+    }
+  }
   if (s.ai && (s.aiT -= DT) <= 0) { // an AI ship: fires its cannon when worth it; the enemy's also keeps a little way behind its own army
-    s.aiT = 1; fireBeam(G, s, SHIP_RULES.aiMin);
+    s.aiT = 1; chargeBeam(G, s, SHIP_RULES.aiMin);
     if (s.side === 1 && !G.swarm) { const own = G.U.filter(u => u.side === 1 && u.type === 'sq' && active(u)); if (own.length) { const fx0 = own.reduce((n, u) => n + u.x, 0) / own.length, fy0 = own.reduce((n, u) => n + u.y, 0) / own.length; moveShip(G, s, clamp(fx0 + 200, W * 0.55, W - 60), clamp(fy0, 100, H - 100)); } }
   }
   const dx = s.tx - s.x, dy = s.ty - s.y, d = hyp(dx, dy); s.moving = d > 2;
@@ -531,10 +541,8 @@ function beamAim(G: Battle, u: Unit, range: number, width: number): { ang: numbe
   }
   return best;
 }
-/** One beam along the best line: `dmg` to every enemy suit in it (and to an enemy ace), `friend` of that to your own. Returns whether it fired. */
-function beamFire(G: Battle, u: Unit, b: { dmg: number; range: number; width: number }, min: number, friend: number, name: string, wipe = false): boolean {
-  const aim = beamAim(G, u, b.range, b.width); if (!aim || aim.hit < min || aim.score <= 0) return false;
-  const dx = Math.cos(aim.ang), dy = Math.sin(aim.ang), beam = { ...WEAPONS.bazooka, n: name, method: 'artillery' as Method };
+function beamFireAt(G: Battle, u: Unit, b: { dmg: number; range: number; width: number }, ang: number, friend: number, name: string, wipe = false) {
+  const dx = Math.cos(ang), dy = Math.sin(ang), beam = { ...WEAPONS.bazooka, n: name, method: 'artillery' as Method };
   for (const e of G.U) {
     if (e === u || (e.type !== 'sq' && e.type !== 'hero') || !alive(e)) continue; const rx = e.x - u.x, ry = e.y - u.y, along = rx * dx + ry * dy, off = Math.abs(rx * dy - ry * dx);
     if (along < 0 || along > b.range || off > b.width / 2 + 6) continue;
@@ -544,9 +552,22 @@ function beamFire(G: Battle, u: Unit, b: { dmg: number; range: number; width: nu
     else applyDamage(G, e, b.dmg, u, beam, false);
   }
   if (G.fx) fx(G, { k: 'trail', x: u.x, y: u.y, x2: u.x + dx * b.range, y2: u.y + dy * b.range, ttl: 1.2, col: u.side ? '#fecaca' : '#e0f2fe' });
+}
+/** One beam along the best line: `dmg` to every enemy suit in it (and to an enemy ace), `friend` of that to your own. Returns whether it fired. */
+function beamFire(G: Battle, u: Unit, b: { dmg: number; range: number; width: number }, min: number, friend: number, name: string, wipe = false): boolean {
+  const aim = beamAim(G, u, b.range, b.width); if (!aim || aim.hit < min || aim.score <= 0) return false;
+  beamFireAt(G, u, b, aim.ang, friend, name, wipe);
   return true;
 }
-/** The mothership's main cannon. `min`: fire only when the line crosses at least this many enemy suits. */
+/** Warn friendly units and charge the mothership's main cannon for 2.5s so allies can spread out of the firing line. */
+export function chargeBeam(G: Battle, s: Unit, min = 1): boolean {
+  if (s.type !== 'ship' || !s.beam || s.bmCd > 0 || s.bmCharge || s.hp <= 0) return false;
+  const aim = beamAim(G, s, s.beam.range, s.beam.width); if (!aim || aim.hit < min || aim.score <= 0) return false;
+  s.bmCharge = { t: 2.5, ang: aim.ang, range: s.beam.range, width: s.beam.width };
+  msg(G, `${s.side ? 'Enemy mothership' : 'Your mothership'} is charging its main cannon — allies clearing the firing line!`);
+  return true;
+}
+/** The mothership's main cannon (fires immediately). `min`: fire only when the line crosses at least this many enemy suits. */
 export function fireBeam(G: Battle, s: Unit, min = 1): boolean {
   if (s.type !== 'ship' || !s.beam || s.bmCd > 0 || s.hp <= 0) return false;
   if (!beamFire(G, s, s.beam, min, SHIP_RULES.friend, 'Main cannon')) return false;
@@ -594,6 +615,18 @@ function move(G: Battle, u: Unit) {
     if (u.abOn && u.ability === 'transform') { sp = u.boost * 2; boost = false; }
   }
   const dash = u.passT > 0;
+  if (!dash && !u.routing && !u.withdraw && !(u.type === 'hero' && u.state === 'returning')) {
+    const ms = ship(G, u.side);
+    if (ms?.bmCharge && ms.beam) {
+      const dx = Math.cos(ms.bmCharge.ang), dy = Math.sin(ms.bmCharge.ang), rx = u.x - ms.x, ry = u.y - ms.y;
+      const along = rx * dx + ry * dy, off = rx * (-dy) + ry * dx;
+      if (along > -20 && along < ms.beam.range + 20 && Math.abs(off) < ms.beam.width / 2 + 24) {
+        const sign = off >= 0 ? 1 : -1, push = ms.beam.width / 2 + 38 - Math.abs(off);
+        tx = clamp(u.x + (-dy) * sign * push, 14, W - 14); ty = clamp(u.y + dx * sign * push, 14, H - 14);
+        sp = Math.max(sp, u.type === 'hero' ? u.boost : u.speed * 1.25);
+      }
+    }
+  }
   if (dash) { tx = u.px; ty = u.py; sp = (u.type === 'hero' ? u.boost * RULES.passHero : u.speed * RULES.passSpeed); boost = false; u.heat += RULES.passHeat * DT; }
   if (u.slowT > 0 || u.backT > 0) sp *= 0.7;
   if (u.hot) sp *= 0.5;

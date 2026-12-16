@@ -471,4 +471,12 @@ export const ZH: Record<string, string> = {
   // ---- refusals
   'Headquarters level # supports # custom suits': '總部 # 級可支援 # 部專用機', 'upgrade it first': '請先升級總部', 'No blueprint on offer': '目前沒有設計圖出售',
   'Not enough funds (needs #)': '資金不足（需要 #）', 'You do not own that blueprint': '尚未擁有該設計圖', 'The labs are busy with ~ Gen #': '研究所正在研發~第 # 代',
+  // ---- mentor / teacher-student
+  'Encountered @': '遇見前代王牌 @',
+  '@ (@, Command #) survived past wars and offers to take @ as their student. Their Command lets them pass on skills up to level #.': '@1（@2，指揮 #1）歷經戰火存活至今，願意收 @3 為徒。憑其指揮能力，最多可傳授至第 #2 級天賦。',
+  'Become student · ~ (Lv #)': '拜師學藝 · ~（# 級）',
+  Decline: '婉拒',
+  Teacher: '恩師',
+  "(@'s student)": '（@ 的徒弟）',
+  "Carries @'s name and successor machine (~). Skill inheritance happens only if they fall in battle; past legends may also appear during the war to take them as a student.": '繼承 @ 的姓氏與後繼機體（~）。天賦繼承只會於戰死接班時觸發；前代傳奇機師亦有機會在戰役中現身收你為徒。',
 };

@@ -67,10 +67,15 @@ export interface Life {
   suit?: { lineage: Lineage; gen: number }; aces?: { name: string; rank: number; lineage: Lineage; gen: number; stats: Stats; learned?: string; parts?: SuitParts }[];
   /** The main character as a pilot when the life ended (alive, or at the moment they were killed), for the swarm battle. */
   pilot?: PilotSnap;
+  /** If this life became a past character's student during their run. */
+  mentor?: { id: string; name: string; co: number };
 }
 export interface PilotSnap { rank: number; stats: Stats; lineage: Lineage; gen: number; parts: SuitParts }
-/** A choice waiting for the player at the base: a talent for the main character (one of `keys`), or one of the main character's talents for an ace to learn. */
-export type Pick = { kind: 'talent'; keys: string[]; tier: number } | { kind: 'teach'; hero: string; keys: string[] };
+/** A choice waiting for the player at the base: a talent for the main character, a wingmate lesson, or an old legend offering to become their teacher. */
+export type Pick =
+  | { kind: 'talent'; keys: string[]; tier: number }
+  | { kind: 'teach'; hero: string; keys: string[] }
+  | { kind: 'mentor'; lifeId: string; name: string; title: string; co: number; maxLv: number; keys: { k: string; lv: number }[] };
 export interface ShopItem { id: string; price: number }
 /** An offer waiting for the player: a squad's best pilot earned a promotion, or (`join`) someone from the other side asks to fly for you. */
 export interface Promotion { squadId: string; name: string; path: 'ace' | 'elite'; lineage: Lineage; join?: { rel: string; unit: string; week: number }; lead?: boolean }
@@ -87,6 +92,7 @@ export interface Lead {
   /** `last`: the custom suit they flew, kept when they are killed. `suit`: the successor machine promised to them, built in the same style and generation as their predecessor's. */
   last?: { lineage: Lineage; gen: number }; suit?: { lineage: Lineage; gen: number }; /** The main character as a pilot at the moment they were killed. */ lastPilot?: PilotSnap;
   bonds?: Record<string, { name: string; n: number; lost?: number }>; mood?: { k: string; left: number }; story?: { w: number; t: string }[];
+  mentor?: { id: string; name: string; co: number };
   n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
 export interface Campaign {

@@ -16,7 +16,7 @@ export interface CP { x: number; y: number; owner: -1 | 0 | 1; prog: number }
 export interface Prompt { hero: Unit; target: Unit; chase: boolean; reason: string; t: number }
 export interface Fx { k: 'shot' | 'slash' | 'boom' | 'mark' | 'txt' | 'trail'; x: number; y: number; x2: number; y2: number; r: number; s: string; col: string; ttl: number; max: number }
 export interface Unit {
-  id: number; side: Side; type: UType; name: string; role: string; ref: string; kind: string; sqRank: number; /** A squad's highest level and stat limit. */ sqMax: number; sqCap: number;
+  id: number; side: Side; type: UType; name: string; role: string; ref: string; kind: string; sqRank: number; /** A squad's highest level and stat limit. */ sqMax: number; sqCap: number; /** A pilot's stat limit above the usual (Beyond the limit). */ over: number;
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
   rad: number; speed: number; boost: number; moving: boolean; wp: WInst[]; arm: number; tier: number; mob: number; st: Stats; rank: number;
   attMod: number; defMod: number; hp: number; max: number; suits: SuitRT[];
@@ -84,7 +84,7 @@ const SIDES: Side[] = [0, 1, 2];
 function base(G: Battle, side: Side, type: UType, name: string, x: number, y: number): Unit {
   const f = side ? -1 : 1;
   const u: Unit = {
-    id: ++G.nid, side, type, name, role: '', ref: '', kind: '', sqRank: 0, sqMax: 5, sqCap: SQUAD_STAT_CAP, x, y, fx: f, fy: 0, tx: x, ty: y, tfx: f, tfy: 0, ax: x, ay: y,
+    id: ++G.nid, side, type, name, role: '', ref: '', kind: '', sqRank: 0, sqMax: 5, sqCap: SQUAD_STAT_CAP, over: 0, x, y, fx: f, fy: 0, tx: x, ty: y, tfx: f, tfy: 0, ax: x, ay: y,
     rad: 10, speed: 0, boost: 0, moving: false, wp: [], arm: 0, tier: 1, mob: 0, st: { re: 3, pi: 3, sh: 3, me: 3, en: 3, co: 0 }, rank: 1,
     attMod: 0, defMod: 0, hp: 1, max: 1, suits: [], morale: 100, routing: false, routs: 0, rallyT: 0, gone: false, dead: false, kia: false, ejected: false, crashed: false, injured: false, eliteKia: false, evade: 0, fate: 0, flee: false,
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
@@ -116,7 +116,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   Object.assign(u, { role: 'ace', ref: d.ref, kind: d.look, rad: 3, arm: sp.arm, tier: sp.tier, mob: sp.mob, speed: sp.walk, boost: sp.boost, st, rank: d.rank, attMod: sp.attMod, defMod: sp.defMod,
     max: sp.hp, hp: Math.max(1, sp.hp * d.hpPct), maxF: st.en * 10 + (d.traits.includes('Iron nerves') ? 15 : 0), sight: sp.sight, repair: sp.selfRepair, shield: sp.shield, shieldAll: !!sp.shieldAll, shieldHp: sp.shield ? RULES.shieldHp : 0, shieldMax: sp.shield ? RULES.shieldHp : 0, lockB: sp.lockB,
     ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, lim: !!sp.limiter, od: (sp.sgen ?? 0) >= OVERDRIVE.gen, nl: (sp.sgen ?? 0) >= NEURAL.gen, aw: (sp.sgen ?? 0) >= AWAKEN.gen, rs: (sp.sgen ?? 0) >= RESONANCE.gen, swp: (sp.sgen ?? 0) >= SWEEP.gen, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
-    rival: d.rival, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
+    rival: d.rival, over: d.over ?? 0, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
   u.fin = !!sp.fin; u.wide = sp.wide ?? null; u.wideN = sp.wide === 'map' ? MAP.uses : sp.wide === 'sat' ? 1 : 0; u.wideCd = sp.wide === 'map' ? MAP.first : SAT.first;
   for (const ws of sp.weapons) { const w = WEAPONS[ws.id]; for (let i = 0; i < (w.pods ?? 0); i++) u.pods.push({ x, y, t: null, w: w.id }); }
@@ -959,7 +959,7 @@ function levelTick(G: Battle, u: Unit) {
     got = allocate(u.grow, SQUAD_POINTS, SQUAD_KEYS, u.st, u.sqCap + (MASS_GEN[u.gen]?.st ?? 0), VAR_GROW[u.kind as VarKey] ?? ['sh']);
   } else {
     if (u.rank >= 5 || xp < RANK_XP[u.rank + 1]) return;
-    u.rank++; got = allocate(u.grow, RANK_POINTS[u.rank] - 1, HERO_KEYS, u.st, u.rank >= 5 ? 12 : 10, ['re', 'sh']);
+    u.rank++; got = allocate(u.grow, RANK_POINTS[u.rank] - 1, HERO_KEYS, u.st, (u.rank >= 5 ? 12 : 10) + u.over, ['re', 'sh']);
   }
   for (const k of got) {
     u.st[k]++;

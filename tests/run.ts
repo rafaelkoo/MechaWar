@@ -1106,3 +1106,14 @@ import { SQ_GEN_MAX, SQUAD_RANK_XP as SRX, WAR as WR } from '../src/core/config'
   if (WR.sqTop[2] !== 3 || WR.sqTop[3] < 4) throw new Error('enemy squads pass Gen 3 only from war level 3');
   console.log(`directive: follows the mission by default, overrides it when chosen, salvage aside; squads: Gen ${sqTop(d)} and level ${sqMaxRank(d)} (stats ${sqStatCap(d)}) with everything bought; enemy squads top out at Gen ${WR.sqTop.join('/')} by war level`);
 }
+
+/* ---------- Beyond the limit reaches every way a pilot grows ---------- */
+{
+  const c = newCampaign('Cap', 0, 8400, false, { cap: 4 }); c.pending.push({ squadId: c.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'general' }); c.funds = 1e6; promote(c, c.pending[0], 'new');
+  const h = c.heroes[0]; h.pilot.rank = 5; h.pilot.stats = { re: 12, pi: 12, sh: 12, me: 12, en: 12, co: 12 }; h.pilot.points = 6;
+  for (let i = 0; i < 4; i++) if (spendPoint(h, 'pi', c)) throw new Error('Beyond the limit 4 should let a Legend reach 16');
+  if (h.pilot.stats.pi !== 16 || !spendPoint(h, 'pi', c)) throw new Error('and stop at 16');
+  c.rep = 6; genBoard(c); const m = c.board.find(x => x.type === 'assault') ?? c.board[1]; const s = buildSetup(c, m, { squads: [], heroes: [h.id] });
+  if (s.armies[0].heroes[0].over !== 4) throw new Error('the limit should go into battle');
+  console.log(`stat limit: a Legend with Beyond the limit 4 reaches ${h.pilot.stats.pi}`);
+}

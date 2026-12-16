@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
+import { PILOT_CAP, SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
 import { SQUAD_STAT_CAP, newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -163,13 +163,13 @@ export const shipOf = (c: Campaign) => shipSpecOf(c.ship ?? startShip(c.meta));
 export const shipUpkeep = (c: Campaign) => ECON.upkeep + SHIP_RULES.upkeep * SHIP_KEYS.reduce((n, k) => n + Math.max(0, (c.ship?.[k] ?? 1) - 1), 0);
 /** What a sunk mothership costs to repair: a base sum and a share of what its parts are worth. */
 export const shipRepair = (c: Campaign) => Math.round((SHIP_RULES.repairBase + SHIP_RULES.repairShare * SHIP_KEYS.reduce((n, k) => { let v = 0; for (let m = 2; m <= (c.ship?.[k] ?? 1); m++) v += SHIP_PARTS[k][m]!.price; return n + v; }, 0)) / 500) * 500;
-/** How high a pilot's stat can go: 10, or 12 for a Legend, plus what was bought between runs for your own pilots. */
+/** How high one of your pilots' stats can go: 10, or 14 for a Legend, plus what was bought between runs. */
 /** The highest generation squads can be researched to in this run (Gen 3, more with the Mass-production line). */
 export const sqTop = (c: Campaign) => Math.min(SQ_GEN_MAX, 3 + (c.meta?.sqgen ?? 0));
 /** The highest level a squad can reach, and the limit on each squad stat (more with the Veteran cadre). */
 export const sqMaxRank = (c: Campaign) => 5 + (c.meta?.sqlv ?? 0);
 export const sqStatCap = (c: Campaign) => SQUAD_STAT_CAP + (c.meta?.sqlv ?? 0);
-export const statCap = (p: Pilot, c?: Campaign) => (p.rank >= 5 ? 12 : 10) + (c?.meta?.cap ?? 0);
+export const statCap = (p: Pilot, c?: Campaign) => (p.rank >= 5 ? PILOT_CAP.legend : PILOT_CAP.ace) + (c?.meta?.cap ?? 0);
 
 /** The newest generation a custom suit can be in this campaign: Gen 3, or further when the Machine generation upgrade was bought between runs. */
 export const genCeil = (c: Campaign) => Math.max(3, Math.min(GEN_MAX, 1 + (c.meta?.forge ?? 0)));

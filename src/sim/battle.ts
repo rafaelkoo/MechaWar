@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -959,7 +959,7 @@ function levelTick(G: Battle, u: Unit) {
     got = allocate(u.grow, SQUAD_POINTS, SQUAD_KEYS, u.st, u.sqCap + (MASS_GEN[u.gen]?.st ?? 0), VAR_GROW[u.kind as VarKey] ?? ['sh']);
   } else {
     if (u.rank >= 5 || xp < RANK_XP[u.rank + 1]) return;
-    u.rank++; got = allocate(u.grow, RANK_POINTS[u.rank] - 1, HERO_KEYS, u.st, (u.rank >= 5 ? 12 : 10) + u.over, ['re', 'sh']);
+    u.rank++; got = allocate(u.grow, RANK_POINTS[u.rank] - 1, HERO_KEYS, u.st, (u.rank >= 5 ? (u.side === 0 ? PILOT_CAP.legend : PILOT_CAP.foeLegend) : PILOT_CAP.ace) + u.over, ['re', 'sh']);
   }
   for (const k of got) {
     u.st[k]++;

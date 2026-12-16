@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.017';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.018';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -11,7 +11,7 @@ import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { swarmRoster, swarmSetup } from './campaign/swarm';
 import { gearArt, hangarArt } from './ui/art';
-import { SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
+import { RUN_PTS, runSoFar, SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe, sqTop, statCap } from './campaign/state';
 import { createBattle } from './sim/battle';
@@ -115,7 +115,7 @@ function runBar(c: Campaign): string {
   const run = c.run ?? { done: 0, len: ECON.runLen, won: 0 }, left = Math.max(0, run.len - run.done);
   const pips = Array.from({ length: run.len }, (_, i) => `<i class="${i < run.done ? 'on' : ''}"></i>`).join('');
   return `<div class="pan front"><div class="sr"><span>The war${c.war ? ` · war level ${c.war}` : ''}</span><b>${c.over ? (c.over === 'won' ? 'Won' : 'Lost') : c.final ? 'The final battle is next' : `Contract ${run.done + 1} of ${run.len}`}</b></div><div class="runpips" role="img" aria-label="${run.done} of ${run.len} contracts done">${pips}<i class="fin ${c.over ? 'on' : ''}"></i></div>
-    <p class="small dim">${c.over ? 'This run is over.' : c.final ? 'Every contract is done. Win the final battle and the war is won. Lose it and the war is lost.' : `${left} more ${left === 1 ? 'contract' : 'contracts'}, then the final battle. Salvage runs count as a contract. Win it and the war is won, lose it and the war is lost.`}</p></div>`;
+    <p class="small dim">${c.over ? 'This run is over.' : c.final ? 'Every contract is done. Win the final battle and the war is won. Lose it and the war is lost.' : `${left} more ${left === 1 ? 'contract' : 'contracts'}, then the final battle. Salvage runs count as a contract. Win it and the war is won, lose it and the war is lost.`}</p>${c.over ? '' : `<p class="small dim">${runSoFar(c).pts} upgrade points earned so far · ${runSoFar(c).next} more ${runSoFar(c).next === 1 ? 'contract' : 'contracts'} won for ${RUN_PTS.step} more</p>`}</div>`;
 }
 /** A third force is expected in this battle: say so before the player commits. */
 function thirdAlert(c: Campaign, m: Mission): string {

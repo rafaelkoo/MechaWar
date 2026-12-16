@@ -560,8 +560,8 @@ function act(a: string, v: string) {
   const c = S.c;
   for (const k of ['cname', 'lname'] as const) { const el = document.getElementById(k) as HTMLInputElement | null; if (el) S[k] = el.value; } // typed names survive a redraw
   if (a === 'theme') flipTheme();
-  else if (a === 'menusel') S.menu = v;
-  else if (a === 'tometa') { S.menu = 'meta'; S.screen = 'menu'; }
+  else if (a === 'menusel') { S.menu = v; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
+  else if (a === 'tometa') { S.menu = 'meta'; S.screen = 'menu'; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
   else if (a === 'buymeta') { const m = loadMeta(), e = buyMeta(m, v); if (e) return toast(e); saveMeta(m); }
   else if (a === 'lang') toggleLang();
   else if (a === 'continue') { S.c = load(); if (S.c) { if (!S.c.board.length) genBoard(S.c); S.screen = S.c.lead?.end && !S.c.lead.end.seen ? 'ending' : 'base'; } }
@@ -582,15 +582,15 @@ function act(a: string, v: string) {
   else if (a === 'continue2') { S.report = null; S.screen = S.c ? 'base' : 'menu'; S.tab = 'missions'; if (S.c?.lead?.end && !S.c.lead.end.seen) S.screen = 'ending'; }
   else if (a === 'endok') { if (c?.lead?.end) { c.lead.end.seen = true; save(c); } S.screen = 'base'; S.tab = 'log'; S.lsel = 'life'; }
   else if (!c) return;
-  else if (a === 'msel') S.msel = v;
-  else if (a === 'rsel') S.rsel = v;
-  else if (a === 'lsel') S.lsel = v;
-  else if (a === 'usel') { S.usel = v; S.leadAsk = ''; }
+  else if (a === 'msel') { S.msel = v; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
+  else if (a === 'rsel') { S.rsel = v; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
+  else if (a === 'lsel') { S.lsel = v; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
+  else if (a === 'usel') { S.usel = v; S.leadAsk = ''; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
   else if (a === 'leadask') S.leadAsk = v;
   else if (a === 'leadno') S.leadAsk = '';
-  else if (a === 'fsel') S.fsel = v;
-  else if (a === 'tosuit') { S.hsel = v; S.slot = ''; S.tab = 'hangar'; }
-  else if (a === 'hsel') { S.hsel = v; S.slot = ''; }
+  else if (a === 'fsel') { S.fsel = v; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
+  else if (a === 'tosuit') { S.hsel = v; S.slot = ''; S.tab = 'hangar'; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
+  else if (a === 'hsel') { S.hsel = v; S.slot = ''; const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = 0; }
   else if (a === 'slot') S.slot = S.slot === v ? '' : v;
   else if (a === 'setpart') { const [id, sl, val] = v.split('|'), hh = c.heroes.find(q => q.id === id); if (!hh) return; const e = setPart(c, hh, sl as Slot, val); if (e) return toast(e); S.slot = ''; save(c); }
   else if (a === 'tab') { S.tab = v; S.slot = ''; const pg = root.querySelector('.page'); if (pg) pg.scrollTop = 0; }
@@ -655,8 +655,12 @@ function render() {
   if (S.screen === 'menu' || !S.c) prepHeir();
   setNames([...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0;
+  const dy = root.querySelector('.duo > .det')?.scrollTop ?? 0;
+  const uy = root.querySelector('.duo > .ulist')?.scrollTop ?? 0;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'ending' && S.c?.lead ? ending(S.c) : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;
+  const d = root.querySelector('.duo > .det'); if (d) d.scrollTop = dy;
+  const u = root.querySelector('.duo > .ulist'); if (u) u.scrollTop = uy;
   const tab = root.querySelector('.tabs .on') as HTMLElement | null, bar = tab?.parentElement; // keep the current tab in view on a narrow screen
   if (tab && bar && (tab.offsetLeft < bar.scrollLeft || tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = tab.offsetLeft - 12;
 }

@@ -22,7 +22,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       <span class="sep"></span><button data-b="rl" title="Rotate left (Q)">⟲</button><button data-b="rr" title="Rotate right (E)">⟳</button><button data-b="tilt" title="Tilt the view (T)">Tilt</button><button data-b="view" title="Reset the camera">Reset</button>
       <span class="sep"></span><button data-b="retreat">${G.type === 'scrap' ? 'End collection' : 'Retreat'}</button><button data-b="help" title="Controls and rules">?</button><div class="stat"></div></div>
     <div class="deploy"><b>Deployment.</b> Select units and click inside the marked zone to place them. Aces can wait inside the ship. <button data-b="start" class="go">Start battle</button></div>
-    <div class="info"></div><div class="log"></div><div class="prompt hidden"></div><div class="cards"></div>
+    <button class="info-tab" data-b="infotab" title="Show or hide the unit details" aria-label="Unit details"><span aria-hidden="true"></span></button><div class="info"></div><div class="log"></div><div class="prompt hidden"></div><div class="cards"></div>
     <div class="ov help hidden"><div class="box"><h2>${esc(o.title)}</h2><p>${esc(o.objective)}</p>
       <h3>PC</h3><ul><li>Left click a unit or its card to select; drag to box-select; Shift adds.</li><li>Right click ground = move; right click enemy = attack; <b>right-drag</b> = formation line.</li><li>Space pause · R return to ship · F ability · C main cannon · G limiter release (Gen 6) · H overdrive (Gen 7) · J resonance field (Gen 10) · K sweep beam (Gen 10) · Q/E rotate · T tilt · wheel zoom · WASD pan · Ctrl+1–9 save group.</li></ul>
       <h3>Phone</h3><ul><li>Tap a unit or card to select; tap ground = move; tap enemy = attack.</li><li><b>Long-press then drag</b> = formation line. One finger pans, two fingers zoom and rotate.</li></ul>
@@ -31,6 +31,10 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     <div class="ov end hidden"><div class="box" style="text-align:center"><h1></h1><p></p><button data-b="finish" class="go">Continue</button></div></div></div>`;
   setNames(G.U.map(u => u.name));
   const q = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
+  /** The unit details panel folds away to a tab on the left: open on a wide screen, folded on a phone, until the player says otherwise. */
+  let infoOpen = (() => { try { const v = localStorage.getItem('mechawar.info'); if (v) return v === '1'; } catch { /* no storage */ } return !matchMedia('(max-width:700px)').matches; })();
+  const foldInfo = () => { q('.bt').classList.toggle('info-closed', !infoOpen); const t = q('.info-tab'); t.setAttribute('aria-expanded', String(infoOpen)); (t.firstElementChild as HTMLElement).textContent = infoOpen ? '◀' : '▶'; };
+  foldInfo();
   const cv = q<HTMLCanvasElement>('canvas'), cx = cv.getContext('2d')!, ac = new AbortController(), sig = { signal: ac.signal };
   const sel = new Set<Unit>(), groups: Record<string, Unit[]> = {}, keys = new Set<string>();
   let DPR = 1, VW = 0, VH = 0, fitZ = 1, SY = 0, M = new DOMMatrix(), MI = new DOMMatrix(), paused = false, speed = 1, boxMode = false, guardPick = false, dead = false, done = false;
@@ -367,7 +371,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (G.swarm && L.length === 1 && L[0].type === 'sq' && L[0].side === 0 && G.phase === 'fight') { const u = L[0]; h += `<div class="row"><button data-b="boom" class="warn" ${u.inf < INFECT.selfAt ? 'disabled' : ''} title="${u.inf < INFECT.selfAt ? `Possible once infection reaches ${INFECT.selfAt}%.` : `The squad is lost and takes every enemy within ${INFECT.blastR} m with it.`}">Self-destruct</button></div>`; }
     if (L.length && G.phase === 'fight' && L.every(u => u.type !== 'ship')) h += `<div class="row"><button data-b="withdraw" title="Leave the battle by your map edge. The unit keeps its suits and earns half XP.">${L.every(u => u.withdraw) ? 'Withdrawing…' : 'Withdraw from battle'}</button></div>`;
     if (L.length && L.every(u => u.type !== 'ship')) h += `<div class="row"><button data-b="ai" class="${L.every(u => u.ai) ? 'on' : ''}">${L.every(u => u.ai) ? 'AI controls' : 'You control'}</button><button data-b="aggr" title="How long this unit stays in a losing fight. A Careful squad down to two suits pulls out when a shield suit under AI control can cover it.">${['Careful', 'Normal', 'Reckless'][L[0].aggr]}</button></div>`;
-    const info = q('.info'); if (info.dataset.h !== h) { info.innerHTML = h; info.dataset.h = h; }
+    const info = q('.info'); if (info.dataset.h !== h) { info.innerHTML = h; info.dataset.h = h; } q('.info-tab').hidden = !h;
     q('.log').innerHTML = G.msgs.filter(m => G.t - m.t < 9).slice(-5).map(m => `<div>${esc(m.s)}</div>`).join('');
     const p = G.prompts[0], pr = q('.prompt');
     pr.classList.toggle('hidden', !p);
@@ -388,6 +392,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   root.addEventListener('click', e => {
     const el = (e.target as HTMLElement).closest('[data-b]') as HTMLElement | null; if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
     const b = el.dataset.b!, L = [...sel].filter(alive), one = L[0];
+    if (b === 'infotab') { infoOpen = !infoOpen; try { localStorage.setItem('mechawar.info', infoOpen ? '1' : '0'); } catch { /* no storage */ } foldInfo(); return; }
     if (b === 'pause') togglePause(); else if (b === 'speed') speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 0.5 : 1;
     else if (b === 'aiall') { const mine = mineAll(), on = !mine.every(u => u.ai); for (const u of mine) { u.ai = on; if (!on) { u.tx = u.x; u.ty = u.y; u.order = null; } } }
     else if (b === 'box') boxMode = !boxMode; else if (b === 'all') { const m = mineAll().filter(active); if (selList().length === m.length) sel.clear(); else { sel.clear(); m.forEach(u => sel.add(u)); } }

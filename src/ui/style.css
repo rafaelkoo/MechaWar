@@ -379,3 +379,11 @@ img.thumb{width:28px;height:28px;object-fit:cover;border-radius:3px;vertical-ali
 
 .sov .ov-fin{fill:#f0abfc;stroke:#a21caf;stroke-width:1;filter:drop-shadow(0 0 4px #f0abfc)}.sov .ov-swd{fill:#86efac;stroke:#15803d;stroke-width:1;filter:drop-shadow(0 0 4px #86efac)}
 .up{text-transform:uppercase;letter-spacing:.06em}
+
+/* the unit details panel folds to a tab on the left edge */
+.bt .info-tab{position:absolute;left:0;bottom:72px;z-index:4;width:30px;min-height:56px;padding:0;display:grid;place-items:center;font-size:14px;clip-path:none;border-radius:0 6px 6px 0;--f:color-mix(in srgb,var(--hud) 92%,transparent);--b:color-mix(in srgb,var(--acc) 60%,var(--line));box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.bt .info-tab::before{clip-path:none;border-radius:0 5px 5px 0}
+.bt .info-tab[hidden]{display:none}
+.bt:not(.info-closed) .info{left:34px}
+.bt.info-closed .info{display:none}
+@media(max-width:700px){.bt .info-tab{top:78px;bottom:auto;min-height:64px;width:34px}.bt:not(.info-closed) .info{left:38px;max-width:calc(100vw - 46px)}}

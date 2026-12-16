@@ -62,7 +62,7 @@ label{display:inline-flex;gap:6px;align-items:center}
 .ver-badge{position:fixed;right:18px;bottom:16px;z-index:4;font-family:var(--f-ui);font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--dim);padding:3px 8px;border:1px solid var(--line);background:var(--sheet2)}
 .kicker{font-size:11.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--acc-text)}
 .kicker::before{content:"";display:inline-block;width:8px;height:8px;background:var(--acc);margin-right:8px;clip-path:polygon(0 0,100% 0,100% 100%)}
-.bar-top{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid color-mix(in srgb,var(--acc) 45%,var(--line));margin-bottom:12px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+.bar-top{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid color-mix(in srgb,var(--acc) 45%,var(--line));margin-bottom:12px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
 .hdr{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 0 6px}
 .hdr b{font:700 16px var(--f-ui);letter-spacing:.08em;text-transform:uppercase}
 .hdr .spacer{flex:1}
@@ -387,3 +387,21 @@ img.thumb{width:28px;height:28px;object-fit:cover;border-radius:3px;vertical-ali
 .bt:not(.info-closed) .info{left:34px}
 .bt.info-closed .info{display:none}
 @media(max-width:700px){.bt .info-tab{top:78px;bottom:auto;min-height:64px;width:34px}.bt:not(.info-closed) .info{left:38px;max-width:calc(100vw - 46px)}}
+
+/* ---------- phone pass (16 Dec, checked against the UI UX Pro Max mobile rules: text 12 px or more, 44 px touch targets, nothing pushed off the side) ---------- */
+.pairs span{white-space:nowrap}
+@media (pointer:coarse){
+  .page button,.page select,.mrow,.opt,.rcard,.rsq,.ord,.slot,.gcard{min-height:44px}
+  .bar-top button{min-width:44px;min-height:44px}
+  .bt .top button,.bt .top select,.bt .info button,.bt .info select{min-height:44px}
+}
+@media(max-width:700px){
+  .bt .stat span,.bt .stat b,.bt-sys,.cond-pill,.kicker,.ver-badge,.mi-hud,.mi-foot{font-size:12px!important}
+  .bt .info{max-height:56vh}
+  .page .row{flex-wrap:wrap}.page .row label{display:inline-flex;align-items:center;gap:6px;margin:0 8px 6px 0}
+  .card{min-width:96px}
+}
+@media (pointer:coarse){.bt .top button{min-width:44px}}
+@media(max-width:700px){.card span{font-size:12px}}
+@media(max-width:700px){.gcard b{white-space:normal;overflow:visible;text-overflow:clip}.bt .info-tab{width:44px}.bt:not(.info-closed) .info{left:48px;max-width:calc(100vw - 56px)}.bt .deploy{flex-wrap:wrap}.bt .deploy .go{white-space:nowrap}}
+@media(max-width:700px){.bridge-page .hdr .cond-pill,.bridge-page .b-title span{display:none}}

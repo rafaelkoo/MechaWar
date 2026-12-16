@@ -1,5 +1,5 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
-import { ECON, KILL_XP, LINEAGES, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
+import { ECON, FINAL, KILL_XP, LINEAGES, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { genBoard } from './missions';
 import { RIVAL_COLS, give, itemName, newHero, newPilot, newSquad, pilotName, roll, suitSpec } from './state';
@@ -134,6 +134,16 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       const h = newHero(c, pilotName(r), 4, { re: 5 + r.int(3), pi: Math.max(f.req, 5 + r.int(3)), sh: lin === 'blade' ? 4 : 6 + r.int(3), me: lin === 'blade' ? 8 : 4 + r.int(3), en: 5 + r.int(4), co: 3 }, lin, RIVAL_COLS[c.rivals.length % RIVAL_COLS.length], true);
       h.history.push(`Week ${c.week}: rose from the ranks after a strong showing in ${m.name}`); c.rivals.push(h);
       riv.push(`A new enemy ace has made a name: ${h.pilot.name}.`);
+    }
+    if (res.maDown) {
+      bounty += FINAL.ma.bounty;
+      riv.push(`${FINAL.ma.name} Mobile Armor was destroyed (+${FINAL.ma.bounty.toLocaleString()} bounty).`);
+      if (c.protos < ECON.maxProtos) { c.protos++; give(c, 'proto_fortress'); loot.push(`Recovered: ${itemName('proto_fortress')}`); }
+    }
+    if (res.swDown) riv.push(`${FINAL.sw.name} superweapon core was destroyed.`);
+    if (m.story === 3 && res.units.some(u => u.side === 1 && u.ref === c.rivals[0]?.id && u.kia)) {
+      c.rivals[0].status = 'dead'; c.rivals[0].history.push(`Week ${c.week}: killed in the final battle`);
+      riv.push(`${c.rivals[0].pilot.name} was killed in the final battle!`);
     }
     // Salvage
     const got = (l: Loot) => {

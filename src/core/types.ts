@@ -66,9 +66,9 @@ export interface SquadDef { ref: string; name: string; variant: VarKey; suits: n
 export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;
-  hpPct: number; x?: number; y?: number;
+  hpPct: number; x?: number; y?: number; boss?: 'ma' | 'leader'; pack?: string;
 }
-export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][] }
+export interface ArmyDef { squads: SquadDef[]; heroes: HeroDef[]; ship: boolean; turrets?: [number, number][]; superweapon?: boolean }
 export interface Rec {
   kills: number[]; killXP: number; assistXP: number; taken: number; dmg: Record<Method, number>; flank: number; total: number;
   hits: number; weak: number; dodged: number; shotAt: number; minHp: number; lost: number; heroKills: string[]; part: boolean;
@@ -80,5 +80,5 @@ export interface UnitResult {
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {
   outcome: 'win' | 'lose' | 'retreat' | 'draw'; why: string; t: number; units: UnitResult[]; duels: Duel[]; banked: Loot[];
-  score: [number, number]; shipLost: [boolean, boolean];
+  score: [number, number]; shipLost: [boolean, boolean]; maDown?: boolean; swDown?: boolean;
 }

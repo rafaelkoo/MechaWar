@@ -1,6 +1,6 @@
 // Battle screen: draws the simulation on a canvas and turns mouse / touch input into orders.
 // It only reads the Battle state and calls the order functions, so the renderer can be replaced later.
-import { DT, H, LINEAGES, RULES, SHIP, W, clamp } from '../core/config';
+import { DT, FINAL, H, LINEAGES, RULES, SHIP, W, clamp } from '../core/config';
 import type { BattleResult, Pursuit, Stance } from '../core/types';
 import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, maxRange, nAlive, orderAttack, orderLine, orderMove, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility } from '../sim/battle';
 import { esc } from './dom';
@@ -88,12 +88,28 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     const sl = selList();
     if (sl.length === 1 && G.phase === 'fight') { const u = sl[0]; cx.strokeStyle = 'rgba(250,204,21,.35)'; cx.lineWidth = lw; cx.setLineDash([4 * lw, 4 * lw]); ring(u.x, u.y, maxRange(u) + u.rad); cx.stroke(); cx.setLineDash([]); }
     const blink = ((tick / 300) | 0) % 2;
+    if (G.sw?.active && G.sw.laneY >= 0) {
+      cx.fillStyle = blink ? 'rgba(239,68,68,.24)' : 'rgba(239,68,68,.12)';
+      cx.fillRect(0, G.sw.laneY - FINAL.sw.halfW, W, FINAL.sw.halfW * 2);
+      cx.strokeStyle = '#f87171'; cx.lineWidth = 2 * lw; cx.setLineDash([8 * lw, 6 * lw]);
+      cx.strokeRect(0, G.sw.laneY - FINAL.sw.halfW, W, FINAL.sw.halfW * 2); cx.setLineDash([]);
+    }
+    if (G.duel) {
+      cx.strokeStyle = '#facc15'; cx.lineWidth = 2 * lw; cx.setLineDash([6 * lw, 4 * lw]);
+      ring(G.duel.x, G.duel.y, G.duel.r); cx.stroke(); cx.setLineDash([]);
+      lab(G.duel.x, G.duel.y, `DUEL ${Math.ceil(G.duel.t)}s`, '#facc15', -G.duel.r - 6);
+    }
     for (const u of G.U) {
       if (!alive(u) || u.state === 'docked') continue;
       if (u.side === 1 && !u.vis[0] && G.phase === 'fight') continue;
       if (u.side === 1 && G.phase === 'deploy' && u.type !== 'ship') continue;
       const C = o.colors[u.side], fac = `-f${(o.factions ?? [0, 1])[u.side]}`;
-      if (u.type === 'ship') {
+      if (u.type === 'core') {
+        cx.fillStyle = '#7f1d1d'; cx.strokeStyle = '#f87171'; cx.lineWidth = 2 * lw;
+        ring(u.x, u.y, u.rad); cx.fill(); cx.stroke();
+        cx.fillStyle = '#fde047'; ring(u.x, u.y, 5); cx.fill();
+        bar(u.x, u.y, 44, u.hp / u.max, '#f87171', -24); lab(u.x, u.y, 'GJALLAR CORE', '#fca5a5', -28);
+      } else if (u.type === 'ship') {
         const fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 30, Wd = 13, sp = sprite('ship' + fac, 'ship');
         if (sp) drawSprite(cx, sp, u.x, u.y, fx, fy, SPRITE_LEN.ship);
         else { cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
@@ -117,12 +133,17 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       } else {
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 11); cx.stroke(); }
         if (u.abOn || u.abT > 0) { cx.strokeStyle = '#93c5fd'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 8); cx.stroke(); }
+        if (u.boss === 'ma' && u.chargeT > 0) {
+          cx.strokeStyle = 'rgba(103,232,249,.65)'; cx.lineWidth = 3 * lw; cx.setLineDash([6 * lw, 4 * lw]);
+          cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(u.x + u.fx * 220, u.y + u.fy * 220); cx.stroke(); cx.setLineDash([]);
+        }
         const [lin, gen] = u.kind.split('-'), first = u.name.split(' ')[0];
-        const sp = sprite(`ace-${first}`, `hero-${lin}-${gen}${fac}`, `hero-${lin}-${gen}`, `hero-${lin}${fac}`, `hero-${lin}`, 'hero');
+        const sp = u.boss === 'ma' ? null : sprite(`ace-${first}`, `hero-${lin}-${gen}${fac}`, `hero-${lin}-${gen}`, `hero-${lin}${fac}`, `hero-${lin}`, 'hero');
         if (sp) { cx.strokeStyle = C.col; cx.lineWidth = 1.2 * lw; ring(u.x, u.y, SPRITE_LEN.hero * 0.45); cx.stroke(); drawSprite(cx, sp, u.x, u.y, u.fx, u.fy, SPRITE_LEN.hero); }
-        else suit(u.x, u.y, u.fx, u.fy, 5.5, u.col || '#fff', C.col);
-        bar(u.x, u.y, 26, u.hp / u.max, '#4ade80', -20); bar(u.x, u.y, 26, u.maxF ? u.focus / u.maxF : 0, '#22d3ee', -16);
-        lab(u.x, u.y, u.name.split(' ')[0] + (u.state === 'returning' ? ' ↩' : u.chase ? ' ⚔' : u.hot ? ' HOT' : ''), '#fde68a', -23);
+        else suit(u.x, u.y, u.fx, u.fy, u.boss === 'ma' ? 9.5 : 5.5, u.col || '#fff', C.col);
+        bar(u.x, u.y, u.boss === 'ma' ? 42 : 26, u.hp / u.max, u.boss === 'ma' ? '#f87171' : '#4ade80', u.boss === 'ma' ? -26 : -20);
+        if (u.maxF) bar(u.x, u.y, 26, u.focus / u.maxF, '#22d3ee', -16);
+        lab(u.x, u.y, (u.boss === 'ma' ? u.name : u.name.split(' ')[0]) + (u.state === 'returning' ? ' ↩' : u.chase ? ' ⚔' : u.hot ? ' HOT' : ''), u.boss === 'ma' ? '#fca5a5' : '#fde68a', u.boss === 'ma' ? -30 : -23);
       }
     }
     for (const f of G.FX) {
@@ -268,6 +289,9 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (G.cps.length) extra = ` · Objective ${Math.floor(G.score[0])} – ${Math.floor(G.score[1])} (first to ${RULES.capTarget})`;
     else if (G.type === 'hold') extra = ` · Hold for ${fmt(Math.max(0, G.holdT - G.t))}`;
     else if (G.type === 'scrap') extra = ` · Salvage banked ${G.banked.length} · piles left ${G.piles.filter(p => !p.taken).length} · ${fmt(Math.max(0, G.limit - G.t))} left`;
+    if (G.sw?.active) extra += ` · ${FINAL.sw.name} ${fmt(Math.max(0, FINAL.sw.interval - G.sw.t))} (${G.sw.shots + 1}/${FINAL.sw.killShot})`;
+    const ma = G.U.find(u => u.boss === 'ma' && alive(u));
+    if (ma) extra += ` · ${ma.name} ${Math.ceil((ma.hp / ma.max) * 100)}%`;
     q('.stat').textContent = `${fmt(G.t)} · Your ship ${pct(s0)}${G.type === 'scrap' ? '' : ' · Enemy ship ' + pct(s1)}${extra}`;
     const L = [...sel].filter(alive); let h = '';
     if (L.length === 1) {
@@ -290,7 +314,11 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     pr.classList.toggle('hidden', !p);
     if (p && pr.dataset.id !== String(p.t)) {
       pr.dataset.id = String(p.t); promptAt = performance.now();
-      pr.innerHTML = `<b>${esc(p.target.name)} is breaking off.</b> ${esc(p.hero.name)} can chase.<br>Target HP ${Math.round((p.target.hp / p.target.max) * 100)}% · Focus ${Math.round((p.target.focus / p.target.maxF) * 100)}%<br><i>Recommend: ${p.chase ? 'pursue' : 'let go'} — ${esc(p.reason)}</i><div class="row"><button data-b="p-pursue">Pursue</button><button data-b="p-let">Let go</button><button data-b="p-auto">Auto</button></div><label><input type="checkbox" data-b="p-always"> Always let the AI decide for this ace</label><div class="bar"><i style="background:#facc15;width:100%"></i></div>`;
+      if (p.kind === 'duel') {
+        pr.innerHTML = `<b>ACE DUEL CHALLENGE</b><br>${esc(p.reason)}<br><i>Accepting refills Focus for both aces and clears a 60 m duel ring.</i><div class="row"><button data-b="p-pursue">Accept Duel</button><button data-b="p-let">Refuse</button><button data-b="p-auto">Auto</button></div><div class="bar"><i style="background:#facc15;width:100%"></i></div>`;
+      } else {
+        pr.innerHTML = `<b>${esc(p.target.name)} is breaking off.</b> ${esc(p.hero.name)} can chase.<br>Target HP ${Math.round((p.target.hp / p.target.max) * 100)}% · Focus ${Math.round((p.target.focus / p.target.maxF) * 100)}%<br><i>Recommend: ${p.chase ? 'pursue' : 'let go'} — ${esc(p.reason)}</i><div class="row"><button data-b="p-pursue">Pursue</button><button data-b="p-let">Let go</button><button data-b="p-auto">Auto</button></div><label><input type="checkbox" data-b="p-always"> Always let the AI decide for this ace</label><div class="bar"><i style="background:#facc15;width:100%"></i></div>`;
+      }
     }
     if (p) (pr.querySelector('.bar i') as HTMLElement).style.width = Math.max(0, 100 - ((performance.now() - promptAt) / 5000) * 100) + '%';
   }

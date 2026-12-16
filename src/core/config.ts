@@ -132,3 +132,18 @@ export const FACTIONS = [
   { n: 'Northern Accord', col: '#60a5fa', dark: '#1e3a8a', lead: 'Kai Morrow', leadCol: '#ffffff' },
   { n: 'Crimson League', col: '#f87171', dark: '#7f1d1d', lead: 'Vex Arden', leadCol: '#fde68a' },
 ];
+export const FINAL = {
+  pay: 150000,
+  turrets: [[780, 140], [780, 240], [780, 360], [780, 460]] as [number, number][],
+  triStarAt: 90,
+  maAt: 160,
+  leaderAt: 230,
+  sw: { name: 'Gjallar Cannon', hp: 1800, arm: 10, rad: 16, x: 870, y: 300, interval: 135, warn: 10, halfW: 30, killShot: 3, sqDmg: 999, heroDmg: 140, moraleBreak: -30 },
+  ma: {
+    name: 'Apsalus III', hp: 1600, arm: 10, tier: 4, rad: 8, mob: -1, walk: 8, boost: 12, sight: 130,
+    ifield: 0.3, beamCharge: 6, beamHalfW: 16, beamCd: 14, bounty: 20000,
+    mega: w('mega', 'Mega particle cannon', 95, 1 / 14, 2, 0, 220, Infinity, 0, 'artillery', '#67e8f9', 0, 0, 0, { fixed: 4, blast: 12 }),
+    spread: w('spr', 'Diffusion beam', 18, 2.5, 1, -2, 65, Infinity, 0, 'rifle', '#f472b6', 0, 0, 0, { fixed: 4 }),
+  },
+  duel: { rad: 60, dur: 60, winMorale: -40, loseMorale: -25 },
+};

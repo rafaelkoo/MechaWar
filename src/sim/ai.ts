@@ -1,8 +1,8 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
-import { COUNTER, H, SHIP, W, clamp } from '../core/config';
+import { COUNTER, FINAL, H, SHIP, W, clamp } from '../core/config';
 import { losBlocked } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, active, beginReturn, d2, effD, goTo, launch, maxRange, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
+import { Battle, Unit, active, beginReturn, d2, duelBlocked, effD, goTo, launch, maxRange, ship, slotsFree, targetable, useAbility, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -47,6 +47,7 @@ function heroThink(G: Battle, u: Unit): boolean {
     return true;
   }
   if (u.state !== 'idle') return true;
+  if (u.boss === 'ma') return false;
   if (u.chase) { u.target = u.chase.t; return true; }
   const allout = G.stance[u.side] === 'allout', home = ship(G, u.side);
   const hpAt = allout ? 0.1 : [0.55, 0.4, 0.2][u.aggr], fAt = allout ? 0 : [0.35, 0.25, 0.1][u.aggr];
@@ -84,7 +85,16 @@ function collect(G: Battle, u: Unit, en: Unit[]): boolean {
 export function think(G: Battle, u: Unit) {
   if (u.type === 'hero' && heroThink(G, u)) return;
   if (!active(u)) return;
-  const st = G.stance[u.side], en = visEnemies(G, u.side), home = ship(G, u.side), foe = ship(G, (1 - u.side) as Side);
+  if (G.duel && (u.id === G.duel.a || u.id === G.duel.b)) {
+    const opp = G.byId.get(u.id === G.duel.a ? G.duel.b : G.duel.a);
+    if (opp && targetable(opp)) { u.target = opp; approach(G, u, opp, wantRange(u)); return; }
+  }
+  if (G.sw?.active && G.sw.laneY >= 0 && Math.abs(u.y - G.sw.laneY) <= FINAL.sw.halfW + u.rad + 10) {
+    const dir = u.y < G.sw.laneY ? -1 : 1;
+    goTo(u, u.x, clamp(G.sw.laneY + dir * (FINAL.sw.halfW + 22), 20, H - 20));
+    return;
+  }
+  const st = G.stance[u.side], en = visEnemies(G, u.side).filter(e => !duelBlocked(G, u, e)), home = ship(G, u.side), foe = ship(G, (1 - u.side) as Side);
   // Out of ammunition with nothing to swing: go back to the ship to rearm.
   const guns = u.wp.filter(x => !x.w.melee), dry = guns.length > 0 && guns.every(x => x.ammo <= 0);
   if (home && (dry || (u.resup && guns.some(x => x.ammo < x.max * 0.8)))) { u.resup = true; goTo(u, home.x + (u.side ? -40 : 40), u.y + (home.y - u.y) * 0.5); return; }
@@ -125,6 +135,10 @@ export function think(G: Battle, u: Unit) {
     if (ed < 42) backOff(u, t, 40); else if (ed > R * 0.95 || (u.role === 'sniper' && losBlocked(G.terr, u.x, u.y, t.x, t.y))) approach(G, u, t, R * 0.85);
     else { u.tx = u.x; u.ty = u.y; const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d; }
     return;
+  }
+  if (u.pack === 'tristar') {
+    const lead = G.U.find(x => x.side === u.side && x.pack === 'tristar' && targetable(x) && x.target && targetable(x.target) && !duelBlocked(G, u, x.target));
+    if (lead && lead !== u && lead.target) { u.target = lead.target; approach(G, u, lead.target, wantRange(u)); return; }
   }
   const aggro = (u.role === 'melee' || u.type === 'hero' ? 230 : 170) + (st === 'allout' ? 120 : 0);
   const t = nearest(u, pool, aggro, u.role === 'melee' ? e => (e.role === 'sniper' || e.role === 'artillery' ? -80 : cb(e)) : cb);

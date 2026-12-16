@@ -93,3 +93,27 @@ import { orderMove } from '../src/sim/battle';
   console.log('path round two walls:', left.every(d => d <= 4) ? `arrived in ${(n / 20).toFixed(0)} s` : `STUCK, still ${left} m away`);
   if (!left.every(d => d <= 4)) throw new Error('units got stuck on buildings');
 }
+
+/* ---------- final battle ("The Last Line") ---------- */
+{
+  const ft: Record<string, number> = {}; let ftTime = 0, maDown = 0, swDown = 0, swShots = 0;
+  for (let s = 1; s <= 10; s++) {
+    const { c } = campaign(100 + s, 14, false);
+    c.board = []; c.storyDone = 2; c.week = 15; c.rivals[0].status = 'dead'; c.funds = 500000;
+    for (const q of c.squads) q.suits = 5;
+    while (c.squads.length < 12) buySquad(c, (['A', 'M', 'H', 'S', 'B', 'T'] as const)[c.squads.length % 6]);
+    genBoard(c);
+    const fin = c.board.find(m => m.story === 3);
+    if (!fin) throw new Error('expected final story mission at week 15');
+    const setup = buildSetup(c, fin, { squads: c.squads.map(q => q.id), heroes: c.heroes.filter(heroReady).map(h => h.id) });
+    setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true;
+    for (const q of setup.armies[0].squads) q.ai = true;
+    for (const h of setup.armies[0].heroes) { h.ai = true; h.pursuit = 'judge'; }
+    const G = createBattle(setup);
+    let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+    const res = result(G);
+    ft[res.outcome] = (ft[res.outcome] || 0) + 1; ftTime += res.t;
+    if (res.maDown) maDown++; if (res.swDown) swDown++; if (G.sw) swShots += G.sw.shots;
+  }
+  console.log('final battle (10 seeds):', ft, 'avg', Math.round(ftTime / 10) + 's', 'maDown', maDown, 'swDown', swDown, 'avg swShots', (swShots / 10).toFixed(1));
+}

@@ -1,9 +1,9 @@
 // The weekly mission board, and turning a mission into a battle.
-import { ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W } from '../core/config';
-import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
+import { ECON, FINAL, GEN, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W } from '../core/config';
+import type { ArmyDef, Campaign, EnemySquadPlan, Hero, HeroDef, Lineage, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
-import { heroDef, heroReady, nid, roll } from './state';
+import { heroDef, heroReady, newHero, nid, pilotName, roll } from './state';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
 const NOUN = ['Anvil', 'Harbour', 'Lantern', 'Ridge', 'Crossing', 'Orchard', 'Gate', 'Spire', 'Reach', 'Foundry', 'Causeway', 'Hollow'];
@@ -42,7 +42,7 @@ function scrapLoot(c: Campaign, r: RNG): Loot[] {
   return out;
 }
 function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
-  const m: Mission = { id: nid(c, 'm'), seed: r.int(2 ** 31), type, diff, pay: Math.round(ECON.pay[diff] * (type === 'hold' ? 1.15 : type === 'story' ? 1.5 : 1)), name: `Operation ${r.pick(ADJ)} ${r.pick(NOUN)}`, desc: TYPE_DESC[type], intel: r.int(3), squads: [], rivals: [] };
+  const m: Mission = { id: nid(c, 'm'), seed: r.int(2 ** 31), type, diff, pay: type === 'story' && diff >= 5 ? FINAL.pay : Math.round(ECON.pay[diff] * (type === 'hold' ? 1.15 : type === 'story' ? 1.5 : 1)), name: `Operation ${r.pick(ADJ)} ${r.pick(NOUN)}`, desc: TYPE_DESC[type], intel: r.int(3), squads: [], rivals: [] };
   if (type === 'scrap') {
     m.name = `Salvage run: ${AREAS[c.scrapArea % AREAS.length]}`; m.pay = 0; m.diff = 0; m.intel = 0; m.piles = scrapLoot(c, r); m.area = c.scrapArea;
     const e = r.next(); m.event = e < 0.6 ? 'none' : e < 0.85 ? 'scavengers' : e < 0.95 ? 'ambush' : 'turrets';
@@ -75,8 +75,62 @@ export function genBoard(c: Campaign) {
 
 export interface Selection { squads: string[]; heroes: string[] }
 const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
+
+function buildFinal(c: Campaign, m: Mission, sel: Selection, r: RNG, terrain: ReturnType<typeof genTerrain>): BattleSetup {
+  const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr })),
+    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).map(heroDef) };
+  const bag: VarKey[] = ['A', 'A', 'M', 'M', 'H', 'H', 'S', 'B', 'T'];
+  const mkSq = (n: number, rank: number, elites: number, tag: string): SquadDef[] =>
+    Array.from({ length: n }, (_, i) => sqDef({ variant: i < 2 ? 'A' : r.pick(bag), rank, elite: i < elites }, i, r, tag));
+
+  const foe: ArmyDef = { ship: true, superweapon: true, turrets: FINAL.turrets, squads: mkSq(7, 2, 1, 'f1_'),
+    heroes: c.rivals.slice(1).filter(heroReady).slice(0, 1).map(heroDef) };
+
+  // Phase 2: Tri-Star Gen 2 Ace Trio
+  const triLins: Lineage[] = ['blade', 'marksman', 'raider'];
+  const triHeroes: HeroDef[] = triLins.map((lin, i) => {
+    const h = newHero(c, `${pilotName(r)} (Tri-Star)`, 4, { re: 7, pi: 8, sh: 7, me: 7, en: 7, co: 4 }, lin, '#fb923c', true);
+    h.id = `tristar_${m.seed}_${i}`;
+    h.suit.gen = 2; h.suit.parts = { head: 2, gen: 2, legs: 2, bp: 'thr', w1: h.suit.parts.w1, w1t: 2, w2: h.suit.parts.w2, w2t: 2 };
+    return { ...heroDef(h), pack: 'tristar' };
+  });
+
+  // Phase 3: Apsalus III Mobile Armor Boss
+  const maDef: HeroDef = {
+    ref: 'boss_ma', name: FINAL.ma.name, rank: 5,
+    stats: { re: 5, pi: 5, sh: 8, me: 4, en: 9, co: 5 },
+    spec: { hp: FINAL.ma.hp, arm: FINAL.ma.arm, tier: FINAL.ma.tier, mob: FINAL.ma.mob, walk: FINAL.ma.walk, boost: FINAL.ma.boost, sight: FINAL.ma.sight,
+      weapons: [], attMod: 2, defMod: 0, shield: false, selfRepair: 0, ability: null, abLvl: 0, value: 80000, weight: 0, wl: 999, energy: 0, budget: 999, req: 0, deficit: 0, ok: true },
+    traits: ['Iron nerves'], adapted: [], grudge: [], fear: [], tri: { artillery: 2 },
+    ai: true, aggr: 2, pursuit: 'never', rival: true, held: false, col: '#f87171', aura: false, look: 'fortress-g3', hpPct: 1, boss: 'ma',
+  };
+
+  // Phase 4: Guaranteed Enemy Leader in Gen 3 Flagship (revived/augmented if previously killed)
+  const baseLead = c.rivals[0];
+  const leadCopy: Hero = structuredClone(baseLead);
+  leadCopy.status = 'active'; leadCopy.pilot.injured = 0; leadCopy.pilot.rank = 5;
+  leadCopy.suit.gen = 3; leadCopy.suit.hpPct = 1; leadCopy.suit.repair = 0;
+  leadCopy.suit.parts = { ...leadCopy.suit.parts, head: 3, gen: 3, legs: 3, bp: 'shd', w1t: 3, w2t: 3 };
+  if (baseLead.status === 'dead') {
+    leadCopy.pilot.stats.re = Math.min(12, leadCopy.pilot.stats.re + 1);
+    leadCopy.pilot.stats.pi = Math.min(12, leadCopy.pilot.stats.pi + 1);
+    leadCopy.pilot.scars.push({ k: 'augmented' });
+  }
+  const leadDef: HeroDef = { ...heroDef(leadCopy), boss: 'leader' };
+
+  return {
+    seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], stance: ['advance', 'advance'],
+    events: [
+      { t: FINAL.triStarAt, army: { ship: false, squads: [], heroes: triHeroes }, msg: 'Alert: The enemy Tri-Star ace squad has launched!' },
+      { t: FINAL.maAt, army: { ship: false, squads: mkSq(1, 2, 0, 'f3_'), heroes: [maDef] }, msg: `WARNING: ${FINAL.ma.name} Mobile Armor detected!` },
+      { t: FINAL.leaderAt, army: { ship: false, squads: mkSq(1, 3, 1, 'f4_'), heroes: [leadDef] }, msg: `${leadDef.name} has sortied in a Gen 3 flagship!` },
+    ],
+  };
+}
+
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
+  if (m.story === 3) return buildFinal(c, m, sel, r, terrain);
   const mine: ArmyDef = { ship: true, squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, elite: s.elite, ai: s.ai, aggr: s.aggr })),
     heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).map(heroDef) };
   const foe: ArmyDef = { ship: m.type !== 'scrap', squads: m.squads.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(heroDef) };

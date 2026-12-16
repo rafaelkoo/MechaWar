@@ -96,6 +96,8 @@ export interface Lead {
   n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
 export interface Campaign {
+  /** The commander's directive: the order AI-controlled units start each battle on (capture and salvage missions always start on the objective). */
+  order?: Stance;
   v: number; seed: number; rng: number; name: string; faction: Side; week: number; funds: number; hq: number;
   squads: Squad[]; heroes: Hero[]; rivals: Hero[]; inv: Record<string, number>; shop: ShopItem[]; board: Mission[];
   blueprints: Lineage[]; bpOffer: Lineage | null; pending: Promotion[]; log: WeekLog[]; memorial: string[];

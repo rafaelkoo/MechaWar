@@ -5,7 +5,7 @@ declare const __BUILD_SHA__: string;
 const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.011';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS } from './core/config';
-import type { ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
+import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
@@ -291,7 +291,7 @@ function army(c: Campaign): string {
       <div><div class="lbl">Skills learned in battle</div>${sr('Shooting', t.sh, t.sh > 3 ? 'acc' : '', SQ_TIP.sh)}${sr('Melee', t.me, t.me > 3 ? 'acc' : '', SQ_TIP.me)}${sr('Reaction', t.re, t.re > 3 ? 'acc' : '', SQ_TIP.re)}${sr('Toughness', t.en, t.en > 3 ? 'acc' : '', SQ_TIP.en)}
         <p class="small dim">Three points per level, placed by what the squad did: ranged damage, close combat, fire avoided, hits taken.</p></div></div>`;
   }
-  return `<div class="scr-title">Army<small>Units level up from what they do in battle, and so do the enemy's.</small></div><div class="duo">${list}<div class="pan det">${d || '<p class="dim">No units.</p>'}</div></div>`;
+  return `<div class="scr-title">Army<small>Units level up from what they do in battle, and so do the enemy's.</small></div><div class="duo army-duo">${list}<div class="pan det">${d || '<p class="dim">No units.</p>'}</div></div>`;
 }
 function hangar(c: Campaign): string {
   const x = c.heroes.find(q => q.id === S.hsel) ?? c.heroes[0];
@@ -447,10 +447,45 @@ function log(c: Campaign): string {
   return `<div class="scr-title">Log<small>What happened each week, who was lost, and your save.</small></div><div class="duo"><div class="ulist"><div class="lbl">Records</div>${c.lead ? `<button class="mrow ${cur === 'life' ? 'sel' : ''}" data-a="lsel" data-v="life"><i>◆</i><span>Story of ${esc(c.lead.name)}</span><em>${fullLead(c)!.story!.length}</em></button>` : ''}<button class="mrow ${cur === 'record' ? 'sel' : ''}" data-a="lsel" data-v="record"><i>▸</i><span>War record</span><em>${LEAN[recordEffects(c).lean]}</em></button><button class="mrow ${cur === 'memorial' ? 'sel' : ''}" data-a="lsel" data-v="memorial"><i>▸</i><span>Memorial</span><em>${c.memorial.length}</em></button><button class="mrow ${cur === 'save' ? 'sel' : ''}" data-a="lsel" data-v="save"><i>▸</i><span>Save and settings</span><em></em></button>
     <div class="lbl">Weeks</div>${weeks.map(l => `<button class="mrow ${'w' + l.week === cur ? 'sel' : ''}" data-a="lsel" data-v="w${l.week}"><i>${String(l.week).padStart(2, '0')}</i><span>Week ${l.week}</span><em class="${l.net < 0 ? 'bad' : ''}">${l.net >= 0 ? '+' : ''}${money(l.net)}</em></button>`).join('') || '<p class="small dim">Nothing yet.</p>'}</div><div class="pan det">${d}</div></div>`;
 }
+/** The commander's directives: the order AI-controlled units open every battle with. */
+const ORDERS: [Stance, string, string][] = [['advance', 'Advance', 'Front'], ['hold', 'Hold the line', 'Defend'], ['protect', 'Escort the ship', 'Guard'], ['allout', 'All-out attack', 'Blitz']];
+/** Left of the bridge: every ace with their suit, then the squads on standby. */
+function roster(c: Campaign): string {
+  const on = (id: string) => (S.tab === 'hangar' && (S.hsel || c.heroes[0]?.id) === id) || (S.tab === 'army' && S.usel === id);
+  const state = (h: Hero) => h.pilot.injured > 0 ? ['Injured', 'bad'] : h.suit.repair > 0 ? ['In repair', 'warn'] : h.pilot.points > 0 ? [`${h.pilot.points} points`, 'y'] : h.suit.gen >= 3 ? ['Flagship', 'y'] : ['Ready', ''];
+  const aces = c.heroes.map(h => { const art = hangarArt(h.suit.lineage, h.suit.gen), [st, cls] = state(h);
+    return `<button class="rcard ${on(h.id) ? 'sel' : ''}" data-a="roster" data-v="${h.id}"><span class="rthumb">${art ? `<img src="${art}" alt="">` : `<i class="sw" style="background:${h.suit.col}"></i>`}</span><span class="rtxt"><b>${h.id === c.lead?.id ? '◆ ' : ''}${esc(h.pilot.name)}</b><small>${LINEAGES[h.suit.lineage].n} · Gen ${h.suit.gen}</small></span><em class="${cls}">${st}</em></button>`; }).join('');
+  const sq = c.squads.map(q => `<button class="rsq ${on(q.id) ? 'sel' : ''}" data-a="roster" data-v="${q.id}"><i>${q.variant}</i><span>${q.elite ? '★ ' : ''}${esc(q.name)}${leadSquad(c) === q ? ' ◆' : ''}</span><em class="${q.suits < 5 ? 'bad' : ''}">${q.suits}/5 · ${SQUAD_RANK_NAMES[q.rank]}</em></button>`).join('');
+  return `<div class="pan b-roster"><div class="lbl">Aces <span>${c.heroes.filter(heroReady).length} ready</span></div>${aces || `<p class="small dim">No aces yet. A squad's best pilot is offered a custom suit on the Road to Ace.</p>`}
+    <div class="lbl">Squads on standby <span>${c.squads.length}/${ECON.maxSquads}</span></div><div class="rsqs">${sq}</div><div class="rstrip" aria-label="Roster">${aces}${sq}</div></div>`;
+}
+/** What needs the commander's attention, then last week's report. */
+function comms(c: Campaign): string {
+  const out: [string, string, string][] = [], ready = c.heroes.filter(h => h.pilot.points > 0), hurt = c.heroes.filter(h => h.pilot.injured > 0 || h.suit.repair > 0), short = c.squads.filter(s => s.suits < 5), cap = Object.values(c.captured ?? {}).reduce((a, n) => a + n, 0);
+  if (c.final) out.push(['Operations', 'The final battle is on the board. Win it and the war is won.', 'bad']);
+  for (const p of c.pending) out.push(['Operations', `${p.name} is ready for promotion.`, 'warn']);
+  for (const h of ready) out.push(['Hangar', `${h.pilot.name} has ${h.pilot.points} free stat points.`, 'warn']);
+  for (const h of hurt) out.push(['Hangar', h.pilot.injured > 0 ? `${h.pilot.name} is injured and sits out the next mission.` : `${h.pilot.name}'s suit is in repair.`, '']);
+  if (short.length) out.push(['Hangar', `${short.length} squads are below 5 suits.`, '']);
+  if (cap) out.push(['Hangar', `${cap} captured suits are waiting in the store.`, '']);
+  if (c.board.some(m => m.third?.length)) out.push(['Radar', 'The third force has been sighted near one of this week\'s contracts.', 'bad']);
+  const w = c.log[c.log.length - 1]; if (w) for (const l of w.lines.slice(0, 4)) out.push([`Week ${w.week}`, l, 'dim']);
+  return `<div class="pan b-comms"><div class="lbl">Bridge comms</div>${out.length ? out.map(([k, t, cls]) => `<div class="comm ${cls}"><i>${k}</i>${esc(t)}</div>`).join('') : '<p class="small dim">All quiet.</p>'}</div>`;
+}
+/** Right of the bridge: the directive for AI units, the mothership, and the comms. */
+function bridgeSide(c: Campaign): string {
+  const cur = c.order ?? 'advance', sp = shipOf(c), lv = sp.lv, mk = (n = 1) => `Mk ${'I'.repeat(Math.max(1, n))}`;
+  return `<div class="pan b-orders"><div class="lbl">Commander directive</div>${ORDERS.map(([k, n, s]) => `<button class="ord ${k === cur ? 'on' : ''}" data-a="order" data-v="${k}" aria-pressed="${k === cur}"><b>${n}</b><i>${s}</i></button>`).join('')}<p class="small dim">How your AI-controlled units open every battle. Capture and salvage missions always start on the objective. It can be changed during the battle.</p></div>
+    <div class="pan b-ship"><div class="lbl">Mothership</div>${shipFigure(lv ?? {}, FACTIONS[c.faction].col)}<div class="sr"><span>Hull</span><b>${mk(lv?.hull)} · ${sp.hp.toLocaleString()}</b></div><div class="sr"><span>Main cannon</span><b>${lv?.beam ? mk(lv.beam) : 'None'}</b></div><div class="sr"><span>Hangar</span><b>${sp.slots} aces</b></div><div class="sr"><span>Upkeep</span><b>${money(shipUpkeep(c))} a week</b></div>${btn('toship', '', 'Refit the ship')}</div>
+    ${comms(c)}`;
+}
 function base(c: Campaign): string {
   const f = FACTIONS[c.faction], body = ({ missions, army, hangar, factory, rivals, log } as Record<string, (c: Campaign) => string>)[S.tab](c);
-  return `<div class="page"><div class="bar-top"><div class="hdr"><span class="cond-pill">CONDITION // SORTIE READY</span><b>${esc(c.name)}</b><div class="wave" title="Minovsky Telemetry"><i></i><i></i><i></i><i></i></div><span class="dim"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span>${langBtn()}${themeBtn()}</div>
-    <div class="tabs">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : t[0] === 'factory' && Object.values(c.captured ?? {}).some(n => n > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div></div>${body}</div>`;
+  const tabs = (cls: string) => `<div class="tabs ${cls}">${TABS.map(t => btn('tab', t[0], t[1] + (t[0] === 'missions' && c.pending.length ? ' •' : t[0] === 'army' && c.heroes.some(h => h.pilot.points > 0) ? ' •' : t[0] === 'factory' && Object.values(c.captured ?? {}).some(n => n > 0) ? ' •' : ''), S.tab === t[0] ? 'on' : '')).join('')}</div>`;
+  return `<div class="page bridge-page"><div class="bar-top"><div class="hdr"><span class="cond-pill">${c.final ? 'CONDITION // FINAL BATTLE' : 'CONDITION // SORTIE READY'}</span><b class="b-title">${esc(c.name)} <span>// Bridge</span></b><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span class="dim fac-n"><i class="sw" style="background:${f.col}"></i><span class="fac">${f.n}</span></span><span class="spacer"></span><span class="kv"><i>Week</i>${String(c.week).padStart(2, '0')}</span><span class="kv ${c.funds < 0 ? 'bad' : ''}"><i>Funds</i>${money(c.funds)}</span><span class="kv"><i>Squads</i>${c.squads.length}/${ECON.maxSquads}</span>${c.war ? `<span class="kv"><i>War</i>${c.war}</span>` : ''}${langBtn()}${themeBtn()}</div>${tabs('t-top')}</div>
+    <div class="bridge"><aside class="b-left">${roster(c)}</aside>
+      <section class="b-main">${tabs('t-main')}<div class="b-body">${body}</div></section>
+      <aside class="b-right">${bridgeSide(c)}</aside></div></div>`;
 }
 function brief(c: Campaign, m: Mission): string {
   const n = S.sel.squads.length + S.sel.heroes.length, going = c.heroes.filter(h => S.sel.heroes.includes(h.id)), pay = going.reduce((a, h) => a + aceWage(h, c), 0);
@@ -599,6 +634,9 @@ function act(a: string, v: string) {
   else if (a === 'leadno') S.leadAsk = '';
   else if (a === 'fsel') S.fsel = v;
   else if (a === 'tosuit') { S.hsel = v; S.slot = ''; S.tab = 'hangar'; }
+  else if (a === 'roster' && S.c) { if (S.c.heroes.some(h => h.id === v) && S.tab !== 'army') { S.hsel = v; S.slot = ''; S.tab = 'hangar'; } else { S.usel = v; S.leadAsk = ''; S.tab = 'army'; } }
+  else if (a === 'order' && S.c) { S.c.order = v as Stance; save(S.c); }
+  else if (a === 'toship') { S.tab = 'factory'; S.fsel = 'ship'; }
   else if (a === 'hsel') { S.hsel = v; S.slot = ''; }
   else if (a === 'slot') S.slot = S.slot === v ? '' : v;
   else if (a === 'setpart') { const [id, sl, val] = v.split('|'), hh = c.heroes.find(q => q.id === id); if (!hh) return; const e = setPart(c, hh, sl as Slot, val); if (e) return toast(e); S.slot = ''; save(c); }
@@ -667,7 +705,7 @@ function render() {
   const y = root.querySelector('.page')?.scrollTop ?? 0;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'ending' && S.c?.lead ? ending(S.c) : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;
-  const tab = root.querySelector('.tabs .on') as HTMLElement | null, bar = tab?.parentElement; // keep the current tab in view on a narrow screen
+  const tab = root.querySelector('.tabs.t-top .on') as HTMLElement | null, bar = tab?.parentElement; // keep the current tab in view on a narrow screen
   if (tab && bar && (tab.offsetLeft < bar.scrollLeft || tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = tab.offsetLeft - 12;
 }
 root.addEventListener('click', e => { if (S.screen === 'battle') return; const el = (e.target as HTMLElement).closest('[data-a]') as HTMLElement | null; if (el && !(el as HTMLButtonElement).disabled) act(el.dataset.a!, el.dataset.v ?? ''); });

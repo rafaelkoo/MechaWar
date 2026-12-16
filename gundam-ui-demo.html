@@ -1,0 +1,899 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MECHA WAR // Gundam Commander Bridge UI</title>
+<style>
+  :root {
+    --bg: #030811;
+    --bg2: #071324;
+    --panel: rgba(8, 20, 38, 0.90);
+    --panel-hi: rgba(14, 34, 62, 0.96);
+    --line: #173a61;
+    --acc: #38bdf8;
+    --gold: #facc15;
+    --red: #ef4444;
+    --green: #4ade80;
+    --ink: #e8f2fc;
+    --dim: #7396b8;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --ui: "Segoe UI", "Microsoft JhengHei", "PingFang HK", system-ui, sans-serif;
+  }
+  [data-faction="crimson"] {
+    --bg: #0c0408;
+    --bg2: #190810;
+    --panel: rgba(26, 9, 17, 0.92);
+    --panel-hi: rgba(44, 14, 27, 0.96);
+    --line: #5b1d33;
+    --acc: #fb7185;
+    --gold: #fde047;
+    --dim: #b58395;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13.5px/1.45 var(--ui);
+    overflow-x: hidden;
+  }
+  body {
+    background-image:
+      linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      radial-gradient(ellipse 90% 60% at 50% 0%, color-mix(in srgb, var(--acc) 15%, transparent), transparent 70%);
+    background-size: 32px 32px, 32px 32px, 100% 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
+  /* Gundam Animations */
+  @keyframes sheen {
+    0% { transform: translateX(-140%) skewX(-24deg); }
+    100% { transform: translateX(240%) skewX(-24deg); }
+  }
+  @keyframes lockPulse {
+    0%, 100% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 50%, transparent), 0 0 10px color-mix(in srgb, var(--acc) 22%, transparent); }
+    50% { box-shadow: inset 0 0 0 1px var(--acc), 0 0 18px color-mix(in srgb, var(--acc) 45%, transparent); }
+  }
+  @keyframes msBoot {
+    0% { opacity: 0.35; transform: scale(1.045); filter: brightness(1.35) contrast(1.15); }
+    100% { opacity: 1; transform: scale(1); filter: brightness(1) contrast(1); }
+  }
+  @keyframes scanDrop {
+    0% { top: -18%; opacity: 0.9; }
+    100% { top: 115%; opacity: 0; }
+  }
+  @keyframes waveBar {
+    0%, 100% { transform: scaleY(0.35); }
+    50% { transform: scaleY(1); }
+  }
+  @keyframes hazardMove {
+    0% { background-position: 0 0; }
+    100% { background-position: 28px 0; }
+  }
+
+  /* Top Bridge Telemetry Bar */
+  .bridge-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 18px;
+    background: linear-gradient(180deg, rgba(2, 6, 14, 0.96), rgba(6, 16, 30, 0.88));
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .cond-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    padding: 4px 12px;
+    background: color-mix(in srgb, var(--gold) 15%, transparent);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .bridge-title {
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .bridge-title span { color: var(--acc); }
+
+  .wave {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 16px;
+    padding: 0 8px;
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+  }
+  .wave i {
+    display: block;
+    width: 3px;
+    height: 14px;
+    background: var(--acc);
+    transform-origin: bottom;
+    animation: waveBar 1.1s ease-in-out infinite;
+  }
+  .wave i:nth-child(2) { animation-delay: 0.15s; }
+  .wave i:nth-child(3) { animation-delay: 0.32s; }
+  .wave i:nth-child(4) { animation-delay: 0.48s; }
+
+  .top-stats {
+    display: flex;
+    gap: 20px;
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .top-stats div { display: flex; gap: 6px; align-items: baseline; }
+  .top-stats i { font-style: normal; color: var(--dim); font-size: 10.5px; }
+  .top-stats b { color: var(--ink); font-size: 13.5px; }
+
+  .fac-switch { display: flex; gap: 6px; }
+
+  /* Gundam Tactical Buttons */
+  button {
+    position: relative;
+    overflow: hidden;
+    font: inherit;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    padding: 6px 14px;
+    cursor: pointer;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.08s ease, box-shadow 0.18s ease;
+  }
+  button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+    transform: translateX(-140%) skewX(-24deg);
+    pointer-events: none;
+  }
+  button:hover {
+    border-color: var(--acc);
+    background: var(--panel-hi);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--acc) 26%, transparent);
+  }
+  button:hover::after {
+    animation: sheen 0.55s ease forwards;
+  }
+  button:active {
+    transform: translateY(1px) scale(0.985);
+  }
+  button.on {
+    background: color-mix(in srgb, var(--acc) 24%, var(--bg2));
+    border-color: var(--acc);
+    color: var(--ink);
+    animation: lockPulse 2.4s ease-in-out infinite;
+  }
+  button.order-go {
+    background:
+      repeating-linear-gradient(-45deg, color-mix(in srgb, var(--gold) 14%, transparent) 0 7px, transparent 7px 14px),
+      var(--bg2);
+    background-size: 28px 28px, 100% 100%;
+    border-color: var(--gold);
+    color: var(--gold);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-weight: 800;
+    padding: 10px 18px;
+  }
+  button.order-go:hover {
+    animation: hazardMove 0.7s linear infinite;
+    box-shadow: 0 0 22px color-mix(in srgb, var(--gold) 45%, transparent);
+  }
+
+  /* 3-Column Commander Bridge Deck */
+  .deck {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: 270px 1fr 310px;
+    gap: 14px;
+    min-height: calc(100vh - 54px);
+    align-items: start;
+  }
+  @media (max-width: 1080px) {
+    .deck { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 12px 14px;
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+  }
+  .panel::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 0;
+    width: 38px; height: 2px;
+    background: var(--acc);
+  }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--acc);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Left: Fleet & Ace Roster */
+  .roster { display: flex; flex-direction: column; gap: 6px; }
+  .unit-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 46px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 9px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid transparent;
+    border-left: 3px solid var(--line);
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  }
+  .unit-row:hover {
+    transform: translateX(4px);
+    background: color-mix(in srgb, var(--acc) 10%, transparent);
+    border-color: var(--line);
+  }
+  .unit-row.sel {
+    transform: translateX(4px);
+    background: color-mix(in srgb, var(--acc) 18%, transparent);
+    border-color: var(--acc);
+    border-left-color: var(--gold);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--acc) 18%, transparent);
+  }
+  .unit-thumb {
+    width: 46px;
+    height: 46px;
+    object-fit: cover;
+    object-position: center 15%;
+    border: 1px solid var(--line);
+    background: #02060c;
+  }
+  .unit-row b { display: block; font-size: 13px; letter-spacing: 0.03em; }
+  .unit-row small { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+  .led {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 2px 6px;
+    border: 1px solid var(--good);
+    color: var(--good);
+  }
+  .led.warn { border-color: var(--gold); color: var(--gold); }
+
+  /* Center: Main Tactical Bridge Monitor */
+  .monitor-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+  }
+  .monitor-tabs button {
+    clip-path: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--dim);
+    padding: 5px 12px;
+  }
+  .monitor-tabs button::after { display: none; }
+  .monitor-tabs button.on {
+    color: var(--acc);
+    border-bottom-color: var(--acc);
+    background: linear-gradient(to top, color-mix(in srgb, var(--acc) 18%, transparent), transparent);
+    animation: none;
+    box-shadow: none;
+  }
+
+  .main-screen {
+    position: relative;
+    border: 1px solid var(--line);
+    background: #030811;
+    overflow: hidden;
+  }
+  .ms-view {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    min-height: 440px;
+  }
+  @media (max-width: 720px) { .ms-view { grid-template-columns: 1fr; } }
+
+  .ms-hero-box {
+    position: relative;
+    background: #040a12;
+    overflow: hidden;
+    min-height: 360px;
+  }
+  .ms-hero-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 15%;
+    display: block;
+  }
+  .ms-hero-box.booting img { animation: msBoot 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
+  .scan-bar {
+    position: absolute;
+    left: 0; right: 0;
+    height: 22px;
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--acc) 45%, transparent), transparent);
+    pointer-events: none;
+    opacity: 0;
+  }
+  .ms-hero-box.booting .scan-bar { animation: scanDrop 0.48s ease-out; }
+
+  .reticle {
+    position: absolute;
+    inset: 12px;
+    pointer-events: none;
+    border: 1px solid color-mix(in srgb, var(--acc) 32%, transparent);
+    background:
+      linear-gradient(var(--acc), var(--acc)) 0 0 / 24px 2px no-repeat,
+      linear-gradient(var(--acc), var(--acc)) 0 0 / 2px 24px no-repeat,
+      linear-gradient(var(--acc), var(--acc)) 100% 0 / 24px 2px no-repeat,
+      linear-gradient(var(--acc), var(--acc)) 100% 0 / 2px 24px no-repeat,
+      linear-gradient(var(--acc), var(--acc)) 0 100% / 24px 2px no-repeat,
+      linear-gradient(var(--acc), var(--acc)) 0 100% / 2px 24px no-repeat,
+      linear-gradient(var(--acc), var(--acc)) 100% 100% / 24px 2px no-repeat,
+      linear-gradient(var(--acc), var(--acc)) 100% 100% / 2px 24px no-repeat;
+  }
+  .reticle-top {
+    position: absolute;
+    top: 8px; left: 10px; right: 10px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--acc);
+    text-shadow: 0 1px 4px #000;
+  }
+  .reticle-bot {
+    position: absolute;
+    bottom: 8px; left: 10px; right: 10px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--gold);
+    text-shadow: 0 1px 4px #000;
+  }
+
+  .ms-specs {
+    padding: 16px;
+    background: linear-gradient(180deg, rgba(8, 20, 38, 0.98), rgba(5, 12, 24, 0.98));
+    border-left: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ms-specs h2 { margin: 0; font-size: 19px; letter-spacing: 0.05em; }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+    background: color-mix(in srgb, var(--acc) 12%, transparent);
+    color: var(--acc);
+  }
+  .tag.gold { border-color: var(--gold); color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 74px 1fr 44px;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+  }
+  .bar-row span { color: var(--dim); }
+  .bar-row b { text-align: right; font-family: var(--mono); }
+  .track {
+    height: 7px;
+    background: rgba(255, 255, 255, 0.07);
+    -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px);
+    mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px);
+  }
+  .fill { height: 100%; background: var(--acc); transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+
+  .gear-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+    margin-top: auto;
+  }
+  .gear-item {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.02);
+    transition: border-color 0.15s ease;
+  }
+  .gear-item:hover { border-color: var(--acc); }
+  .gear-item img { width: 34px; height: 34px; object-fit: cover; border: 1px solid var(--line); }
+  .gear-item small { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--dim); }
+  .gear-item b { font-size: 11.5px; }
+
+  /* Tactical Map Screen */
+  .tac-map {
+    position: relative;
+    min-height: 440px;
+    padding: 16px;
+    background:
+      radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--acc) 12%, transparent), transparent 68%),
+      linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+    background-size: 100% 100%, 40px 40px, 40px 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .sector-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 14px 0;
+  }
+  .sector-node {
+    padding: 12px;
+    border: 1px solid var(--line);
+    background: rgba(6, 16, 30, 0.85);
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  .sector-node:hover, .sector-node.sel {
+    transform: translateY(-2px);
+    border-color: var(--gold);
+    background: color-mix(in srgb, var(--gold) 10%, rgba(6, 16, 30, 0.92));
+  }
+  .sector-node small { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+  .sector-node b { display: block; font-size: 14px; margin: 3px 0; }
+
+  /* Right: Commander Orders & Bridge Comms */
+  .orders { display: flex; flex-direction: column; gap: 8px; }
+  .cmd-btn {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 12px;
+    text-align: left;
+  }
+  .cmd-btn small { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+  .comms-log {
+    margin-top: 8px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .comm-line {
+    padding: 6px 8px;
+    border-left: 2px solid var(--acc);
+    background: rgba(255, 255, 255, 0.025);
+  }
+  .comm-line.alert { border-left-color: var(--red); background: rgba(239, 68, 68, 0.08); }
+  .comm-line i { font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--acc); display: block; }
+  .comm-line.alert i { color: var(--red); }
+
+  /* Catapult Launch Toast */
+  .launch-toast {
+    position: fixed;
+    left: 50%;
+    top: 66px;
+    transform: translateX(-50%);
+    padding: 8px 18px;
+    font-family: var(--mono);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    background: rgba(6, 16, 30, 0.96);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    box-shadow: 0 0 24px rgba(250, 204, 21, 0.35);
+    z-index: 40;
+    display: none;
+  }
+
+  /* Battle HUD Demo View */
+  .bt-demo {
+    position: relative;
+    height: 460px;
+    background: #030912;
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .bt-demo canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .bt-top {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+    align-items: center;
+    background: linear-gradient(180deg, rgba(2, 8, 16, 0.92), transparent);
+    pointer-events: none;
+  }
+  .bt-top > * { pointer-events: auto; }
+  .bt-top button, .bt-top select {
+    padding: 3px 9px;
+    font-size: 11px;
+    font-family: var(--mono);
+    background: rgba(8, 20, 38, 0.92);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+  .ship-vs {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    background: rgba(6, 15, 28, 0.92);
+    border: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .ship-bar { width: 72px; height: 7px; background: rgba(255,255,255,0.1); overflow: hidden; }
+  .ship-bar i { display: block; height: 100%; }
+  .bt-ace-console {
+    position: absolute;
+    left: 8px;
+    bottom: 66px;
+    width: 248px;
+    padding: 9px 10px;
+    background: rgba(6, 16, 30, 0.93);
+    border: 1px solid var(--acc);
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bt-ace-head { display: flex; gap: 8px; align-items: center; }
+  .bt-ace-head img { width: 38px; height: 38px; object-fit: cover; object-position: center 15%; border: 1px solid var(--acc); }
+  .bt-skills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .bt-skills button { padding: 4px 6px; font-size: 10.5px; font-family: var(--mono); }
+  .bt-cards {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    display: flex;
+    gap: 5px;
+    padding: 6px 8px;
+    background: rgba(4, 10, 20, 0.92);
+    border-top: 1px solid var(--line);
+    overflow-x: auto;
+  }
+  .bt-card {
+    flex: 0 0 88px;
+    padding: 4px 7px;
+    background: rgba(10, 24, 44, 0.9);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+  }
+  .bt-card.ace { border-left: 3px solid var(--acc); }
+  .bt-card.sel { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, rgba(10,24,44,0.95)); }
+  .bt-card b { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bt-card small { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--dim); }
+  .bt-mini { height: 3px; background: rgba(255,255,255,0.1); margin-top: 3px; }
+  .bt-mini i { display: block; height: 100%; }
+</style>
+</head>
+<body data-faction="accord">
+
+<div class="launch-toast" id="launch-toast">CATAPULT DECK 02 // LINEAR ACCELERATOR CHARGING...</div>
+
+<header class="bridge-top">
+  <span class="cond-pill">CONDITION // SORTIE READY</span>
+  <div class="bridge-title">MECHA WAR <span>// BRIDGE COMMAND</span></div>
+  <div class="wave" title="Minovsky Telemetry"><i></i><i></i><i></i><i></i></div>
+  <div class="fac-switch">
+    <button class="on" data-fac="accord">聯邦協約艦橋</button>
+    <button data-fac="crimson">赤紅同盟艦橋</button>
+  </div>
+  <div class="top-stats">
+    <div><i>WEEK</i><b>14</b></div>
+    <div><i>FUNDS</i><b>$142,800</b></div>
+    <div><i>SQUADS</i><b>12 / 14</b></div>
+    <div><i>WAR LV</i><b>1</b></div>
+  </div>
+</header>
+
+<main class="deck">
+  <!-- LEFT: FLEET & ACE ROSTER -->
+  <aside class="panel">
+    <div class="kicker"><span>ACE &amp; SQUAD ROSTER</span><span>4 READY</span></div>
+    <div class="roster" id="roster-list"></div>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)">
+      <div class="kicker">FLEET STANDBY</div>
+      <div>• Alpha Assault Sq (5/5) — Veteran</div>
+      <div>• Bravo Heavy Sq (5/5) — Regular</div>
+      <div>• Charlie Sniper Sq (5/5) — Crack</div>
+    </div>
+  </aside>
+
+  <!-- CENTER: BRIDGE MAIN MONITOR -->
+  <section class="panel">
+    <div class="monitor-tabs">
+      <button class="on" data-view="ms">機體整備監視器 (MS BAY)</button>
+      <button data-view="map">戰區作戰指揮圖 (THEATRE)</button>
+      <button data-view="battle">戰場戰術螢幕 (BATTLE HUD)</button>
+    </div>
+
+    <div class="main-screen" id="view-ms">
+      <div class="ms-view">
+        <div class="ms-hero-box" id="hero-box">
+          <img id="ms-img" src="./src/assets/hangar/blade.jpg" alt="Mobile Suit Render" />
+          <div class="scan-bar"></div>
+          <div class="reticle">
+            <div class="reticle-top"><span id="ret-id">UNIT // BLADE</span><span>MINOVSKY: NOMINAL</span></div>
+            <div class="reticle-bot"><span>LOCK-ON SYNC: 98.4%</span><span id="ret-gen">GEN 2</span></div>
+          </div>
+        </div>
+        <div class="ms-specs">
+          <div class="kicker"><span>MOBILE SUIT DOSSIER</span><span id="spec-pilot">KAI MORROW</span></div>
+          <h2 id="spec-name">Blade Custom Frame</h2>
+          <div class="tag-row">
+            <span class="tag" id="spec-role">MELEE ACE</span>
+            <span class="tag gold" id="spec-abil">DASH STRIKE II</span>
+          </div>
+          <div class="bar-row"><span>裝甲 HP</span><div class="track"><div class="fill" id="bar-hp" style="width:76%"></div></div><b id="val-hp">258</b></div>
+          <div class="bar-row"><span>機動性</span><div class="track"><div class="fill" id="bar-mob" style="width:88%;background:var(--green)"></div></div><b id="val-mob">+5</b></div>
+          <div class="bar-row"><span>出力負荷</span><div class="track"><div class="fill" id="bar-en" style="width:68%;background:var(--gold)"></div></div><b id="val-en">38/55</b></div>
+          <div class="bar-row"><span>駕駛匹配</span><div class="track"><div class="fill" style="width:100%;background:var(--green)"></div></div><b>OK</b></div>
+
+          <div class="kicker" style="margin-top:6px">FITTED HARDWARE</div>
+          <div class="gear-strip">
+            <div class="gear-item"><img src="./src/assets/gear/bp-thr.jpg" alt="" /><div><small>BACKPACK</small><b id="gear-bp">Extra Thrusters</b></div></div>
+            <div class="gear-item"><img src="./src/assets/gear/bp-shd.jpg" alt="" /><div><small>DEFENSE</small><b>Reactive Shield</b></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="main-screen" id="view-map" style="display:none">
+      <div class="tac-map">
+        <div class="kicker"><span>OPERATION SECTOR // FRONT LINE</span><span>THREAT LEVEL: HIGH</span></div>
+        <div class="sector-grid">
+          <div class="sector-node sel"><small>SECTOR B-4 · ASSAULT</small><b>The Long Ridge</b><small>Enemy: 9 Sq + 2 Aces · Pay $42,000</small></div>
+          <div class="sector-node"><small>SECTOR D-2 · CAPTURE</small><b>Orbital Relay 07</b><small>Enemy: 7 Sq + 1 Ace · Pay $28,000</small></div>
+          <div class="sector-node"><small>SECTOR G-6 · FINAL STORY</small><b style="color:var(--red)">The Last Line</b><small>Gjallar Cannon + MA Boss · $150,000</small></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:12px">
+          <div style="font-family:var(--mono);font-size:12px;color:var(--dim)">MOTHERSHIP: PEGASUS MK-II · HULL 100% · SLOTS 4/4</div>
+          <button class="order-go" id="btn-launch">全軍出擊 // LAUNCH SORTIE</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="main-screen" id="view-battle" style="display:none">
+      <div class="bt-demo">
+        <canvas id="bt-cv"></canvas>
+        <div class="bt-top">
+          <button id="bt-pause">⏸ PAUSE</button>
+          <button class="on">1×</button>
+          <select><option>ADVANCE</option><option>HOLD LINE</option><option>ALL-OUT</option></select>
+          <button>⟲</button><button>⟳</button><button>TILT</button>
+          <div class="ship-vs">
+            <span style="color:var(--acc)">SHIP</span>
+            <div class="ship-bar"><i style="width:92%;background:var(--acc)"></i></div>
+            <b>02:14</b>
+            <div class="ship-bar"><i style="width:68%;background:var(--red)"></i></div>
+            <span style="color:var(--red)">FOE</span>
+          </div>
+        </div>
+
+        <div class="bt-ace-console">
+          <div class="bt-ace-head">
+            <img src="./src/assets/hangar/blade.jpg" alt="" />
+            <div><b style="font-size:12px;display:block">★ KAI MORROW</b><small style="font-family:var(--mono);font-size:10px;color:var(--acc)">BLADE · GEN 2 · LOCKED</small></div>
+          </div>
+          <div class="bar-row"><span>HP</span><div class="track"><div class="fill" style="width:84%;background:var(--green)"></div></div><b>216</b></div>
+          <div class="bar-row"><span>FOCUS</span><div class="track"><div class="fill" style="width:72%"></div></div><b>58</b></div>
+          <div class="bt-skills">
+            <button class="on" id="sk-dash">DASH [F]</button>
+            <button id="sk-od">OVERDRIVE [H]</button>
+            <button id="sk-can">CANNON [C]</button>
+            <button id="sk-ret">RETURN [R]</button>
+          </div>
+        </div>
+
+        <div class="bt-cards">
+          <div class="bt-card ace sel"><b>★ Kai (Blade)</b><small>ORDERS</small><div class="bt-mini"><i style="width:84%;background:var(--green)"></i></div><div class="bt-mini"><i style="width:72%;background:var(--acc)"></i></div></div>
+          <div class="bt-card ace"><b>★ Sable (Snp)</b><small>AI · OVERWATCH</small><div class="bt-mini"><i style="width:95%;background:var(--green)"></i></div><div class="bt-mini"><i style="width:88%;background:var(--acc)"></i></div></div>
+          <div class="bt-card"><b>Alpha (A)</b><small>5/5 · AI</small><div class="bt-mini"><i style="width:100%;background:var(--green)"></i></div><div class="bt-mini"><i style="width:90%;background:var(--gold)"></i></div></div>
+          <div class="bt-card"><b>Bravo (H)</b><small>4/5 · AI</small><div class="bt-mini"><i style="width:80%;background:var(--green)"></i></div><div class="bt-mini"><i style="width:76%;background:var(--gold)"></i></div></div>
+          <div class="bt-card"><b>Charlie (S)</b><small>5/5 · AI</small><div class="bt-mini"><i style="width:100%;background:var(--green)"></i></div><div class="bt-mini"><i style="width:95%;background:var(--gold)"></i></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: COMMANDER ORDERS & BRIDGE COMMS -->
+  <aside class="panel">
+    <div class="kicker"><span>COMMANDER DIRECTIVES</span><span>BRIDGE</span></div>
+    <div class="orders">
+      <button class="cmd-btn on" data-cmd="全軍前進 (ADVANCE)"><span>全軍前進 (Advance)</span><small>FRONT</small></button>
+      <button class="cmd-btn" data-cmd="堅守防線 (HOLD)"><span>堅守防線 (Hold Line)</span><small>DEFEND</small></button>
+      <button class="cmd-btn" data-cmd="護衛母艦 (PROTECT)"><span>護衛母艦 (Escort Ship)</span><small>GUARD</small></button>
+      <button class="cmd-btn" data-cmd="全軍總攻 (ALL-OUT)"><span>全軍總攻 (All-Out)</span><small>BLITZ</small></button>
+    </div>
+
+    <div class="comms-log" id="comms-log">
+      <div class="kicker">BRIDGE COMMS LOG</div>
+      <div class="comm-line"><i>[CIC OPERATOR]</i>第 14 週合約簡報已載入主螢幕，等待艦長指示。</div>
+      <div class="comm-line alert"><i>[RADAR ALERT]</i>偵測到敵方王牌 Vex Arden 駕駛 Gen 3 機體喺前線活動。</div>
+      <div class="comm-line"><i>[HANGAR CHIEF]</i>所有 4 部 Ace 專用機整備完畢，隨時可以彈射出擊。</div>
+    </div>
+  </aside>
+</main>
+
+<script>
+  const ACES = [
+    { id: 'blade', pilot: 'Kai Morrow', name: 'Blade Custom Frame', role: 'MELEE ACE', abil: 'DASH STRIKE II', gen: 'GEN 2', hp: 258, mob: '+5', en: '38/55', bp: 'Extra Thrusters', img: './src/assets/hangar/blade.jpg', led: 'READY' },
+    { id: 'marksman', pilot: 'Sable Vance', name: 'Marksman Long-Range', role: 'SNIPER ACE', abil: 'OVERWATCH II', gen: 'GEN 2', hp: 228, mob: '+4', en: '42/55', bp: 'Stabilizer Pack', img: './src/assets/hangar/marksman.jpg', led: 'READY' },
+    { id: 'fortress', pilot: 'Dray Kessler', name: 'Fortress Heavy Siege', role: 'HEAVY ACE', abil: 'SIEGE MODE III', gen: 'GEN 3', hp: 580, mob: '+1', en: '64/70', bp: 'Heavy Shield', img: './src/assets/hangar/fortress.jpg', led: 'FLAGSHIP' },
+    { id: 'multilock', pilot: 'Wren Sato', name: 'Multi-Lock Barrage', role: 'FULL BURST', abil: 'FULL BURST II', gen: 'GEN 2', hp: 246, mob: '+5', en: '44/55', bp: 'Missile Pod', img: './src/assets/hangar/multilock.jpg', led: 'READY' },
+  ];
+
+  const list = document.getElementById('roster-list');
+  const heroBox = document.getElementById('hero-box');
+  function selectAce(a) {
+    document.querySelectorAll('.unit-row').forEach(r => r.classList.toggle('sel', r.dataset.id === a.id));
+    heroBox.classList.remove('booting');
+    void heroBox.offsetWidth;
+    heroBox.classList.add('booting');
+    document.getElementById('ms-img').src = a.img;
+    document.getElementById('ret-id').textContent = `UNIT // ${a.id.toUpperCase()}`;
+    document.getElementById('ret-gen').textContent = a.gen;
+    document.getElementById('spec-pilot').textContent = a.pilot.toUpperCase();
+    document.getElementById('spec-name').textContent = a.name;
+    document.getElementById('spec-role').textContent = a.role;
+    document.getElementById('spec-abil').textContent = a.abil;
+    document.getElementById('val-hp').textContent = a.hp;
+    document.getElementById('val-mob').textContent = a.mob;
+    document.getElementById('val-en').textContent = a.en;
+    document.getElementById('gear-bp').textContent = a.bp;
+    document.getElementById('bar-hp').style.width = Math.min(100, (a.hp / 600) * 100) + '%';
+  }
+
+  ACES.forEach((a, i) => {
+    const el = document.createElement('div');
+    el.className = 'unit-row' + (i === 0 ? ' sel' : '');
+    el.dataset.id = a.id;
+    el.innerHTML = `<img class="unit-thumb" src="${a.img}" alt="" /><div><b>${a.pilot}</b><small>${a.id.toUpperCase()} · ${a.gen}</small></div><span class="led ${a.led === 'FLAGSHIP' ? 'warn' : ''}">${a.led}</span>`;
+    el.onclick = () => selectAce(a);
+    list.appendChild(el);
+  });
+
+  document.querySelectorAll('[data-fac]').forEach(b => {
+    b.onclick = () => {
+      document.body.setAttribute('data-faction', b.dataset.fac);
+      document.querySelectorAll('[data-fac]').forEach(x => x.classList.toggle('on', x === b));
+    };
+  });
+
+  document.querySelectorAll('[data-view]').forEach(b => {
+    b.onclick = () => {
+      const v = b.dataset.view;
+      document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x === b));
+      document.getElementById('view-ms').style.display = v === 'ms' ? 'block' : 'none';
+      document.getElementById('view-map').style.display = v === 'map' ? 'block' : 'none';
+      document.getElementById('view-battle').style.display = v === 'battle' ? 'block' : 'none';
+      if (v === 'battle') drawBattleDemo();
+    };
+  });
+
+  // Live Battle HUD Canvas Preview (Arrow units + Gundam Target Lock + Glow Beams)
+  let btAnim = 0, btPaused = false, btBeamT = 0;
+  document.getElementById('bt-pause').onclick = (e) => {
+    btPaused = !btPaused;
+    e.currentTarget.textContent = btPaused ? '▶ RESUME' : '⏸ PAUSE';
+  };
+  document.getElementById('sk-can').onclick = () => { btBeamT = 1; };
+  function drawBattleDemo() {
+    const cv = document.getElementById('bt-cv');
+    const r = cv.parentElement.getBoundingClientRect();
+    if (!r.width) return;
+    cv.width = r.width; cv.height = r.height;
+    const cx = cv.getContext('2d');
+    const drawArrow = (x, y, ang, sz, fill, stroke) => {
+      cx.save(); cx.translate(x, y); cx.rotate(ang);
+      cx.beginPath(); cx.moveTo(sz * 1.3, 0); cx.lineTo(-sz, sz * 0.9); cx.lineTo(-sz * 0.45, 0); cx.lineTo(-sz, -sz * 0.9); cx.closePath();
+      cx.fillStyle = fill; cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = stroke; cx.stroke(); cx.restore();
+    };
+    const tick = (t) => {
+      if (document.getElementById('view-battle').style.display === 'none') return;
+      const W = cv.width, H = cv.height;
+      cx.fillStyle = '#040a14'; cx.fillRect(0, 0, W, H);
+      // Tactical grid
+      cx.strokeStyle = 'rgba(56,189,248,0.06)'; cx.lineWidth = 1;
+      for (let x = 0; x < W; x += 48) { cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, H); cx.stroke(); }
+      for (let y = 0; y < H; y += 48) { cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke(); }
+      // Resupply Aura around Friendly Mothership
+      cx.strokeStyle = 'rgba(56,189,248,0.22)'; cx.setLineDash([6, 4]);
+      cx.beginPath(); cx.arc(88, H * 0.48, 68, 0, Math.PI * 2); cx.stroke(); cx.setLineDash([]);
+      drawArrow(88, H * 0.48, 0, 18, '#0e294d', '#38bdf8');
+      drawArrow(W - 88, H * 0.48, Math.PI, 18, '#45121d', '#f87171');
+      // Kai (Selected Ace) & Enemy Rival Vex
+      const ph = btPaused ? btAnim : (btAnim = t * 0.0012);
+      const kx = W * 0.45 + Math.cos(ph) * 14, ky = H * 0.44 + Math.sin(ph * 1.3) * 12;
+      const vx = W * 0.64 + Math.sin(ph) * 10, vy = H * 0.40 + Math.cos(ph) * 10;
+      // Lock-on dashed line + rotating diamond reticle
+      cx.strokeStyle = 'rgba(250,204,21,0.55)'; cx.setLineDash([5, 4]);
+      cx.beginPath(); cx.moveTo(kx, ky); cx.lineTo(vx, vy); cx.stroke(); cx.setLineDash([]);
+      cx.save(); cx.translate(vx, vy); cx.rotate(ph * 1.5);
+      cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5; cx.strokeRect(-13, -13, 26, 26); cx.restore();
+      // Glow beam shot
+      if (btBeamT > 0) {
+        cx.strokeStyle = `rgba(244,114,182,${btBeamT})`; cx.lineWidth = 4;
+        cx.beginPath(); cx.moveTo(88, H * 0.48); cx.lineTo(vx, vy); cx.stroke();
+        btBeamT = Math.max(0, btBeamT - 0.03);
+      }
+      drawArrow(kx, ky, Math.atan2(vy - ky, vx - kx), 8, '#38bdf8', '#facc15');
+      drawArrow(vx, vy, Math.atan2(ky - vy, kx - vx), 8, '#f87171', '#fde047');
+      // Squad arrows
+      for (let i = 0; i < 4; i++) {
+        drawArrow(W * 0.34, H * (0.28 + i * 0.12), 0.1, 4.5, '#60a5fa', '#040a14');
+        drawArrow(W * 0.72, H * (0.28 + i * 0.12), Math.PI - 0.1, 4.5, '#f87171', '#040a14');
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  document.querySelectorAll('.sector-node').forEach(n => {
+    n.onclick = () => {
+      document.querySelectorAll('.sector-node').forEach(x => x.classList.toggle('sel', x === n));
+    };
+  });
+
+  document.querySelectorAll('[data-cmd]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-cmd]').forEach(x => x.classList.toggle('on', x === b));
+      const log = document.getElementById('comms-log');
+      const line = document.createElement('div');
+      line.className = 'comm-line';
+      line.innerHTML = `<i>[CAPTAIN ORDER]</i>艦橋指令切換為：${b.dataset.cmd}`;
+      log.insertBefore(line, log.children[1]);
+    };
+  });
+
+  document.getElementById('btn-launch').onclick = () => {
+    const t = document.getElementById('launch-toast');
+    t.style.display = 'block';
+    setTimeout(() => { t.style.display = 'none'; }, 2000);
+  };
+</script>
+</body>
+</html>
+

@@ -5,6 +5,7 @@ import { DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, 
 import type { BattleResult, Pursuit, Stance } from '../core/types';
 import { Battle, Prompt, Unit, active, alive, beginReturn, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip } from '../sim/battle';
 import { esc } from './dom';
+import { hangarArt } from './art';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
 /** The third force is drawn in its own colour whatever the two factions are. */
@@ -101,7 +102,18 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       if (p.prog > 0) bar(p.x, p.y, 22, p.prog, '#fde047', -12);
     }
     const sl = selList();
-    if (sl.length === 1 && G.phase === 'fight') { const u = sl[0]; cx.strokeStyle = 'rgba(250,204,21,.35)'; cx.lineWidth = lw; cx.setLineDash([4 * lw, 4 * lw]); ring(u.x, u.y, maxRange(u) + u.rad); cx.stroke(); cx.setLineDash([]); }
+    const s0vis = ship(G, 0);
+    if (s0vis && G.phase === 'fight') { cx.strokeStyle = 'rgba(56,189,248,.16)'; cx.lineWidth = lw; cx.setLineDash([6 * lw, 4 * lw]); ring(s0vis.x, s0vis.y, SHIP.resupply); cx.stroke(); cx.setLineDash([]); }
+    if (sl.length === 1 && G.phase === 'fight') {
+      const u = sl[0]; cx.strokeStyle = 'rgba(250,204,21,.35)'; cx.lineWidth = lw; cx.setLineDash([4 * lw, 4 * lw]); ring(u.x, u.y, maxRange(u) + u.rad); cx.stroke(); cx.setLineDash([]);
+      if (u.target && targetable(u.target) && u.target.vis[0]) {
+        const t = u.target;
+        cx.strokeStyle = 'rgba(250,204,21,.55)'; cx.lineWidth = 1.2 * lw; cx.setLineDash([5 * lw, 4 * lw]);
+        cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(t.x, t.y); cx.stroke(); cx.setLineDash([]);
+        cx.save(); cx.translate(t.x, t.y); cx.rotate(tick * 0.002);
+        cx.strokeStyle = '#facc15'; cx.lineWidth = 1.4 * lw; const r = t.rad + 7; cx.strokeRect(-r, -r, r * 2, r * 2); cx.restore();
+      }
+    }
     const blink = ((tick / 300) | 0) % 2;
     for (const u of G.U) {
       if (!alive(u) || u.state === 'docked') continue;
@@ -278,7 +290,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     hud();
   }
   function buildCards() {
-    q('.cards').innerHTML = mineAll().map(u => `<div class="card" data-id="${u.id}"><b>${u.type === 'hero' ? '★ ' + esc(u.name.split(' ')[0]) : (u.elite ? '★' : '') + u.kind + ' · ' + esc(u.name)}</b><span></span><div class="bar"><i style="background:#4ade80"></i></div><div class="bar"><i style="background:${u.type === 'hero' ? '#22d3ee' : '#facc15'}"></i></div></div>`).join('');
+    q('.cards').innerHTML = mineAll().map(u => `<div class="${u.type === 'hero' ? 'card ace' : 'card'}" data-id="${u.id}"><b>${u.type === 'hero' ? '★ ' + esc(u.name.split(' ')[0]) : (u.elite ? '★' : '') + u.kind + ' · ' + esc(u.name)}</b><span></span><div class="bar"><i style="background:#4ade80"></i></div><div class="bar"><i style="background:${u.type === 'hero' ? '#22d3ee' : '#facc15'}"></i></div></div>`).join('');
   }
   let lastTap = { id: 0, t: 0 };
   q('.cards').addEventListener('pointerup', e => {
@@ -297,13 +309,13 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       if (u.type === 'hero') { a.style.width = (u.hp / u.max) * 100 + '%'; b.style.width = (u.maxF ? u.focus / u.maxF : 0) * 100 + '%'; sp.textContent = u.dead ? (u.crashed ? 'Crashed' : 'Shot down') : u.state === 'docked' ? (u.held ? 'In ship' : `Resting ${Math.ceil(u.dockT)} s`) : u.state === 'returning' ? 'Returning' : u.chase ? 'Chasing' : u.ai ? 'AI' : 'Your orders'; }
       else { a.style.width = (nAlive(u) / 5) * 100 + '%'; b.style.width = u.morale + '%'; sp.textContent = gone ? (u.gone ? 'Fled' : 'Destroyed') : u.routing ? 'Routing' : u.ai ? 'AI' : 'Your orders'; }
     }
-    const s0 = ship(G, 0), s1 = ship(G, 1), pct = (s: Unit | undefined) => (s ? Math.ceil((s.hp / s.max) * 100) + '%' : 'lost');
+    const s0 = ship(G, 0), s1 = ship(G, 1), spct = (s: Unit | undefined) => (s ? Math.max(0, Math.min(100, Math.ceil((s.hp / s.max) * 100))) : 0);
     let extra = '';
     if (G.cps.length) extra = ` · Objective ${Math.floor(G.score[0])} – ${Math.floor(G.score[1])} (first to ${RULES.capTarget})`;
     else if (G.type === 'hold') extra = ` · Hold for ${fmt(Math.max(0, G.holdT - G.t))}`;
     else if (G.type === 'scrap') extra = ` · Salvage banked ${G.banked.length} · piles left ${G.piles.filter(p => !p.taken).length} · ${fmt(Math.max(0, G.limit - G.t))} left`;
     if (G.swarm) extra = ` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${SWARM.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
-    q('.stat').textContent = `${fmt(G.t)} · Your ship ${pct(s0)}${G.type === 'scrap' || G.swarm ? '' : ' · Enemy ship ' + pct(s1)}${extra}`;
+    q('.stat').innerHTML = `<span class="acc">SHIP</span><span class="ship-bar"><i style="width:${spct(s0)}%;background:var(--acc)"></i></span><b>${fmt(G.t)}</b>${G.type === 'scrap' || G.swarm ? '' : `<span class="ship-bar"><i style="width:${spct(s1)}%;background:var(--bad)"></i></span><span class="bad">FOE</span>`}${extra ? `<span>${esc(extra)}</span>` : ''}`;
     const L = [...sel].filter(alive); let h = '';
     if (L.length === 1 && L[0].type === 'ship') {
       const u = L[0], b = u.beam;
@@ -312,7 +324,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     } else if (L.length === 1) {
       const u = L[0], ammo = u.wp.map(x => `${esc(x.w.n)}${isFinite(x.max) ? ` ${Math.ceil(x.ammo)}/${x.max}` : ''}`).join(' · ');
       if (u.type === 'hero') {
-        h = `<b>★ ${esc(u.name)}</b>${u.nl || u.aw ? `<br>${[...(u.nl ? [`<span>Neural link +${neural(u)}</span>`] : []), ...(u.aw ? [`<span>${u.awT > 0 ? `Awakened ${Math.ceil(u.awT)}s` : u.awUsed ? 'Awakening used' : `Awakening below ${Math.round(AWAKEN.hp * 100)}%`}</span>`] : [])].join(' · ')}` : ''}${u.inf > 0 ? `<br><b>Infection ${Math.floor(u.inf)}%</b>` : ''}<br>HP ${Math.ceil(u.hp)}/${u.max} · Focus ${Math.floor(u.focus)}/${u.maxF} · Heat ${Math.round(u.heat)}${u.shieldMax ? ` · Shield ${Math.ceil(u.shieldHp)}/${u.shieldMax}` : ''}${u.wp.some(x => x.w.lock) ? ` · Target locks ${locks(u)}` : ''}<br>Reaction ${u.st.re} · Shooting ${u.st.sh} · Melee ${u.st.me} · Piloting ${u.st.pi}<br>Defence score ${u.st.re + u.mob + u.defMod - focusPen(u)}${focusPen(u) ? ` (Focus −${focusPen(u)})` : ''}<br>${ammo}<div class="row">`;
+        const [lin, gs] = u.kind.split('-'), thumb = hangarArt(lin, Number((gs || 'g1').slice(1)) || 1);
+        h = `${thumb ? `<div class="bt-ace-head"><img src="${thumb}" alt=""><div><b>★ ${esc(u.name)}</b><div class="small acc">${esc(lin.toUpperCase())} · GEN ${Number((gs || 'g1').slice(1)) || 1}</div></div></div>` : `<b>★ ${esc(u.name)}</b>`}${u.nl || u.aw ? `<br>${[...(u.nl ? [`<span>Neural link +${neural(u)}</span>`] : []), ...(u.aw ? [`<span>${u.awT > 0 ? `Awakened ${Math.ceil(u.awT)}s` : u.awUsed ? 'Awakening used' : `Awakening below ${Math.round(AWAKEN.hp * 100)}%`}</span>`] : [])].join(' · ')}` : ''}${u.inf > 0 ? `<br><b>Infection ${Math.floor(u.inf)}%</b>` : ''}<br>HP ${Math.ceil(u.hp)}/${u.max} · Focus ${Math.floor(u.focus)}/${u.maxF} · Heat ${Math.round(u.heat)}${u.shieldMax ? ` · Shield ${Math.ceil(u.shieldHp)}/${u.shieldMax}` : ''}${u.wp.some(x => x.w.lock) ? ` · Target locks ${locks(u)}` : ''}<br>Reaction ${u.st.re} · Shooting ${u.st.sh} · Melee ${u.st.me} · Piloting ${u.st.pi}<br>Defence score ${u.st.re + u.mob + u.defMod - focusPen(u)}${focusPen(u) ? ` (Focus −${focusPen(u)})` : ''}<br>${ammo}<div class="row">`;
         if (u.state === 'docked') h += `<button data-b="launch">Launch</button>`;
         else if (G.phase === 'fight') {
           const s = ship(G, 0), shut = s ? heavyFire(G, s) || slotsFree(G, 0) <= 0 : true;

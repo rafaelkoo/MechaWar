@@ -248,6 +248,7 @@ export function think(G: Battle, u: Unit) {
     u.target = null; walk(u, ax, ay); return;
   }
   u.target = t;
+  if (st === 'fallback' && home && effD(u, t) <= R && hyp(u.x - ax, u.y - ay) > 40) { walk(u, ax, ay); const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d; return; }
   const busy = t.fireT && t.fireT !== u && t.fireT.side === u.side;
   if (smart && u.role === 'melee' && busy && effD(u, t) > 25 && (t.type === 'sq' || t.type === 'hero')) goTo(u, t.x - t.fx * (t.rad + u.rad + 2), t.y - t.fy * (t.rad + u.rad + 2)); // come in from behind while it is shooting at someone else
   else engage(G, u, t, wantRange(u));

@@ -568,10 +568,15 @@ function layout(s: Unit) {
 function move(G: Battle, u: Unit) {
   if ((u.type !== 'sq' && u.type !== 'hero') || !targetable(u)) return;
   if (u.stunT > 0 || (u.abOn && u.ability === 'siege')) { u.moving = false; if (u.type === 'sq') layout(u); return; }
-  let tx = u.tx, ty = u.ty, sp = u.speed, boost = false;
+  const isDying = u.type === 'sq' ? nAlive(u) <= 2 || u.morale < 30 : u.hp < u.max * 0.25 || u.emergency;
+  let tx = u.tx, ty = u.ty, sp = u.speed, boost = false, faceTarget: Unit | null = null;
   if (u.side === 2 && (u.routing || u.withdraw)) { tx = u.x; ty = u.y < H / 2 ? -60 : H + 60; } // the third force leaves by the nearer of the top and bottom edges
   else if (u.routing) { tx = u.side ? W + 60 : -60; ty = u.y; sp *= 1.1; }
-  else if (u.withdraw) { tx = u.side ? W + 60 : -60; ty = u.y; if (u.pulled) sp *= RULES.pullSpeed; } // a squad called back burns its thrusters to get clear
+  else if (u.withdraw) {
+    tx = u.side ? W + 60 : -60; ty = u.y;
+    if (isDying) { if (u.pulled) sp *= RULES.pullSpeed; }
+    else { sp *= 0.85; faceTarget = u.target && targetable(u.target) ? u.target : visEnemies(G, u.side).find(e => effD(u, e) <= maxRange(u)) ?? null; }
+  }
   let guarding = false;
   if (u.type === 'hero' && u.guard && !u.withdraw && u.state === 'idle' && !u.chase) {
     const wd = u.guard, th = threatTo(G, wd), ux = th ? th.x - wd.x : u.side ? -1 : 1, uy = th ? th.y - wd.y : 0, d = hyp(ux, uy) || 1, off = wd.rad + u.rad + RULES.guardGap;
@@ -579,8 +584,13 @@ function move(G: Battle, u: Unit) {
   }
   if (u.type === 'hero' && !u.withdraw) {
     const home = u.state === 'returning' ? ship(G, u.side) : null;
-    if (home) { tx = home.x; ty = home.y; sp *= 1.25; u.burnT -= DT; } else if (u.chase) { tx = u.chase.t.x; ty = u.chase.t.y; }
-    if ((hyp(tx - u.x, ty - u.y) > (guarding ? 10 : 40) || home || u.chase) && !u.hot) { sp = u.boost * (home ? (u.burnT > 0 ? 1.7 : 1.25) : 1); boost = true; }
+    if (home) {
+      tx = home.x; ty = home.y; u.burnT -= DT;
+      if (isDying) { sp *= 1.25; } else { faceTarget = u.target && targetable(u.target) ? u.target : visEnemies(G, u.side).find(e => effD(u, e) <= maxRange(u)) ?? null; }
+    } else if (u.chase) { tx = u.chase.t.x; ty = u.chase.t.y; }
+    if (((hyp(tx - u.x, ty - u.y) > (guarding ? 10 : 40) && !home) || (home && isDying) || u.chase) && !u.hot) {
+      sp = u.boost * (home ? (u.burnT > 0 ? 1.7 : 1.25) : 1); boost = true;
+    }
     if (u.abOn && u.ability === 'transform') { sp = u.boost * 2; boost = false; }
   }
   const dash = u.passT > 0;
@@ -601,7 +611,10 @@ function move(G: Battle, u: Unit) {
   if (u.moving && d > 0.01) {
     const st = Math.min(d, sp * DT); let nx = u.x + (dx / d) * st, ny = u.y + (dy / d) * st;
     if (inBld(G.terr, nx, ny, m)) { if (!inBld(G.terr, nx, u.y, m)) ny = u.y; else if (!inBld(G.terr, u.x, ny, m)) nx = u.x; else { nx = u.x; ny = u.y + (u.y < H / 2 ? -st : st); } }
-    u.x = nx; u.y = ny; if (guarding && d < 6) turn(u, u.tfx, u.tfy); else turn(u, dx / d, dy / d);
+    u.x = nx; u.y = ny;
+    if (faceTarget) { const fx = faceTarget.x - u.x, fy = faceTarget.y - u.y, fl = hyp(fx, fy) || 1; turn(u, fx / fl, fy / fl); }
+    else if (guarding && d < 6) turn(u, u.tfx, u.tfy);
+    else turn(u, dx / d, dy / d);
     if (boost) { u.heat += RULES.boostHeat * DT; u.grow.pi += 6 * DT; }
   } else turn(u, u.tfx, u.tfy);
   if (!u.routing && !u.withdraw) { u.x = clamp(u.x, 5, W - 5); u.y = clamp(u.y, 5, H - 5); }

@@ -19,13 +19,17 @@ body{background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gr
 :root:lang(zh) h1,:root:lang(zh) h2,:root:lang(zh) h3,:root:lang(zh) .lbl,:root:lang(zh) .tabs button,:root:lang(zh) .scr-title,:root:lang(zh) .kicker,:root:lang(zh) th,:root:lang(zh) .tag,:root:lang(zh) .kv i,:root:lang(zh) button{letter-spacing:.04em}
 :root:lang(zh) .lbl,:root:lang(zh) th,:root:lang(zh) .tag,:root:lang(zh) .kv i{font-size:12px}
 
-/* Controls. A button is two layers: the outer one is the edge colour (--b), the inner one the fill (--f); both have one cut corner. */
-button{--b:var(--line);--f:var(--sheet2);position:relative;isolation:isolate;border:0;border-radius:0;background:var(--b);color:var(--ink);font:600 13px/1.2 var(--f-ui);letter-spacing:.03em;padding:5px 13px;min-height:30px;cursor:pointer;
+/* Gundam tactical button animations & lock-on sheen */
+@keyframes gdSheen{0%{transform:translateX(-140%) skewX(-24deg)}100%{transform:translateX(240%) skewX(-24deg)}}
+@keyframes gdPulse{0%,100%{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent),0 0 8px color-mix(in srgb,var(--acc) 18%,transparent)}50%{box-shadow:inset 0 0 0 1px var(--acc),0 0 16px color-mix(in srgb,var(--acc) 38%,transparent)}}
+button{--b:var(--line);--f:var(--sheet2);position:relative;isolation:isolate;overflow:hidden;border:0;border-radius:0;background:var(--b);color:var(--ink);font:600 13px/1.2 var(--f-ui);letter-spacing:.03em;padding:5px 13px;min-height:30px;cursor:pointer;transition:transform .08s ease,box-shadow .18s ease;
   clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%)}
 button::before{content:"";position:absolute;inset:1px;z-index:-1;background:var(--f);clip-path:polygon(0 0,100% 0,100% calc(100% - 6.4px),calc(100% - 6.4px) 100%,0 100%)}
-button:hover:not(:disabled){--b:var(--acc);--f:color-mix(in srgb,var(--acc) 16%,var(--sheet2))}
-button:active:not(:disabled){--f:color-mix(in srgb,var(--acc) 30%,var(--sheet2))}
-button.on{--b:var(--acc);--f:color-mix(in srgb,var(--acc) 22%,var(--sheet2));color:var(--acc-text)}
+button::after{content:"";position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);transform:translateX(-140%) skewX(-24deg);pointer-events:none}
+button:hover:not(:disabled){--b:var(--acc);--f:color-mix(in srgb,var(--acc) 16%,var(--sheet2));box-shadow:0 0 12px color-mix(in srgb,var(--acc) 25%,transparent)}
+button:hover:not(:disabled)::after{animation:gdSheen .55s ease forwards}
+button:active:not(:disabled){--f:color-mix(in srgb,var(--acc) 30%,var(--sheet2));transform:translateY(1px) scale(.985)}
+button.on{--b:var(--acc);--f:color-mix(in srgb,var(--acc) 22%,var(--sheet2));color:var(--acc-text);animation:gdPulse 2.4s ease-in-out infinite}
 button.go{--b:var(--acc);--f:var(--acc);color:var(--acc-ink);font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding-inline:16px}
 button.go:hover:not(:disabled){--f:color-mix(in srgb,var(--acc) 84%,#fff)}
 button.warn{color:var(--bad)}button.warn:hover:not(:disabled){--b:var(--bad);--f:color-mix(in srgb,var(--bad) 14%,var(--sheet2))}
@@ -192,7 +196,11 @@ textarea{width:100%;min-height:60px;font:11px/1.3 ui-monospace,monospace}
 .bt .top button{--f:var(--hud)}.bt .top select{background:var(--hud);font-family:var(--f-ui);font-weight:600}
 .bt .top button.on{--f:color-mix(in srgb,var(--acc) 26%,var(--hud))}
 .bt .sep{width:8px;height:2px;background:var(--acc);margin:0 3px;opacity:.7}
-.bt .stat{margin-left:auto;background:var(--hud);border:1px solid var(--line);border-left:3px solid var(--acc);padding:3px 10px;font:600 12px var(--f-ui);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.bt .stat{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--hud);border:1px solid var(--line);border-left:3px solid var(--acc);padding:3px 10px;font:600 12px var(--f-ui);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.ship-bar{width:64px;height:6px;background:color-mix(in srgb,var(--ink) 14%,transparent);overflow:hidden}.ship-bar i{display:block;height:100%;transition:width .25s ease}
+.bt-ace-head{display:flex;gap:8px;align-items:center;margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.bt-ace-head img{width:34px;height:34px;object-fit:cover;object-position:center 15%;border:1px solid var(--acc)}
+.card.ace{box-shadow:inset 3px 0 0 var(--acc)}
 .bt .deploy{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:var(--hud);border:1px solid var(--warn);border-left-width:4px;padding:5px 11px;max-width:94vw;text-align:center}
 .bt .info{position:absolute;left:4px;top:38px;max-width:250px;padding:8px 10px 9px;font-size:12px;line-height:1.38;--cut:8px}.bt .info::before{background:var(--hud)}.bt .info:empty{display:none}
 .bt .info b{font-family:var(--f-ui);letter-spacing:.04em}

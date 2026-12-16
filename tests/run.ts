@@ -1042,3 +1042,36 @@ import { chargeBeam, fireBeam, moveShip, nAlive, ship as shipOfSide, slotsFree }
   console.log(`rebuild: Gen 2 and Gen 3 kept ${before}; Fortress loadout of weight ${heavy} on a Raider (limit ${sp.wl}): ${note}`);
 }
 
+
+/* ---------- remote pods that fly round to the side, and the wide-area gear ---------- */
+import { FIN, MAP, SAT, BP_REMOTE, GEAR_GEN as GG } from '../src/core/config';
+import { useMap, useSat, pierce } from '../src/sim/battle';
+import { BACKPACKS, WEAPONS } from '../src/core/config';
+{
+  const c = newCampaign('Pods', 0, 8100, false, { forge: 9 }); c.funds = 1e6; c.pending.push({ squadId: c.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'general' }); promote(c, c.pending[0], 'new');
+  const h = c.heroes[0]; h.pilot.stats = { re: 10, pi: 12, sh: 10, me: 8, en: 10, co: 4 }; h.suit.parts.gen = 3;
+  c.rep = 8; genBoard(c); const m = c.board.find(x => x.diff === 3)!;
+  const fight = (bp: string, w1 = 'rifle') => {
+    h.suit.parts.bp = bp; h.suit.parts.w1 = w1; h.suit.parts.w1t = 1; h.suit.parts.w2 = ''; const setup = buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes: [h.id] }); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [false, true];
+    const G = createBattle(setup), u = G.U.find(q => q.ref === h.id)!; u.ai = false; return { G, u };
+  };
+  for (const [bp, wid] of Object.entries(BP_REMOTE)) if (bp !== 'tal') { const { u } = fight(bp); if (u.pods.length !== (WEAPONS[wid].pods ?? 0)) throw new Error(`${bp} should launch ${WEAPONS[wid].pods} pods: ${u.pods.length}`); }
+  // pods spread round a target's sides and back, so a front shield does not stop them
+  const side = () => { const { G, u } = fight('bit'); const t = G.U.find(q => q.side === 1 && q.type === 'sq')!; t.x = u.x + 80; t.y = u.y; t.fx = -1; t.fy = 0; u.locked = [t]; u.lockT = G.t; for (let i = 0; i < 40; i++) { u.lockT = G.t; step(G); } const p = u.pods[0], dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy); return (dx * t.fx + dy * t.fy) / d; };
+  const dot = side(); if (dot > 0.5) throw new Error(`a pod at work should sit to the side or behind its target, not in front: ${dot.toFixed(2)}`);
+  // burst drones are spent; wired claws hold an ace in place; a long beam cannon goes through a line
+  { const { G, u } = fight('bom'); const t = G.U.find(q => q.side === 1 && q.type === 'sq')!; t.x = u.x + 60; t.y = u.y; for (let i = 0; i < 400 && u.pods.some(p => !p.gone); i++) { u.target = t; step(G); } const x = u.wp.find(q => q.w.id === 'burst')!; const spent = u.pods.filter(p => p.gone).length; if (!spent || spent !== 6 - x.ammo) throw new Error(`one drone is spent per burst: ${spent} gone, ${x.ammo} left`); }
+  { const { G, u } = fight('wir'); const foe = G.U.find(q => q.side === 1 && q.type === 'hero') ?? G.U.find(q => q.side === 1 && q.type === 'sq')!; const x = u.wp.find(q => q.w.id === 'wire')!; for (let i = 0; i < 30 && !(foe.snT > 0) && !(foe.slowT > 0); i++) shoot(G, u, x, foe, { from: { x: foe.x, y: foe.y + 10 } }); if (!(foe.snT > 0) && !(foe.slowT > 0)) throw new Error('a wired claw hit should hold the target'); }
+  { const { G, u } = fight('', 'lbc'); const sq = G.U.filter(q => q.side === 1 && q.type === 'sq').slice(0, 3); sq.forEach((q, i) => { q.x = u.x + 60 + i * 50; q.y = u.y; }); const hpOf = (q: typeof sq[0]) => q.suits.reduce((n, x: any) => n + (x.hp ?? 0), 0) + q.hp, hp0 = sq.map(hpOf); u.st.sh = 40; for (let i = 0; i < 4; i++) pierce(G, u, u.wp[0], sq[0]); if (!(hpOf(sq[1]) < hp0[1]) || !(hpOf(sq[2]) < hp0[2])) throw new Error('the long beam cannon should go on through the line'); }
+  // fin barrier: closes when the suit is hit hard
+  { const { G, u } = fight('fin'); u.hp = u.max * (FIN.at - 0.1); u.underT = 0; step(G); if (!(u.finT > 0) || u.shieldHp !== FIN.hp || !u.shieldAll) throw new Error('the fin pods should close into a barrier'); u.finT = 1e-4; step(G); if (u.shieldHp || !(u.finCd > 0)) throw new Error('the barrier should open again and wait'); }
+  // MAP launcher: one shell over a crowd, twice a battle
+  { const { G, u } = fight('map'); u.wideCd = 0; const sq = G.U.filter(q => q.side === 1 && q.type === 'sq'); sq.forEach((q, i) => { q.x = u.x + 150 + (i % 3) * 10; q.y = u.y + Math.floor(i / 3) * 10; for (const o of G.U) if (o.side === 1) o.vis[0] = true; }); const tot = () => sq.reduce((a, q) => a + q.suits.reduce((n, x: any) => n + (x.dead ? 0 : x.hp ?? 0), 0), 0), hp0 = tot();
+    if (!useMap(G, u, 3)) throw new Error('the MAP launcher should fire at a crowd'); const hp1 = tot(); if (!(hp1 < hp0)) throw new Error('the MAP shell should hurt the crowd'); if (useMap(G, u, 1)) throw new Error('then wait'); u.wideCd = 0; useMap(G, u, 1); u.wideCd = 0; if (useMap(G, u, 1)) throw new Error(`only ${MAP.uses} shells a battle`); }
+  // satellite cannon: stand still, charge, then one huge beam
+  { const { G, u } = fight('sat'); u.wideCd = 0; const sq = G.U.filter(q => q.side === 1 && q.type === 'sq').slice(0, 9); sq.forEach((q, i) => { q.x = u.x + 100 + i * 40; q.y = u.y; }); const n0 = sq.filter(q => q.hp > 0).length;
+    if (!useSat(G, u, 3)) throw new Error('the satellite cannon should start charging'); const x0 = u.x; u.tx = u.x + 100; for (let i = 0; i < SAT.charge / DT - 2; i++) step(G); if (Math.abs(u.x - x0) > 0.5) throw new Error('a charging suit should stand still'); for (let i = 0; i < 5; i++) step(G);
+    const n1 = sq.filter(q => q.hp > 0 && q.suits.some(s => !s.dead)).length; if (!(n1 < n0)) throw new Error(`the satellite beam should wipe out squads in its line: ${n0} → ${n1}`); if (useSat(G, u, 1)) throw new Error('once a battle'); }
+  for (const k of Object.keys(GG)) if (!BACKPACKS[k] && !WEAPONS[k] && !['claw'].includes(k)) throw new Error(`gear gen entry without gear: ${k}`);
+  console.log(`pods: ${Object.keys(BP_REMOTE).length} remote racks; a working pod sits at ${dot.toFixed(2)} of front (side/back); burst drones spent, wired claws hold, long beam cannon pierces, fin barrier ${FIN.hp}, MAP ×${MAP.uses}, satellite cannon once`);
+}

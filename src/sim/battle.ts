@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -8,7 +8,9 @@ import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKe
 
 export type UType = 'sq' | 'hero' | 'ship' | 'turret';
 export interface SuitRT { hp: number; max: number; x: number; y: number; dead: boolean }
-export interface WInst { w: Weapon; ammo: number; max: number; carry: number; dmg: number; att: number; prec: number }
+export interface WInst { w: Weapon; ammo: number; max: number; carry: number; dmg: number; att: number; prec: number; /** Time to the next volley (volley pods). */ volT?: number }
+/** One remote pod: where it is now and the target it is working on. */
+export interface Pod { x: number; y: number; t: Unit | null; w: string; gone?: boolean }
 export interface Pile { x: number; y: number; loot: Loot; taken: boolean; by: number; prog: number; glint: boolean }
 export interface CP { x: number; y: number; owner: -1 | 0 | 1; prog: number }
 export interface Prompt { hero: Unit; target: Unit; chase: boolean; reason: string; t: number }
@@ -29,6 +31,8 @@ export interface Unit {
   /** Limiter release: has it, seconds left on, seconds spent afterwards, cooldown. */ lim: boolean; limT: number; limX: number; limCd: number;
   /** Gen 7 to 10: overdrive (on, spent, cooldown), neural link, awakening (on, used), resonance field (on, used); `silT` = cannot fire. */
   /** Sweep beam (Gen 10): has it, cooldown. */ swp: boolean; swpCd: number;
+  /** Remote pods in the air. Fin barrier: on for `finT` s, ready again after `finCd`. Held in place by a wired claw for `snT` s. */ pods: Pod[]; fin: boolean; finT: number; finCd: number; snT: number;
+  /** A wide-area backpack weapon: which, time to ready, uses left; the satellite cannon's charge and aim. */ wide: 'map' | 'sat' | null; wideCd: number; wideN: number; satT: number; satAng: number;
   /** A mothership: aces that can land at once, its main cannon (null when it has none), cooldown, and charging warning. */ slots: number; beam: ShipSpec['beam']; bmCd: number; bmCharge?: { t: number; ang: number; range: number; width: number } | null; shipLv: ShipSpec['lv'];
   /** Cooldown between Newtype cannon-evasion callouts. */ ntT?: number;
   /** A swarm unit: never breaks. `inf`: how far the swarm has got into this unit (0 to 100; at 100 it turns). */ sw: boolean; inf: number;
@@ -86,7 +90,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     focus: 0, maxF: 0, heat: 0, hot: false, state: 'idle', held: false, emergency: false, dockT: 0, waitT: 0, burnT: 0, wx: x, wy: y, wgx: -999, wgy: -999, wT: 0, order: null, target: null, fireT: null, chase: null,
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
-    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
+    ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, pods: [], fin: false, finT: 0, finCd: 0, snT: 0, wide: null, wideCd: 0, wideN: 0, satT: 0, satAng: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
     load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
@@ -114,6 +118,8 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
     ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, lim: !!sp.limiter, od: (sp.sgen ?? 0) >= OVERDRIVE.gen, nl: (sp.sgen ?? 0) >= NEURAL.gen, aw: (sp.sgen ?? 0) >= AWAKEN.gen, rs: (sp.sgen ?? 0) >= RESONANCE.gen, swp: (sp.sgen ?? 0) >= SWEEP.gen, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
     rival: d.rival, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
+  u.fin = !!sp.fin; u.wide = sp.wide ?? null; u.wideN = sp.wide === 'map' ? MAP.uses : sp.wide === 'sat' ? 1 : 0; u.wideCd = sp.wide === 'map' ? MAP.first : SAT.first;
+  for (const ws of sp.weapons) { const w = WEAPONS[ws.id]; for (let i = 0; i < (w.pods ?? 0); i++) u.pods.push({ x, y, t: null, w: w.id }); }
   u.wp = sp.weapons.map(ws => { const w = WEAPONS[ws.id], t = WEAPON_TIER[ws.tier]!, tr = d.tri[w.method] || 0; return wi(w, 1, t.dmg * (tr >= 1 ? 1.15 : 1), t.att + (tr >= 1 ? 1 : 0), tr >= 2 ? 2 : 0); });
   if (d.held) { u.state = 'docked'; u.held = true; }
   return u;
@@ -205,7 +211,7 @@ function updVis(G: Battle) {
 
 /* ---------- hit model ---------- */
 /** 0 = hit from the front, 1 = side, 2 = rear. */
-function flankOf(a: Unit, t: Unit): number { const dx = a.x - t.x, dy = a.y - t.y, d = hyp(dx, dy) || 1, dot = (dx * t.fx + dy * t.fy) / d; return dot > 0.5 ? 0 : dot < -0.5 ? 2 : 1; }
+function flankOf(a: { x: number; y: number }, t: Unit): number { const dx = a.x - t.x, dy = a.y - t.y, d = hyp(dx, dy) || 1, dot = (dx * t.fx + dy * t.fy) / d; return dot > 0.5 ? 0 : dot < -0.5 ? 2 : 1; }
 export function attScore(G: Battle, a: Unit, x: WInst, t: Unit): number {
   const w = x.w;
   if (w.fixed !== undefined) return w.fixed;
@@ -229,12 +235,12 @@ export function attScore(G: Battle, a: Unit, x: WInst, t: Unit): number {
   }
   return s;
 }
-export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon): number {
+export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon, src: { x: number; y: number } = a): number {
   if (t.type === 'ship' || t.type === 'turret') return 0;
   let d = t.st.re + t.mob + t.defMod;
   if (t.passT > 0 && !w.melee) d += RULES.passDef; // hard to track while it is dashing through
   if (!w.melee && inForest(G.terr, t.x, t.y)) d += 2;
-  if (t.shield && (t.shieldAll || flankOf(a, t) === 0)) d += 2;
+  if (t.shield && (t.shieldAll || flankOf(src, t) === 0)) d += 2;
   if (t.type === 'hero') {
     d -= focusPen(t);
     if (t.state === 'returning') d -= RULES.retreatDef;
@@ -336,8 +342,8 @@ function splash(G: Battle, a: Unit, x: WInst, t: Unit, px: number, py: number, d
   }
 }
 /** One shot (or swing) from a at t. Returns true on a hit. */
-export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: boolean; bonus?: number; mult?: number } = {}): boolean {
-  const w = x.w; let t = t0;
+export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: boolean; bonus?: number; mult?: number; from?: { x: number; y: number } } = {}): boolean {
+  const w = x.w; let t = t0; const src = opt.from ?? a; // a remote pod fires from where it is
   // A guard standing between the shooter and the unit it protects takes the shot. With the shield up it is blocked outright.
   if (G.guards && !w.melee && !w.blast && t.side !== a.side) {
     const g = coverOf(G, a, t);
@@ -351,7 +357,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
       }
     }
   }
-  const p = curve(attScore(G, a, x, t) + (opt.bonus || 0) - defScore(G, t, a, w));
+  const p = curve(attScore(G, a, x, t) + (opt.bonus || 0) - defScore(G, t, a, w, src));
   t.underT = 0; if (t.type === 'ship') t.att.set(a.id, G.t);
   if (t.type === 'hero') t.rec.shotAt++;
   const untouched = t.evade > 0 && a.type === 'sq' && t.focus > t.maxF * t.evade; // bought between runs: squads cannot hit this pilot while their Focus holds
@@ -359,7 +365,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
   const hit = G.rng.next() < p && !untouched && !field, base = w.dmg * x.dmg * (opt.mult || 1) * (a.abOn && a.ability === 'siege' ? 1.5 : 1) * (a.limT > 0 ? (w.melee ? LIMITER.melee : LIMITER.shot) : 1) * (a.sw && G.swarm && t.type !== 'ship' && !t.sw ? INFECT.dmg : 1);
   if (G.fx && (w.rof <= 3 || G.rng.next() < 0.3)) {
     const j = hit ? 0 : 10;
-    fx(G, { k: w.melee ? 'slash' : 'shot', x: a.x, y: a.y, x2: t.x + (G.rng.next() - 0.5) * j * 2, y2: t.y + (G.rng.next() - 0.5) * j * 2, ttl: w.melee ? 0.25 : 0.16, col: w.col });
+    fx(G, { k: w.melee ? 'slash' : 'shot', x: src.x, y: src.y, x2: t.x + (G.rng.next() - 0.5) * j * 2, y2: t.y + (G.rng.next() - 0.5) * j * 2, ttl: w.melee ? 0.25 : 0.16, col: w.col });
   }
   if (!hit) {
     t.grow.re += base * 0.5; // avoiding fire is what teaches Reaction
@@ -376,7 +382,8 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     if (a.sw && t.side !== a.side && (t.type === 'sq' || t.type === 'hero') && !t.sw) { const guarded = t.shield && t.shieldHp > 0 && (t.shieldAll || flankOf(a, t) === 0); if (!guarded) t.inf = Math.min(100, t.inf + (t.type === 'hero' ? INFECT.hit : INFECT.sqHit)); }
     else if (t.sw && !a.sw && (a.type === 'sq' || a.type === 'hero')) a.inf = Math.min(100, a.inf + INFECT.melee);
   }
-  const unit = t.type === 'sq' || t.type === 'hero', fl = unit ? flankOf(a, t) : 0;
+  const unit = t.type === 'sq' || t.type === 'hero', fl = unit ? flankOf(src, t) : 0;
+  if (w.snare && unit && t.type === 'hero') t.snT = Math.max(t.snT, w.snare); else if (w.snare && unit) t.slowT = Math.max(t.slowT, 3);
   let mult = t.type === 'sq' ? RULES.flank[fl] : 1, arm = t.arm - (w.ap || 0); // flanking bonus is a squad-layer rule
   if (t.type === 'sq' && fl > 0) { t.flankT = 1; t.flankL = Math.max(t.flankL, fl); }
   if (t.shield && (t.shieldAll || fl === 0)) arm += 3;
@@ -464,8 +471,96 @@ function fireLock(G: Battle, a: Unit, x: WInst) {
   const ts = lockTargets(G, a, x, locks(a)); if (!ts.length) return;
   let n = ts.length;
   if (w.focus) { const cost = w.focus * (a.lockB > 0 ? RULES.lockFrame : 1); n = Math.max(1, Math.min(n, 1 + Math.floor(Math.max(0, a.focus - a.maxF * RULES.lockKeep) / cost))); a.focus -= (n - 1) * cost; } // a Multi-lock frame's own lock computer halves the strain
-  x.carry -= 1; x.ammo--; a.heat += w.heat; a.firedT = 5; a.locked = ts.slice(0, n); a.lockT = G.t;
-  for (let i = 0, m = Math.max(w.salvo || 1, n); i < m; i++) { const t = ts[i % n]; if (targetable(t)) shoot(G, a, x, t); }
+  x.carry -= 1; if (!w.spend) x.ammo--; a.heat += w.heat; a.firedT = 5; a.locked = ts.slice(0, n); a.lockT = G.t;
+  if (!w.pods) { for (let i = 0, m = Math.max(w.salvo || 1, n); i < m; i++) { const t = ts[i % n]; if (targetable(t)) shoot(G, a, x, t); } return; }
+  // Remote pods: each fires from where it is, at the target it was sent to.
+  const mine = a.pods.filter(p => p.w === w.id && !p.gone); if (!mine.length) return;
+  if (w.volley && (x.volT ?? 0) <= 0 && targetable(ts[0])) { // every pod at once, at one target
+    x.volT = w.volley; for (const p of mine) shoot(G, a, x, ts[0], { from: p, mult: 2 });
+    if (G.fx) fx(G, { k: 'txt', x: ts[0].x, y: ts[0].y, s: 'VOLLEY', ttl: 1, col: w.col }); return;
+  }
+  for (let i = 0; i < n; i++) {
+    const t = ts[i]; if (!targetable(t)) continue;
+    const p = mine.find(q => q.t === t) ?? mine[i % mine.length];
+    if (w.spend) { if (x.ammo <= 0) break; x.ammo--; p.gone = true; }
+    shoot(G, a, x, t, { from: p });
+  }
+}
+/** How far from its target a pod works: blades close in, guns stand off. */
+const podReach = (w: Weapon) => (w.id === 'fang' || w.id === 'sword' || w.id === 'burst' ? 9 : w.id === 'wire' ? 14 : 34);
+/**
+ * Pods fly: round the suit while it has nothing locked, and out to their targets while it does, where they spread round the target's sides and back.
+ * Their shots come from there, so they pass a front shield and, against squads, count as flank fire.
+ */
+function podTick(G: Battle, h: Unit) {
+  const live = h.pods.filter(p => !p.gone), busy = G.t - h.lockT < 2.5 && h.state === 'idle' && h.finT <= 0;
+  const byW = new Map<string, Pod[]>(); for (const p of live) { const l = byW.get(p.w) ?? []; l.push(p); byW.set(p.w, l); }
+  for (const x of h.wp) if (x.volT && x.volT > 0) x.volT -= DT;
+  for (const [wid, ps] of byW) {
+    const w = WEAPONS[wid], ts = busy ? h.locked.filter(t => targetable(t) && d2(t, h) <= w.rng + 20) : [];
+    ps.forEach((p, i) => {
+      let gx: number, gy: number;
+      if (ts.length) {
+        const t = ts[i % ts.length], k = Math.floor(i / ts.length), per = Math.ceil(ps.length / ts.length);
+        const face = Math.atan2(t.fy, t.fx), ang = face + Math.PI * (0.55 + (0.9 * (k + 0.5)) / per) * (i % 2 ? 1 : -1) + Math.sin(G.t * 1.3 + i) * 0.25; // sides and back, never straight in front
+        p.t = t; gx = t.x + Math.cos(ang) * podReach(w); gy = t.y + Math.sin(ang) * podReach(w);
+      } else {
+        const r = h.finT > 0 ? 8 : 15 + (i % 2) * 5, ang = G.t * (h.finT > 0 ? 3 : 1.6) + (i * 2 * Math.PI) / ps.length;
+        p.t = null; gx = h.x + Math.cos(ang) * r; gy = h.y + Math.sin(ang) * r;
+      }
+      const dx = gx - p.x, dy = gy - p.y, d = hyp(dx, dy), st = Math.min(d, 150 * DT);
+      if (d > 0.01) { p.x += (dx / d) * st; p.y += (dy / d) * st; }
+    });
+  }
+}
+/** Fin pods: when the suit is hit hard they close round it into a barrier that takes the shots from every side for a while. */
+function finTick(G: Battle, h: Unit) {
+  if (h.finT > 0) {
+    if ((h.finT -= DT) <= 0 || h.shieldHp <= 0) { h.finT = 0; h.shield = false; h.shieldAll = false; h.shieldHp = 0; h.shieldMax = 0; h.finCd = FIN.cd; }
+    return;
+  }
+  if (h.finCd <= 0 && h.underT < 0.3 && h.hp < h.max * FIN.at && targetable(h)) {
+    h.finT = FIN.t; h.shield = true; h.shieldAll = true; h.shieldHp = h.shieldMax = FIN.hp;
+    if (G.fx) fx(G, { k: 'txt', x: h.x, y: h.y, s: 'FIN BARRIER', ttl: 1.2, col: '#f0abfc' });
+  }
+}
+/** Where a MAP shell does the most: the enemy unit with the most enemies round it, within reach. */
+function mapAim(G: Battle, u: Unit): { x: number; y: number; hit: number; fr: number } | null {
+  let best: { x: number; y: number; hit: number; fr: number } | null = null;
+  for (const e of G.U) {
+    if (e.side === u.side || (e.type !== 'sq' && e.type !== 'hero') || !targetable(e) || !e.vis[u.side] || d2(e, u) > MAP.range) continue;
+    let hit = 0, fr = 0; for (const o of G.U) { if ((o.type !== 'sq' && o.type !== 'hero') || !alive(o) || d2(o, e) > MAP.rad) continue; if (o.side === u.side) fr++; else hit++; }
+    if (!best || hit - 2 * fr > best.hit - 2 * best.fr) best = { x: e.x, y: e.y, hit, fr };
+  }
+  return best;
+}
+/** MAP launcher (Gen 8): one shell over the thickest group of enemies. `min`: fire only when it would catch this many enemy units. */
+export function useMap(G: Battle, u: Unit, min = 1): boolean {
+  if (u.wide !== 'map' || u.wideN <= 0 || u.wideCd > 0 || !targetable(u) || u.state !== 'idle' || u.stunT > 0) return false;
+  const aim = mapAim(G, u); if (!aim || aim.hit < min || aim.hit - 2 * aim.fr <= 0) return false;
+  const shell = { ...WEAPONS.bazooka, n: 'MAP launcher', method: 'artillery' as Method };
+  for (const e of G.U) {
+    if ((e.type !== 'sq' && e.type !== 'hero') || !alive(e) || d2(e, { x: aim.x, y: aim.y } as Unit) > MAP.rad) continue;
+    if (e.side === u.side) { applyDamage(G, e, e.max * MAP.friend, u, shell, false); continue; }
+    if (e.type === 'sq') { for (let i = 0, n = nAlive(e); i < n && alive(e); i++) applyDamage(G, e, MAP.dmg, u, shell, false); } else applyDamage(G, e, MAP.dmg, u, shell, false);
+  }
+  u.wideN--; u.wideCd = MAP.cd; u.firedT = 5; msg(G, `${u.name} fires the MAP launcher`);
+  if (G.fx) { fx(G, { k: 'boom', x: aim.x, y: aim.y, r: MAP.rad, ttl: 1.2 }); fx(G, { k: 'txt', x: aim.x, y: aim.y, s: 'MAP', ttl: 1.4, col: '#fde047' }); }
+  return true;
+}
+/** Satellite cannon (Gen 9): once a battle. Start the charge; the suit stands still and fires when it is done. `min`: only when the line crosses this many enemy suits. */
+export function useSat(G: Battle, u: Unit, min = 1): boolean {
+  if (u.wide !== 'sat' || u.wideN <= 0 || u.wideCd > 0 || u.satT > 0 || !targetable(u) || u.state !== 'idle' || u.stunT > 0) return false;
+  const aim = beamAim(G, u, SAT.range, SAT.width); if (!aim || aim.hit < min || aim.score <= 0) return false;
+  u.wideN--; u.satT = SAT.charge; u.satAng = aim.ang; msg(G, `${u.name} is charging the satellite cannon`);
+  if (G.fx) fx(G, { k: 'txt', x: u.x, y: u.y, s: 'CHARGING', ttl: 1.4, col: '#e0f2fe' });
+  return true;
+}
+function satFire(G: Battle, u: Unit) {
+  if (!targetable(u)) return;
+  const aim = beamAim(G, u, SAT.range, SAT.width), ang = aim && aim.score > 0 ? aim.ang : u.satAng; // it re-aims at the last moment
+  beamFireAt(G, u, { dmg: SAT.dmg, range: SAT.range, width: SAT.width }, ang, SAT.friend, 'Satellite cannon');
+  u.firedT = 5; msg(G, `${u.name} fires the satellite cannon`);
 }
 function fire(G: Battle, a: Unit) {
   if (!targetable(a) || a.routing || a.stunT > 0 || a.silT > 0 || (a.type === 'turret' && !a.awake) || (a.abOn && a.ability === 'transform')) return;
@@ -473,6 +568,7 @@ function fire(G: Battle, a: Unit) {
   if (unit) a.engaged = engagedBy(G, a);
   if (a.type === 'ship') { shipGuns(G, a); return; }
   if (a.passT > 0) return; // the strikes of a dash-through are dealt in pass()
+  if (a.satT > 0) return; // all power to the satellite cannon
   if (a.type === 'hero') for (const x of a.wp) if (x.w.lock) fireLock(G, a, x); // lock-on weapons pick their own targets
   const t = pickTarget(G, a); if (!t) return;
   const ed = effD(a, t), melee = a.wp.some(x => x.w.melee && ed <= x.w.rng), n = a.type === 'sq' ? nAlive(a) : 1;
@@ -487,12 +583,23 @@ function fire(G: Battle, a: Unit) {
     while (x.carry >= 1 && k < 25 && x.ammo > 0) {
       x.carry--; k++; x.ammo--;
       for (let i = 0, m = w.salvo || 1; i < m && targetable(t); i++) shoot(G, a, x, t);
+      if (w.pierce) pierce(G, a, x, t);
       a.heat += w.heat / n;
       if (!targetable(t)) break;
     }
     if (k) a.firedT = 5;
   }
   if (!a.moving && unit) { const dx = t.x - a.x, dy = t.y - a.y, d = hyp(dx, dy) || 1; a.tfx = dx / d; a.tfy = dy / d; }
+}
+/** A piercing beam goes on past its target and hits every enemy along the line, out to the weapon's range. */
+export function pierce(G: Battle, a: Unit, x: WInst, t: Unit) {
+  const dx = t.x - a.x, dy = t.y - a.y, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d;
+  for (const e of G.U) {
+    if (e === t || e.side === a.side || (e.type !== 'sq' && e.type !== 'hero') || !targetable(e)) continue;
+    const rx = e.x - a.x, ry = e.y - a.y, along = rx * ux + ry * uy, off = Math.abs(rx * uy - ry * ux);
+    if (along > 0 && along <= x.w.rng && off <= (x.w.pierce ?? 0) + e.rad) shoot(G, a, x, e);
+  }
+  if (G.fx) fx(G, { k: 'trail', x: a.x, y: a.y, x2: a.x + ux * x.w.rng, y2: a.y + uy * x.w.rng, ttl: 0.5, col: x.w.col });
 }
 function shipGuns(G: Battle, s: Unit) {
   let near: Unit | null = null, nd = 1e9, far: Unit | null = null;
@@ -635,6 +742,7 @@ function move(G: Battle, u: Unit) {
   }
   if (dash) { tx = u.px; ty = u.py; sp = (u.type === 'hero' ? u.boost * RULES.passHero : u.speed * RULES.passSpeed); boost = false; u.heat += RULES.passHeat * DT; }
   if (u.slowT > 0 || u.backT > 0) sp *= 0.7;
+  if (u.snT > 0 || u.satT > 0) sp = 0; // held by a wired claw, or bracing to fire the satellite cannon
   if (u.hot) sp *= 0.5;
   if (u.limT > 0) sp *= LIMITER.speed; else if (u.limX > 0) sp *= LIMITER.xSpeed;
   if (u.odT > 0) sp *= OVERDRIVE.speed; else if (u.odX > 0) sp *= OVERDRIVE.xSpeed;
@@ -765,6 +873,10 @@ function heroTick(G: Battle, h: Unit) {
   if (h.abCd > 0) h.abCd -= DT; if (h.abT > 0) h.abT -= DT; if (h.counterT > 0) h.counterT -= DT;
   if (h.limCd > 0) h.limCd -= DT; if (h.limX > 0) h.limX -= DT;
   if (h.swpCd > 0) h.swpCd -= DT;
+  if (h.finCd > 0) h.finCd -= DT; if (h.wideCd > 0) h.wideCd -= DT;
+  if (h.fin) finTick(G, h);
+  if (h.satT > 0 && (h.satT -= DT) <= 0) { h.satT = 0; satFire(G, h); }
+  if (h.pods.length) podTick(G, h);
   if (h.odCd > 0) h.odCd -= DT; if (h.odX > 0) h.odX -= DT; if (h.awT > 0) h.awT -= DT;
   if (h.odT > 0) { h.heat = 0; h.hot = false; if ((h.odT -= DT) <= 0) { h.odT = 0; h.odX = OVERDRIVE.after; h.focus = Math.min(h.focus, h.maxF * OVERDRIVE.focus); fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE SPENT', ttl: 1.2, col: '#fb923c' }); } }
   if (h.aw && !h.awUsed && h.hp < h.max * AWAKEN.hp && targetable(h)) { h.awUsed = true; h.awT = AWAKEN.t; h.focus = h.maxF; fx(G, { k: 'txt', x: h.x, y: h.y, s: 'AWAKENING', ttl: 1.6, col: '#fde047' }); msg(G, `${h.name} has awakened`); }
@@ -891,7 +1003,7 @@ function jam(G: Battle, u: Unit) {
 function upkeep(G: Battle, u: Unit) {
   if (u.type === 'ship') return;
   u.underT += DT;
-  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT', 'jamT', 'silT'] as const) if (u[k] > 0) u[k] -= DT;
+  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT', 'jamT', 'silT', 'snT'] as const) if (u[k] > 0) u[k] -= DT;
   if (u.type === 'turret') { if (!u.awake && alive(u)) u.awake = G.U.some(o => o.side === 0 && targetable(o) && d2(o, u) < 90); return; }
   if (u.type === 'hero') heroTick(G, u);
   if (!targetable(u)) return;

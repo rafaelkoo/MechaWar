@@ -39,10 +39,17 @@ export const WEAPONS: Record<string, Weapon> = {
   // Lock-on weapons: every salvo is shared out between all the targets the pilot can hold a lock on (see locks() in sim/battle.ts). `focus` is what each lock after the first costs per firing.
   missile: w('missile', 'Missile pod', 20, 0.125, 3, -2, 80, 8, 6, 'artillery', '#fdba74', 14, 8, 5000, { salvo: 6, lock: true, focus: 2 }),
   mlr: w('mlr', 'Lock-on launcher', 18, 0.25, 2, -2, 90, 30, 4, 'artillery', '#fdba74', 14, 10, 5000, { salvo: 4, lock: true, focus: 2 }),
-  drone: w('drone', 'Remote drones', 7, 1.2, 1, 0, 90, Infinity, 0.3, 'rifle', '#a5f3fc', 0, 0, 0, { lock: true, focus: 1 }),
+  drone: w('drone', 'Remote drones', 7, 1.2, 1, 0, 90, Infinity, 0.3, 'rifle', '#a5f3fc', 0, 0, 0, { lock: true, focus: 1, pods: 4 }),
   // Later-generation remote weapons. Blade drones hit hard but must get close; beam drones reach far; the tail blade is one heavy strike at one target.
-  fang: w('fang', 'Blade drones', 13, 1.2, 2, 0, 55, Infinity, 0.3, 'rifle', '#fca5a5', 0, 0, 0, { lock: true, focus: 1 }),
-  bit: w('bit', 'Beam drones', 10, 1.2, 2, 0, 130, Infinity, 0.3, 'rifle', '#c4b5fd', 0, 0, 0, { lock: true, focus: 1 }),
+  fang: w('fang', 'Blade drones', 13, 1.2, 2, 0, 55, Infinity, 0.3, 'rifle', '#fca5a5', 0, 0, 0, { lock: true, focus: 1, pods: 6 }),
+  bit: w('bit', 'Beam drones', 10, 1.2, 2, 0, 130, Infinity, 0.3, 'rifle', '#c4b5fd', 0, 0, 0, { lock: true, focus: 1, pods: 6 }),
+  // More remote weapons (16 Dec). Names are original; the ideas come from the series' logic.
+  wire: w('wire', 'Wired claws', 20, 0.8, 2, 1, 40, Infinity, 0.3, 'rifle', '#fcd34d', 0, 0, 0, { lock: true, focus: 1, pods: 2, snare: 1.5 }),
+  burst: w('burst', 'Burst drones', 70, 0.5, 3, 0, 100, 6, 0.5, 'artillery', '#fb923c', 0, 0, 0, { lock: true, focus: 1, pods: 6, spend: true, blast: 12 }),
+  volley: w('volley', 'Volley pods', 8, 2, 1, 0, 110, Infinity, 0.3, 'rifle', '#93c5fd', 0, 0, 0, { lock: true, focus: 1, pods: 8, volley: 12 }),
+  fin: w('fin', 'Fin pods', 11, 1, 2, 0, 110, Infinity, 0.3, 'rifle', '#f0abfc', 0, 0, 0, { lock: true, focus: 1, pods: 6 }),
+  sword: w('sword', 'Sword pods', 22, 1, 2, 2, 70, Infinity, 0.4, 'rifle', '#86efac', 0, 0, 0, { lock: true, focus: 1, pods: 6, ap: 2 }),
+  lbc: w('lbc', 'Long beam cannon', 80, 0.12, 2, 2, 260, 12, 6, 'sniper', '#e0f2fe', 22, 18, 30000, { pierce: 8 }),
   tail: w('tail', 'Tail blade', 34, 0.6, 3, 0, 45, Infinity, 0.3, 'rifle', '#fcd34d', 0, 0, 0),
   art: w('art', 'Artillery cannon', 50, 0.2, 0, -4, 120, 30, 5, 'artillery', '#fb923c', 26, 4, 5000, { min: 40, blast: 10, indirect: true }),
   saber: w('saber', 'Beam saber', 45, 1, 0, 2, 5, Infinity, 2, 'melee', '#f9a8d4', 4, 8, 3000, { melee: true }),
@@ -73,7 +80,7 @@ export function shipSpecOf(p: Record<ShipKey, number>): ShipSpec {
   const hull = P.hull[g('hull') || 1]!, guns = P.guns[g('guns') || 1]!, beam = g('beam') ? P.beam[g('beam')]! : null;
   return { lv: { hull: g('hull') || 1, guns: g('guns') || 1, beam: g('beam'), engine: g('engine') || 1, hangar: g('hangar') || 1 }, hp: hull.hp, arm: hull.arm, aaDmg: guns.dmg, aaRng: guns.rng, beam: beam ? { dmg: beam.dmg, cd: beam.cd, range: beam.range, width: beam.width } : null, speed: P.engine[g('engine') || 1]!.speed, slots: P.hangar[g('hangar') || 1]!.slots };
 }
-export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'saber', 'axe', 'claw'];
+export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'lbc', 'saber', 'axe', 'claw'];
 export const SHIP = {
   hp: 3000, arm: 12, slots: 4, heavyFireUnits: 3, heavyFireWindow: 5, rest: 20, hardRest: 40, slotBlock: 30, restHeal: 0.3, resupply: 55,
   aa: w('aa', 'AA guns', 4, 5, 0, -4, 60, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }),
@@ -157,7 +164,15 @@ export const INFECT = { dmg: 0.35, hit: 6, sqHit: 3, spread: 0.5, melee: 0.8, pu
 export const SWEEP = { gen: 10, cd: 35, width: 30, range: 460, friend: 0.3, aiMin: 10 };
 export const LIMITER = { t: 12, after: 8, cd: 45, att: 3, def: 2, melee: 1.4, shot: 1.15, speed: 1.3, xAtt: 1, xDef: 3, xSpeed: 0.7 };
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
-export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5 };
+export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5, wir: 4, bom: 5, lbc: 5, vol: 6, fin: 6, swd: 7, map: 8, sat: 9 };
+/** The remote weapon each backpack carries. */
+export const BP_REMOTE: Record<string, string> = { drn: 'drone', fng: 'fang', bit: 'bit', tal: 'tail', wir: 'wire', bom: 'burst', vol: 'volley', fin: 'fin', swd: 'sword' };
+/** Fin pods close into a barrier round the suit when it is hit hard: `hp` it takes, for `t` s, every `cd` s; it closes when hit below `at` of full health. */
+export const FIN = { hp: 220, t: 6, cd: 25, at: 0.75 };
+/** MAP launcher (Gen 8): a shell that bursts over the spot with the most enemies within `range`; everything within `rad` takes `dmg`, your own `friend` of it. Ready after `first` s, then every `cd` s, `uses` a battle. The AI fires at `aiMin` enemy units or more. */
+export const MAP = { range: 300, rad: 60, dmg: 220, friend: 0.3, first: 30, cd: 60, uses: 2, aiMin: 4 };
+/** Satellite cannon (Gen 9): once a battle; the suit stands still for `charge` s, then one beam `width` m wide and `range` m long. The AI fires at `aiMin` enemy suits in the line. */
+export const SAT = { charge: 6, range: 1000, width: 40, dmg: 1500, friend: 0.3, first: 40, aiMin: 8 };
 /**
  * War levels. Winning the final battle at one level opens the next; the player picks the level when a campaign starts. Index = level, 0 is the ordinary war.
  * aces: enemy aces already in the field in week 1. aceGen / aceParts / aceStat: the suit generation, part mark and extra stat points of every enemy ace.
@@ -181,6 +196,13 @@ export const BACKPACKS: Record<string, { n: string; wt: number; en: number; pric
   grd: { n: 'Barrier drones', wt: 12, en: 20, price: 40000, d: 'a shield that covers the suit from every side: +2 defence, +3 armour, and it takes 160 damage before it breaks. Lets the suit guard an ally. Gen 4 suits and later' },
   bit: { n: 'Beam drone rack', wt: 14, en: 30, price: 70000, d: 'remote beam guns that reach every locked target out to 130 m. Gen 5 suits only' },
   tal: { n: 'Tail blade', wt: 10, en: 16, price: 60000, d: 'a blade on a cable that strikes one target within 45 m on its own, very hard. Gen 5 suits only' },
+  wir: { n: 'Wired claw pods', wt: 12, en: 14, price: 38000, d: 'two claws on cables that strike targets within 40 m from the side and hold them in place for 1.5 s. Gen 4 suits and later' },
+  bom: { n: 'Burst drone rack', wt: 12, en: 12, price: 42000, d: 'six one-use drones that fly into a target and blow up (70 to it, and a blast around it). Refilled every battle. Gen 5 suits and later' },
+  vol: { n: 'Volley pod rack', wt: 16, en: 30, price: 80000, d: 'eight small gun pods spread over every locked target; every 12 s all eight fire together at one target. Gen 6 suits and later' },
+  fin: { n: 'Fin pod rack', wt: 16, en: 30, price: 85000, d: 'six fin-shaped beam pods. When the suit is hit hard they close round it into a barrier that takes 220 damage for 6 s (every 25 s). Gen 6 suits and later' },
+  swd: { n: 'Sword pod rack', wt: 16, en: 32, price: 95000, d: 'six sword-shaped pods that cut targets within 70 m from every side, through armour. Gen 7 suits and later' },
+  map: { n: 'MAP launcher', wt: 20, en: 24, price: 120000, d: 'a shell that bursts over the thickest group of enemies within 300 m: 220 to everything within 60 m, your own units too (30%). Twice a battle. Gen 8 suits and later' },
+  sat: { n: 'Satellite cannon', wt: 24, en: 36, price: 160000, d: 'once a battle: the suit stands still for 6 s, then fires one beam 40 m wide and 1,000 m long, 1,500 to every enemy in it, 30% to your own. Gen 9 suits and later' },
 };
 export const WEAPON_TIER = [null, { dmg: 1, att: 0, price: 1 }, { dmg: 1.15, att: 0, price: 2.2 }, { dmg: 1.3, att: 1, price: 4 }] as const;
 export const ABILITY_CD: Record<string, number> = { dash: 12, burst: 20, overwatch: 18, transform: 3, siege: 3 };

@@ -1,8 +1,8 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
-import { COUNTER, H, RULES, SHIP, W, clamp, RESONANCE, SWEEP } from '../core/config';
+import { COUNTER, H, RULES, SHIP, W, clamp, RESONANCE, SWEEP, MAP, SAT } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, visEnemies } from './battle';
+import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, useMap, useSat, visEnemies } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -130,6 +130,7 @@ function heroThink(G: Battle, u: Unit): boolean {
     if (dn < Math.max(70, maxRange(u) * 0.8) && (u.target || u.chase || dn < 50)) useLimiter(G, u);
   }
   if (u.swp && u.swpCd <= 0 && G.phase === 'fight') useSweep(G, u, SWEEP.aiMin); // only when the beam would cross enough of the enemy
+  if (u.wide === 'map' && G.phase === 'fight') useMap(G, u, MAP.aiMin); else if (u.wide === 'sat' && G.phase === 'fight') useSat(G, u, SAT.aiMin);
   // Gen 7 to 10: overdrive when hurt or crowded; the resonance field when friends nearby are under fire or the suit is badly hurt
   if ((u.od && u.odCd <= 0 && u.odT <= 0 && u.odX <= 0) || (u.rs && !u.rsUsed)) {
     const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), close = en.filter(e => effD(u, e) < Math.max(90, maxRange(u))).length;

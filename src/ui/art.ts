@@ -8,4 +8,4 @@ const firstOf = (m: Map<string, string>, ...names: string[]) => { for (const n o
 /** The Hangar picture of a frame: `<frame>-g<gen>` if there is one, else `<frame>`. */
 export const hangarArt = (lineage: string, gen: number) => firstOf(hangars, `${lineage}-g${gen}`, lineage);
 /** The picture of a backpack (`thr`, `mis`, …) or a shop item id (`bp_thr`). */
-export const gearArt = (id: string) => (id ? firstOf(gear, `bp-${id.replace(/^bp_/, '')}`) : null);
+export const gearArt = (id: string) => { if (!id) return null; const w = /^w_([a-z]+)_\d$/.exec(id) ?? /^([a-z]+):\d$/.exec(id); return w ? firstOf(gear, `w-${w[1]}`, w[1]) : firstOf(gear, `bp-${id.replace(/^bp_/, '')}`); };

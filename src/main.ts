@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.013';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.014';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -701,15 +701,21 @@ function change(el: HTMLSelectElement | HTMLInputElement) {
   else if (k === 'heroaggr') h.set.aggr = +el.value;
   save(c); render();
 }
+/** Parts of a screen that scroll inside themselves (the detail panel beside a list, the list, the bridge columns). */
+const SCROLLERS = '.duo>.det,.duo>.ulist,.b-left,.b-right,.mi-list';
+let lastView = '';
 function render() {
   hideTip();
   if (S.screen === 'battle') return;
   if (S.c) settle(S.c);
   if (S.screen === 'menu' || !S.c) prepHeir();
   setNames([...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)])]);
-  const y = root.querySelector('.page')?.scrollTop ?? 0;
+  const y = root.querySelector('.page')?.scrollTop ?? 0, view = [S.screen, S.tab, S.menu, S.fsel, S.lsel].join('|');
+  const inner = view === lastView ? [...root.querySelectorAll<HTMLElement>(SCROLLERS)].map(e => e.scrollTop) : []; // panels that scroll on their own keep their place when the same screen is redrawn
+  lastView = view;
   root.innerHTML = (S.screen === 'menu' ? menu() : S.screen === 'ending' && S.c?.lead ? ending(S.c) : S.screen === 'report' && S.report ? report(S.report) : S.screen === 'brief' && S.c && S.mission ? brief(S.c, S.mission) : S.c ? base(S.c) : menu()) + (S.toast ? `<div class="toast">${esc(S.toast)}</div>` : '');
   const p = root.querySelector('.page'); if (p) p.scrollTop = y;
+  if (inner.length) root.querySelectorAll<HTMLElement>(SCROLLERS).forEach((e, i) => { if (inner[i]) e.scrollTop = inner[i]; });
   const tab = root.querySelector('.tabs.t-top .on') as HTMLElement | null, bar = tab?.parentElement; // keep the current tab in view on a narrow screen
   if (tab && bar && (tab.offsetLeft < bar.scrollLeft || tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = tab.offsetLeft - 12;
 }

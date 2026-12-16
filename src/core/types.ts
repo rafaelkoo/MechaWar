@@ -101,8 +101,8 @@ export interface Lead {
   n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
 export interface Campaign {
-  /** The commander's directive: the order AI-controlled units start each battle on (capture and salvage missions always start on the objective). */
-  order?: Stance;
+  /** The commander's directive: the order AI-controlled units start each battle on. 'mission' (the default) picks it from the mission type. Salvage runs always start on the salvage. */
+  order?: Stance | 'mission';
   v: number; seed: number; rng: number; name: string; faction: Side; week: number; funds: number; hq: number;
   squads: Squad[]; heroes: Hero[]; rivals: Hero[]; inv: Record<string, number>; shop: ShopItem[]; board: Mission[];
   blueprints: Lineage[]; bpOffer: Lineage | null; pending: Promotion[]; log: WeekLog[]; memorial: string[];
@@ -138,7 +138,7 @@ export interface HeroSpec {
   attMod: number; defMod: number; shield: boolean; /** Fin barrier pods: they shoot, and close into a barrier when the suit is hit hard. */ fin?: boolean; /** A wide-area backpack weapon fired by button or by the AI. */ wide?: 'map' | 'sat'; /** The shield covers every side, not only the front. */ shieldAll?: boolean; /** Gen 6 and later: the Limiter release. */ limiter?: boolean; /** The suit's generation: later systems (Gen 7 to 10) follow it. */ sgen?: number; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
-export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number; /** A unit of the swarm: light, fast, never breaks. */ swarm?: boolean }
+export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; /** Highest level and stat limit this squad can reach (more with the Veteran cadre). */ maxRank?: number; statCap?: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number; /** A unit of the swarm: light, fast, never breaks. */ swarm?: boolean }
 export interface HeroDef {
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;

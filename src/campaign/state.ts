@@ -1,6 +1,6 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
-import { newGrow, typicalGains } from '../core/levels';
+import { SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
+import { SQUAD_STAT_CAP, newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
 export const FIRST = ['Kai', 'Vex', 'Sable', 'Dray', 'Mira', 'Oren', 'Tessa', 'Juno', 'Rook', 'Lena', 'Marek', 'Ines', 'Cato', 'Yuki', 'Bram', 'Nadia', 'Silas', 'Rhea', 'Tobin', 'Asha', 'Garrick', 'Elio', 'Wren', 'Hale', 'Petra', 'Ivo', 'Soren', 'Lyra', 'Dax', 'Maren'];
@@ -48,7 +48,7 @@ export function newCampaign(name: string, faction: Side, seed: number, withAces 
   };
   c.funds += 10000 * (meta.funds ?? 0);
   c.ship = startShip(meta);
-  if (meta.gen) for (const k of Object.keys(c.gens) as VarKey[]) c.gens[k] = Math.min(3, 1 + meta.gen);
+  if (meta.gen) for (const k of Object.keys(c.gens) as VarKey[]) c.gens[k] = Math.min(sqTop(c), 1 + meta.gen);
   roll(c, r => {
     for (const v of ['A', 'A', 'M', 'H', 'S', 'T', 'A'] as VarKey[]) c.squads.push(newSquad(c, v, r));
     if (withAces) {
@@ -164,6 +164,11 @@ export const shipUpkeep = (c: Campaign) => ECON.upkeep + SHIP_RULES.upkeep * SHI
 /** What a sunk mothership costs to repair: a base sum and a share of what its parts are worth. */
 export const shipRepair = (c: Campaign) => Math.round((SHIP_RULES.repairBase + SHIP_RULES.repairShare * SHIP_KEYS.reduce((n, k) => { let v = 0; for (let m = 2; m <= (c.ship?.[k] ?? 1); m++) v += SHIP_PARTS[k][m]!.price; return n + v; }, 0)) / 500) * 500;
 /** How high a pilot's stat can go: 10, or 12 for a Legend, plus what was bought between runs for your own pilots. */
+/** The highest generation squads can be researched to in this run (Gen 3, more with the Mass-production line). */
+export const sqTop = (c: Campaign) => Math.min(SQ_GEN_MAX, 3 + (c.meta?.sqgen ?? 0));
+/** The highest level a squad can reach, and the limit on each squad stat (more with the Veteran cadre). */
+export const sqMaxRank = (c: Campaign) => 5 + (c.meta?.sqlv ?? 0);
+export const sqStatCap = (c: Campaign) => SQUAD_STAT_CAP + (c.meta?.sqlv ?? 0);
 export const statCap = (p: Pilot, c?: Campaign) => (p.rank >= 5 ? 12 : 10) + (c?.meta?.cap ?? 0);
 
 /** The newest generation a custom suit can be in this campaign: Gen 3, or further when the Machine generation upgrade was bought between runs. */

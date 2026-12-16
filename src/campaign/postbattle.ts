@@ -5,7 +5,7 @@ import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
-import { RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit } from './state';
+import { RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
 export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
@@ -171,8 +171,8 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         }
         // Levels: field promotions come back from the battle; the survival bonus may add one; green replacements may cost one.
         const got: StatKey[] = [...u.ups]; s.gains.push(...u.ups); s.grow = u.grow;
-        const target = SQUAD_RANK_XP.filter(x => s.xp >= x).length; let rank = Math.max(before, u.rank);
-        while (rank < target) { rank++; const ks = allocate(s.grow, SQUAD_POINTS, SQUAD_KEYS, squadStats(s.gains), SQUAD_STAT_CAP, VAR_GROW[s.variant]); s.gains.push(...ks); got.push(...ks); }
+        const target = Math.min(sqMaxRank(c), SQUAD_RANK_XP.filter(x => s.xp >= x).length); let rank = Math.min(sqMaxRank(c), Math.max(before, u.rank));
+        while (rank < target) { rank++; const ks = allocate(s.grow, SQUAD_POINTS, SQUAD_KEYS, squadStats(s.gains), sqStatCap(c), VAR_GROW[s.variant]); s.gains.push(...ks); got.push(...ks); }
         while (rank > target) { rank--; s.gains.splice(-SQUAD_POINTS); }
         s.rank = rank; s.gains.length = Math.min(s.gains.length, rank * SQUAD_POINTS);
         line.lv1 = s.rank; if (s.rank > before) line.ups = got.slice(0, (s.rank - before) * SQUAD_POINTS); else if (s.rank < before) line.notes.push('Lost a level to green replacements');

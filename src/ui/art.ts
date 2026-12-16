@@ -45,10 +45,15 @@ export function portraitArt(name: string, rival: boolean, faction: number): stri
   return firstOf(portraits, first, pooled, `${role}-f${faction}`, role);
 }
 
-/** Returns a weapon or backpack icon URL for a part/shop item id (e.g. 'mg', 'bp-thr', 'w_mg_2', 'bp_shd'). */
+/** Returns a weapon, backpack, or part icon URL for a part/shop item id. */
 export function gearArt(id: string): string | null {
   if (!id) return null;
   const k = id.toLowerCase();
-  const norm = k.startsWith('bp_') ? `bp-${k.slice(3)}` : k.startsWith('w_') ? k.split('_')[1] : k;
+  let norm = k;
+  if (k.startsWith('bp_')) norm = `bp-${k.slice(3)}`;
+  else if (k.startsWith('w_')) norm = k.split('_')[1];
+  else if (k.startsWith('proto_')) norm = 'part-proto';
+  else if (/^(head|gen|legs)\d+$/.test(k)) norm = `part-${k.replace(/\d+$/, '')}`;
+  else if (k === 'spare') norm = 'part-spare';
   return firstOf(gear, norm, `bp-${norm}`, k);
 }

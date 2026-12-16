@@ -14,6 +14,8 @@ p{margin:6px 0}ul{margin:4px 0;padding-left:18px}.dim{color:var(--dim)}.small{fo
 /* menu + base */
 .page{max-width:1100px;margin:0 auto;padding:14px 14px 60px;height:100%;overflow-y:auto}
 .hero-band{padding:34px 0 18px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.menu-hero{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.menu-hero-art{width:170px;height:170px;border-radius:10px;object-fit:cover;object-position:center 20%;border:1px solid var(--line);box-shadow:0 8px 28px rgba(0,0,0,.55);flex:none}
 .hdr{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;padding:8px 0 10px;border-bottom:1px solid var(--line)}
 .hdr b{font-size:18px}.hdr .funds{margin-left:auto;font-size:18px;font-weight:700}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 0;position:sticky;top:0;background:var(--bg);z-index:2}.tabs button{flex:none}

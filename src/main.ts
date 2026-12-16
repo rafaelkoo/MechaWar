@@ -25,8 +25,8 @@ function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(()
 
 /* ---------- menu ---------- */
 function menu(): string {
-  const sv = load();
-  return `<div class="page"><div class="hero-band"><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
+  const sv = load(), hero = hangarArt(S.faction ? 'raider' : 'general', 1, S.faction);
+  return `<div class="page"><div class="hero-band menu-hero"><div><h1>Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>${hero ? `<img class="menu-hero-art" src="${hero}" alt="Mecha War">` : ''}</div>
   <div class="grid">
     ${sv ? `<div class="pan"><h2>Continue</h2><p>${esc(sv.name)} — ${FACTIONS[sv.faction].n}<br>Week ${sv.week}, funds ${money(sv.funds)}</p>${btn('continue', '', 'Continue campaign', 'go')}</div>` : ''}
     <div class="pan"><h2>New campaign</h2><p><input id="cname" maxlength="30" placeholder="Commander name" value="Commander" style="width:100%"></p>
@@ -128,7 +128,7 @@ function factory(c: Campaign): string {
   h += `<h2 style="margin-top:18px">Flagship blueprints</h2><div class="pan">${c.blueprints.length ? `Owned: ${c.blueprints.map(l => tag(LINEAGES[l].n + ' Gen 3', 'y')).join('')}<br>` : ''}
     ${c.bpOffer ? `On offer: <b>${LINEAGES[c.bpOffer].n} Gen 3 blueprint</b> — ${money(ECON.blueprint)}. Once owned, the factory can build that flagship for an ace (Hangar). ${btn('bp', '', 'Buy blueprint')}` : c.week < 6 ? '<span class="dim">No one is selling flagship blueprints yet. Check back from week 6.</span>' : '<span class="dim">Nothing on offer.</span>'}</div>`;
   const inv = Object.keys(c.inv);
-  h += `<h2 style="margin-top:18px">Store</h2><div class="scroll"><table>${inv.map(k => `<tr><td>${esc(itemName(k))}</td><td class="n">×${c.inv[k]}</td><td>${btn('sell', k, `Sell ${money(itemPrice(k) * ECON.sell)}`)}</td></tr>`).join('') || '<tr><td class="dim">Empty.</td></tr>'}</table></div>`;
+  h += `<h2 style="margin-top:18px">Store</h2><div class="scroll"><table>${inv.map(k => { const g = gearArt(k); return `<tr><td>${g ? `<img class="gear-icon" src="${g}" alt="" style="margin-right:8px">` : ''}${esc(itemName(k))}</td><td class="n">×${c.inv[k]}</td><td>${btn('sell', k, `Sell ${money(itemPrice(k) * ECON.sell)}`)}</td></tr>`; }).join('') || '<tr><td class="dim">Empty.</td></tr>'}</table></div>`;
   return h;
 }
 function rivals(c: Campaign): string {
@@ -155,7 +155,7 @@ function brief(c: Campaign, m: Mission): string {
   const n = S.sel.squads.length + S.sel.heroes.length;
   return `<div class="page"><div class="hdr"><b>${esc(m.name)}</b><span>${TYPE_NAMES[m.type]}</span>${m.pay ? `<span class="good">Pays ${money(m.pay)}</span>` : ''}</div>
     <p>${esc(m.desc)}</p><p class="dim small">${intel(c, m)}</p><h3>Who goes (${n}/20 cards)</h3>
-    <div class="grid">${c.heroes.map(h => { const ok = heroReady(h), on = S.sel.heroes.includes(h.id); return `<div class="pan"><label><input type="checkbox" data-c="pick" data-h="${h.id}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}> <b>★ ${esc(h.pilot.name)}</b></label> ${tag(rankName(h), 'y')}${ok ? '' : tag(h.pilot.injured ? 'Injured' : 'Suit being rebuilt', 'r')}<br><span class="small dim">${LINEAGES[h.suit.lineage].n} Gen ${h.suit.gen} · ${h.set.ai ? 'AI controls' : 'your orders'}</span></div>`; }).join('')}
+    <div class="grid">${c.heroes.map(h => { const ok = heroReady(h), on = S.sel.heroes.includes(h.id), por = portraitArt(h.pilot.name, false, c.faction); return `<div class="pan">${por ? `<div class="card-head"><img class="portrait" src="${por}" alt="${esc(h.pilot.name)}"><div>` : ''}<label><input type="checkbox" data-c="pick" data-h="${h.id}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}> <b>★ ${esc(h.pilot.name)}</b></label> ${tag(rankName(h), 'y')}${ok ? '' : tag(h.pilot.injured ? 'Injured' : 'Suit being rebuilt', 'r')}<br><span class="small dim">${LINEAGES[h.suit.lineage].n} Gen ${h.suit.gen} · ${h.set.ai ? 'AI controls' : 'your orders'}</span>${por ? '</div></div>' : ''}</div>`; }).join('')}
     ${c.squads.map(s => { const ok = s.suits > 0, on = S.sel.squads.includes(s.id); return `<div class="pan"><label><input type="checkbox" data-c="pick" data-h="${s.id}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}> <b>${s.elite ? '★ ' : ''}${esc(s.name)}</b></label> ${tag(VARIANTS[s.variant].name)}<br><span class="small ${s.suits < 5 ? 'bad' : 'dim'}">${s.suits}/5 suits</span> <span class="small dim">· ${SQUAD_RANK_NAMES[s.rank]} · ${s.ai ? 'AI controls' : 'your orders'}</span></div>`; }).join('')}</div>
     <p class="small dim">You place your units on the map next. Control (AI or you) can be changed per card during the battle.</p><div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0)}</div></div>`;
 }

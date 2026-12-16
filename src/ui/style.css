@@ -378,3 +378,4 @@ img.thumb{width:28px;height:28px;object-fit:cover;border-radius:3px;vertical-ali
 @container (max-width:520px){.cells b{width:5px}}
 
 .sov .ov-fin{fill:#f0abfc;stroke:#a21caf;stroke-width:1;filter:drop-shadow(0 0 4px #f0abfc)}.sov .ov-swd{fill:#86efac;stroke:#15803d;stroke-width:1;filter:drop-shadow(0 0 4px #86efac)}
+.up{text-transform:uppercase;letter-spacing:.06em}

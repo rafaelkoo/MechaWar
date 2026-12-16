@@ -1,8 +1,8 @@
 // Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
-import { BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
+import { SQ_GEN_MAX, BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
 import { NATURES, Nature, leadPromoted, tell } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
-import { gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec, startShip } from './state';
+import { sqTop, gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec, startShip } from './state';
 
 const pay = (c: Campaign, n: number) => (c.funds >= n ? ((c.funds -= n), '') : `Not enough funds (needs ${n.toLocaleString()})`);
 export const refillCost = (s: Squad, gen = 1) => Math.round((5 - s.suits) * (VARIANTS[s.variant].price / 5) * (1 + ECON.genRefill * (gen - 1)));
@@ -25,7 +25,7 @@ export function buyItem(c: Campaign, id: string): string { const e = pay(c, item
 export function sellItem(c: Campaign, id: string) { if (has(c, id)) { give(c, id, -1); c.funds += Math.round(itemPrice(id) * ECON.sell); } }
 export function startResearch(c: Campaign, v: VarKey): string {
   const gen = c.gens[v] + 1;
-  if (gen > 3) return 'That line is already at Gen 3';
+  if (gen > sqTop(c)) return sqTop(c) < SQ_GEN_MAX ? `That line is at Gen ${sqTop(c)}, the highest your factories can build. The Mass-production line upgrade between runs opens more.` : `That line is already at Gen ${SQ_GEN_MAX}`;
   if (c.research) return `The labs are busy with ${VARIANTS[c.research.variant].name} Gen ${c.research.gen}`;
   const e = pay(c, ECON.researchCost[gen]); if (!e) c.research = { variant: v, gen, weeks: ECON.researchWeeks[gen] }; return e;
 }

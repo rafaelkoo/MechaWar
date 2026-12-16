@@ -98,7 +98,10 @@ export const VARIANTS: Record<VarKey, Variant> = {
   T: { name: 'Support', role: 'support', fr: 'M', w: ['mg'], repair: 3, price: 5500 },
 };
 /** Mass-produced generations: researching one upgrades every squad of that type. */
-export const MASS_GEN = [null, { hp: 1, arm: 0, dmg: 1, st: 0 }, { hp: 1.2, arm: 1, dmg: 1.1, st: 0 }, { hp: 1.4, arm: 2, dmg: 1.2, st: 1 }] as const;
+/** Mass-produced squad suits by generation. Gen 4 to 6 open with the Mass-production line upgrade between runs, and are still researched in each run. */
+export const MASS_GEN = [null, { hp: 1, arm: 0, dmg: 1, st: 0 }, { hp: 1.2, arm: 1, dmg: 1.1, st: 0 }, { hp: 1.4, arm: 2, dmg: 1.2, st: 1 }, { hp: 1.6, arm: 3, dmg: 1.3, st: 1 }, { hp: 1.8, arm: 4, dmg: 1.4, st: 2 }, { hp: 2, arm: 5, dmg: 1.5, st: 2 }] as const;
+/** The highest squad generation there is. */
+export const SQ_GEN_MAX = MASS_GEN.length - 1;
 export const VAR_KEYS: VarKey[] = ['A', 'M', 'H', 'S', 'B', 'T'];
 export const COUNTER: Record<string, string[]> = {
   melee: ['sniper', 'artillery'], assault: ['melee'], heavy: ['assault'], sniper: ['heavy', 'artillery'], artillery: ['heavy', 'assault'], support: [], ace: [],
@@ -180,7 +183,7 @@ export const SAT = { charge: 6, range: 1000, width: 40, dmg: 1500, friend: 0.3, 
  * Measured with a bot: a higher squad rank or Gen 5 aces one level earlier each turn a level into a wall, so the steps are kept this small.
  * perMission: more enemy aces allowed in one contract. pts: more run points, as a share per level.
  */
-export const WAR = { max: 5, aces: [0, 1, 1, 2, 2, 2], aceGen: [1, 2, 3, 4, 4, 5], aceParts: [1, 2, 3, 3, 3, 3], aceStat: [0, 1, 2, 2, 3, 3], thirdGen: [3, 4, 4, 4, 5, 5], sqGen: [0, 1, 1, 2, 2, 2], count: 0.05, perMission: [0, 0, 0, 1, 1, 1], pts: 0.25 } as const;
+export const WAR = { max: 5, aces: [0, 1, 1, 2, 2, 2], aceGen: [1, 2, 3, 4, 4, 5], aceParts: [1, 2, 3, 3, 3, 3], aceStat: [0, 1, 2, 2, 3, 3], thirdGen: [3, 4, 4, 4, 5, 5], sqGen: [0, 1, 1, 3, 3, 4], sqTop: [3, 3, 3, 4, 4, 5], count: 0.05, perMission: [0, 0, 0, 1, 1, 1], pts: 0.25 } as const;
 export const PARTS = {
   head: [null, { acc: 0, sight: 0, wt: 4, en: 4, price: 0 }, { acc: 1, sight: 15, wt: 5, en: 8, price: 6000 }, { acc: 2, sight: 30, wt: 6, en: 12, price: 14000 }],
   gen: [null, { budget: 40, arm: 0, wt: 10, price: 0 }, { budget: 55, arm: 1, wt: 12, price: 7000 }, { budget: 70, arm: 2, wt: 14, price: 16000 }],
@@ -211,8 +214,9 @@ export const ABILITY_CD: Record<string, number> = { dash: 12, burst: 20, overwat
 export const RANK_NAMES = ['', 'Recruit', 'Regular', 'Veteran', 'Ace', 'Legend'];
 export const RANK_XP = [0, 0, 100, 300, 700, 1500];
 export const RANK_POINTS = [0, 0, 3, 3, 4, 5];
-export const SQUAD_RANK_XP = [100, 300, 700, 1200, 2000];
-export const SQUAD_RANK_NAMES = ['Recruits', 'Regulars', 'Veterans', 'Hardened', 'Crack', 'Elite guard'];
+/** XP for each squad level. Levels past 5 open with the Veteran cadre upgrade between runs. */
+export const SQUAD_RANK_XP = [100, 300, 700, 1200, 2000, 3000, 4200, 5600];
+export const SQUAD_RANK_NAMES = ['Recruits', 'Regulars', 'Veterans', 'Hardened', 'Crack', 'Elite guard', 'Vanguard', 'Iron guard', 'Paragons'];
 export const PROMOTE_XP = 700;
 /** Commander levels: squad XP earned under this commander needed for level 1, 2 and 3. */
 export const CMD_XP = [300, 800, 1600];
@@ -272,10 +276,10 @@ export const ASSIST = 0.3;
  */
 export const ECON = {
   start: 30000, foePay: [2000, 2800, 4500, 6000, 8000, 10000], foeGen: 0.1, holdPay: 1.15, storyPay: 1.25, recover: 0.5, budget: 1, avenge: [0.3, 0.7], avengeGain: 3, lifeKills: [10, 25, 50, 100, 200, 400], fate: 0.4, quick: 1.25, runLen: 10, lootFunds: [4000, 10000, 25000], restyle: 20000, genUp: [0, 0, 0, 0, 60000, 100000, 150000, 200000, 260000, 330000, 400000], recBlood: 10, recMercy: 5, recMax: 10, recAvenge: 0.03, recKin: 0.1, recJoin: 0.04, recThird: 0.25, kin: 0.003, kinMax: 0.15, kinJoin: 0.25, kinThird: 0.2, kinWeeks: 3, thirdWeek: 8, thirdStart: 2, thirdMax: 4, thirdChance: [0, 0, 0.2, 0.25, 0.3, 0.35], thirdAt: [25, 45], capSell: 0.5, capStudy: 5, shipPrize: [0, 4000, 6000, 8000, 10000, 12000], shipFloor: 0.25, bounty: [0, 200, 400, 800, 3000, 8000],
-  squadWage: [300, 600, 900, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
+  squadWage: [300, 600, 900, 1200, 1200, 1200, 1200, 1200, 1200], heroWage: [0, 300, 600, 1200, 3000, 6000], eliteWage: 1500,
   killShare: [0, 0, 0.03, 0.06, 0.1, 0.2], upkeep: 1000, retreatFee: 0.2, shipRepair: 8000, hqCost: 15000, hqMax: 8,
   gen2: 25000, blueprint: 120000, gen3: 40000, gen3Weeks: 2, sell: 0.4, maxSquads: 20, maxProtos: 2,
-  storyWeeks: [5, 10, 15], researchCost: [0, 0, 20000, 45000], researchWeeks: [0, 0, 2, 3], genRefill: 0.25, debtFloor: -15000, wageFloor: -5000, debtSpares: 5, rivalHuntMul: 1.5, surviveXP: 20,
+  storyWeeks: [5, 10, 15], researchCost: [0, 0, 20000, 45000, 80000, 130000, 200000], researchWeeks: [0, 0, 2, 3, 3, 4, 4], genRefill: 0.25, debtFloor: -15000, wageFloor: -5000, debtSpares: 5, rivalHuntMul: 1.5, surviveXP: 20,
 };
 export const FACTIONS = [
   { n: 'Northern Accord', col: '#60a5fa', dark: '#1e3a8a', lead: 'Kai Morrow', leadCol: '#ffffff' },

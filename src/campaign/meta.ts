@@ -1,6 +1,6 @@
 // Upgrades bought between runs. They are kept outside the campaign save, paid for with the points a finished run earns,
 // and copied into each new campaign as `Campaign.meta` so a run plays the same from its own save.
-import { WAR } from '../core/config';
+import { WAR, SQUAD_RANK_NAMES } from '../core/config';
 import type { Campaign } from '../core/types';
 
 export interface MetaDef {
@@ -10,8 +10,12 @@ export interface MetaDef {
   cost: number[];
   /** The war level that must have been won before a level can be bought (0 = none), by level. */
   needWar?: number[];
+  /** Another upgrade that must be at least this level first, by level. */
+  needUp?: { k: string; lv: number[] };
 }
 export const EVADE = [0, 0.6, 0.4, 0.2];
+/** What each squad generation past Gen 3 gives, in a sentence. */
+export const SQ_NEW: Record<number, string> = { 4: 'Gen 4 squads: health +60%, armour +3, damage +30%.', 5: 'Gen 5 squads: health +80%, armour +4, damage +40%, stat limit +1.', 6: 'Gen 6 squads: health ×2, armour +5, damage +50%.' };
 /** What the main character is born as, by the level of the Bloodline upgrade. Everyone starts as an ordinary person. */
 export const ORIGINS = ['Natural', 'Enhanced', 'Coordinator', 'Awakened', 'Innovator', 'True Innovator'];
 /** What each generation adds, in a sentence. Gen 6 and later need a war level won: Gen 5+N needs war level N. */
@@ -23,7 +27,9 @@ export const META: Record<string, MetaDef> = {
   funds: { n: 'War chest', cost: [2, 3, 4, 5, 6], d: l => `The army starts with ${(l * 10000).toLocaleString()} more funds.` },
   len: { n: 'Longer war', cost: [4, 6, 8], d: l => `${l * 2} more contracts before the final battle.` },
   ace: { n: 'Fast track', cost: [3, 5, 7], d: l => `Road to Ace progress ${l * 25}% faster for every squad.` },
-  gen: { n: 'Newer suits', cost: [10, 20], d: l => `Every squad starts in Gen ${l + 1} suits.` },
+  gen: { n: 'Newer suits', cost: [10, 20, 30, 40, 50], needUp: { k: 'sqgen', lv: [0, 0, 1, 2, 3] }, d: l => `Every squad starts in Gen ${l + 1} suits.` },
+  sqgen: { n: 'Mass-production line', cost: [12, 20, 30], needWar: [1, 3, 5], d: l => `Squad suits can be researched up to Gen ${3 + l}.${SQ_NEW[3 + l] ? ' ' + SQ_NEW[3 + l] : ''}` },
+  sqlv: { n: 'Veteran cadre', cost: [8, 14, 22], d: l => `Squads can reach level ${5 + l} (${SQUAD_RANK_NAMES[5 + l]}), and each squad stat can go up to ${9 + l}.` },
   forge: { n: 'Machine generation', cost: [6, 10, 16, 24, 34, 46, 60, 76, 94], needWar: [0, 0, 0, 0, 1, 2, 3, 4, 5], d: l => `Custom suits are built as Gen ${l + 1}, and every new ace's Piloting is ${l} higher.${GEN_NEW[l + 1] ? ' ' + GEN_NEW[l + 1] : ''}` },
   stat: { n: 'Bloodline', cost: [4, 6, 8, 10, 12], d: l => `${ORIGINS[l]}: the main character's six stats are ${l} higher when they become an Ace.` },
   cap: { n: 'Beyond the limit', cost: [6, 8, 10, 12], d: l => `Your pilots' stats can go ${l} above the usual limit.` },
@@ -35,13 +41,13 @@ export const META_KEYS = Object.keys(META);
 /** `war` is the highest war level opened so far. */
 export interface MetaSave { pts: number; up: Record<string, number>; war?: number }
 /** Why the next level of an upgrade cannot be bought yet because of the war level, or ''. */
-export const warLock = (m: MetaSave, k: string) => { const D = META[k], lv = m.up[k] ?? 0, need = D?.needWar?.[lv] ?? 0; return need && (m.war ?? 0) <= need ? `Win war level ${need} first.` : ''; };
+export const warLock = (m: MetaSave, k: string) => { const D = META[k], lv = m.up[k] ?? 0, need = D?.needWar?.[lv] ?? 0, up = D?.needUp, ul = up?.lv[lv] ?? 0; return need && (m.war ?? 0) <= need ? `Win war level ${need} first.` : up && ul && (m.up[up.k] ?? 0) < ul ? `Needs ${META[up.k].n} level ${ul} first.` : ''; };
 export const blankMeta = (): MetaSave => ({ pts: 0, up: {} });
 /** Buy the next level of an upgrade. Returns why not, or '' when bought. */
 export function buyMeta(m: MetaSave, k: string): string {
   const D = META[k], lv = m.up[k] ?? 0; if (!D) return 'No such upgrade';
   if (lv >= D.cost.length) return 'That upgrade is at its highest level';
-  const need = D.needWar?.[lv] ?? 0; if (need && (m.war ?? 0) <= need) return `Win war level ${need} first.`;
+  const lock = warLock(m, k); if (lock) return lock;
   if (m.pts < D.cost[lv]) return `That costs ${D.cost[lv]} points. You have ${m.pts}.`;
   m.pts -= D.cost[lv]; m.up[k] = lv + 1; return '';
 }

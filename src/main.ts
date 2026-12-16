@@ -2,18 +2,18 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.014';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.015';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
-import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT } from './core/config';
+import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { swarmRoster, swarmSetup } from './campaign/swarm';
 import { gearArt, hangarArt } from './ui/art';
-import { GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
+import { SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe } from './campaign/state';
+import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe, sqTop } from './campaign/state';
 import { createBattle } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -233,8 +233,8 @@ function missions(c: Campaign): string {
       h += `<div class="pan note"><h2>${esc(mate.pilot.name)} can learn from ${esc(c.lead.name)}</h2><p class="small dim">They are closest wingmates now. ${esc(mate.pilot.name)} can learn one of these talents, at level 1, and keeps it for good.</p>
         ${p.keys.map(k => `<div class="lrow"><span>${btn('teach', `${i}:${k}`, TALENTS[k].n, 'go')}</span><span class="small">${TALENTS[k].d(1)}</span></div>`).join('')}<div class="row">${btn('skippick', `${i}`, 'Teach nothing')}</div></div>`;
     } else if (p.kind === 'mentor' && c.lead) {
-      h += `<div class="pan note"><h2>Encountered ${esc(p.name)}</h2><p class="small dim">${esc(p.name)} (${p.title}, Command ${p.co}) survived past wars and offers to take ${esc(c.lead.name)} as their student. Their Command lets them pass on skills up to level ${p.maxLv}.</p>
-        ${p.keys.map(({ k, lv }) => `<div class="lrow"><span>${btn('mentor', `${i}:${k}:${lv}`, `Become student · ${TALENTS[k].n} (Lv ${lv})`, 'go')}</span><span class="small">${TALENTS[k].d(lv)}</span></div>`).join('')}<div class="row">${btn('skippick', `${i}`, 'Decline')}</div></div>`;
+      h += `<div class="pan note"><h2>Encountered ${esc(p.name)}</h2><p class="small dim">${esc(p.name)} survived past wars and offers to take ${esc(c.lead.name)} as their student.</p><p class="small dim"><span>${p.title}</span> · <span>Command ${p.co}</span> · <span>Can teach up to level ${p.maxLv}</span></p>
+        ${p.keys.map(({ k, lv }) => `<div class="lrow"><span>${btn('mentor', `${i}:${k}:${lv}`, `Become student · ${TALENTS[k].n} · Lv ${lv}`, 'go')}</span><span class="small">${TALENTS[k].d(lv)}</span></div>`).join('')}<div class="row">${btn('skippick', `${i}`, 'Decline')}</div></div>`;
     }
   }
   if (c.over) {
@@ -367,8 +367,8 @@ function factory(c: Campaign): string {
   const lrow = (name: string, sub: string, right: string) => `<div class="lrow"><div><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}</div><div class="row">${right}</div></div>`;
   let d = '';
   if (cur === 'build') d = `<div class="lbl">Mass-produced squads</div>${VAR_KEYS.map(v => lrow(`${VARIANTS[v].name} squad`, blurb[v] + (c.gens[v] > 1 ? ` Built as Gen ${c.gens[v]}.` : ''), btn('buysq', v, `Build — ${money(VARIANTS[v].price)}`, '', full, full ? 'Your army is at its squad limit' : ''))).join('')}`;
-  else if (cur === 'research') d = `<div class="lbl">Mass-produced generations</div><p class="small dim">A new generation upgrades every squad of that type at once. Gen 2: HP +20%, armour +1, damage +10%. Gen 3: HP +40%, armour +2, damage +20%, pilot skill +1. Replacement suits cost ${ECON.genRefill * 100}% more per generation. One project at a time.</p>${c.research ? `<p class="acc">In the labs: ${VARIANTS[c.research.variant].name} Gen ${c.research.gen}, ${c.research.weeks} week${c.research.weeks > 1 ? 's' : ''} to go.</p>` : ''}
-    ${VAR_KEYS.map(v => { const g = c.gens[v], n = g + 1; return lrow(VARIANTS[v].name, `Now Gen ${g}`, n > 3 ? '<span class="dim small">Top generation</span>' : btn('research', v, `Research Gen ${n} — ${money(ECON.researchCost[n])}, ${ECON.researchWeeks[n]} weeks`, '', !!c.research, c.research ? 'The labs are busy' : '')); }).join('')}`;
+  else if (cur === 'research') d = `<div class="lbl">Mass-produced generations</div><p class="small dim">A new generation upgrades every squad of that type at once. Gen 2: HP +20%, armour +1, damage +10%. Gen 3: HP +40%, armour +2, damage +20%, pilot skill +1.${[4, 5, 6].filter(g => g <= sqTop(c)).map(g => ' ' + SQ_NEW[g]).join('')} Replacement suits cost ${ECON.genRefill * 100}% more per generation. One project at a time.</p>${c.research ? `<p class="acc">In the labs: ${VARIANTS[c.research.variant].name} Gen ${c.research.gen}, ${c.research.weeks} week${c.research.weeks > 1 ? 's' : ''} to go.</p>` : ''}
+    ${VAR_KEYS.map(v => { const g = c.gens[v], n = g + 1; return lrow(VARIANTS[v].name, `Now Gen ${g}`, n > sqTop(c) ? `<span class="dim small">${sqTop(c) < SQ_GEN_MAX ? `Top for now: the Mass-production line upgrade opens Gen ${n}` : 'Top generation'}</span>` : btn('research', v, `Research Gen ${n} — ${money(ECON.researchCost[n])}, ${ECON.researchWeeks[n]} weeks`, '', !!c.research, c.research ? 'The labs are busy' : '')); }).join('')}`;
   else if (cur === 'ship') {
     const P = SHIP_PARTS, mk = (n: number) => `Mk ${'I'.repeat(n)}`, sp = shipOf(c);
     const what: Record<ShipKey, (n: number) => string> = {
@@ -453,7 +453,7 @@ function log(c: Campaign): string {
     <div class="lbl">Weeks</div>${weeks.map(l => `<button class="mrow ${'w' + l.week === cur ? 'sel' : ''}" data-a="lsel" data-v="w${l.week}"><i>${String(l.week).padStart(2, '0')}</i><span>Week ${l.week}</span><em class="${l.net < 0 ? 'bad' : ''}">${l.net >= 0 ? '+' : ''}${money(l.net)}</em></button>`).join('') || '<p class="small dim">Nothing yet.</p>'}</div><div class="pan det">${d}</div></div>`;
 }
 /** The commander's directives: the order AI-controlled units open every battle with. */
-const ORDERS: [Stance, string, string][] = [['advance', 'Advance', 'Front'], ['hold', 'Hold the line', 'Defend'], ['protect', 'Escort the ship', 'Guard'], ['allout', 'All-out attack', 'Blitz']];
+const ORDERS: [Stance | 'mission', string, string][] = [['mission', 'Follow the mission', 'Auto'], ['advance', 'Advance', 'Front'], ['hold', 'Hold the line', 'Defend'], ['protect', 'Escort the ship', 'Guard'], ['allout', 'All-out attack', 'Blitz']];
 /** Left of the bridge: every ace with their suit, then the squads on standby. */
 function roster(c: Campaign): string {
   const on = (id: string) => (S.tab === 'hangar' && (S.hsel || c.heroes[0]?.id) === id) || (S.tab === 'army' && S.usel === id);
@@ -479,8 +479,8 @@ function comms(c: Campaign): string {
 }
 /** Right of the bridge: the directive for AI units, the mothership, and the comms. */
 function bridgeSide(c: Campaign): string {
-  const cur = c.order ?? 'advance', sp = shipOf(c), lv = sp.lv, mk = (n = 1) => `Mk ${'I'.repeat(Math.max(1, n))}`;
-  return `<div class="pan b-orders"><div class="lbl">Commander directive</div>${ORDERS.map(([k, n, s]) => `<button class="ord ${k === cur ? 'on' : ''}" data-a="order" data-v="${k}" aria-pressed="${k === cur}"><b>${n}</b><i>${s}</i></button>`).join('')}<p class="small dim">How your AI-controlled units open every battle. Capture and salvage missions always start on the objective. It can be changed during the battle.</p></div>
+  const cur = c.order ?? 'mission', sp = shipOf(c), lv = sp.lv, mk = (n = 1) => `Mk ${'I'.repeat(Math.max(1, n))}`;
+  return `<div class="pan b-orders"><div class="lbl">Commander directive</div>${ORDERS.map(([k, n, s]) => `<button class="ord ${k === cur ? 'on' : ''}" data-a="order" data-v="${k}" aria-pressed="${k === cur}"><b>${n}</b><i>${s}</i></button>`).join('')}<p class="small dim">${cur === 'mission' ? 'Your AI-controlled units open each battle on the order that suits the mission: take the objective, hold the line, or advance.' : 'Your AI-controlled units open every battle on this order, whatever the mission. Salvage runs still start on the salvage.'} It can be changed during the battle.</p></div>
     <div class="pan b-ship"><div class="lbl">Mothership</div>${shipFigure(lv ?? {}, FACTIONS[c.faction].col)}<div class="sr"><span>Hull</span><b>${mk(lv?.hull)} · ${sp.hp.toLocaleString()}</b></div><div class="sr"><span>Main cannon</span><b>${lv?.beam ? mk(lv.beam) : 'None'}</b></div><div class="sr"><span>Hangar</span><b>${sp.slots} aces</b></div><div class="sr"><span>Upkeep</span><b>${money(shipUpkeep(c))} a week</b></div>${btn('toship', '', 'Refit the ship')}</div>
     ${comms(c)}`;
 }
@@ -640,7 +640,7 @@ function act(a: string, v: string) {
   else if (a === 'fsel') S.fsel = v;
   else if (a === 'tosuit') { S.hsel = v; S.slot = ''; S.tab = 'hangar'; }
   else if (a === 'roster' && S.c) { if (S.c.heroes.some(h => h.id === v) && S.tab !== 'army') { S.hsel = v; S.slot = ''; S.tab = 'hangar'; } else { S.usel = v; S.leadAsk = ''; S.tab = 'army'; } }
-  else if (a === 'order' && S.c) { S.c.order = v as Stance; save(S.c); }
+  else if (a === 'order' && S.c) { S.c.order = v as Stance | 'mission'; save(S.c); }
   else if (a === 'toship') { S.tab = 'factory'; S.fsel = 'ship'; }
   else if (a === 'hsel') { S.hsel = v; S.slot = ''; }
   else if (a === 'slot') S.slot = S.slot === v ? '' : v;
@@ -709,7 +709,7 @@ function render() {
   if (S.screen === 'battle') return;
   if (S.c) settle(S.c);
   if (S.screen === 'menu' || !S.c) prepHeir();
-  setNames([...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name)])]);
+  setNames([...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0, view = [S.screen, S.tab, S.menu, S.fsel, S.lsel].join('|');
   const inner = view === lastView ? [...root.querySelectorAll<HTMLElement>(SCROLLERS)].map(e => e.scrollTop) : []; // panels that scroll on their own keep their place when the same screen is redrawn
   lastView = view;

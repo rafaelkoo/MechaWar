@@ -818,8 +818,8 @@ import { stars } from '../src/campaign/missions';
   // the enemy force: more squads in later suits (never past Gen 3), and the stars show the level
   const b0 = newCampaign('War', 0, 9500), b3 = newCampaign('War', 0, 9500, false, {}, 3); b0.rep = b3.rep = 8; b0.week = b3.week = 2; genBoard(b0); genBoard(b3);
   const count = (c: Campaign) => c.board.reduce((n, m) => n + m.squads.length, 0), gens = (c: Campaign) => c.board.flatMap(m => m.squads.map(q => q.gen ?? 1));
-  if (!(count(b3) > count(b0)) || gens(b0).some(g => g !== 1) || gens(b3).some(g => g !== 3)) throw new Error(`a war level should bring more enemy squads in later suits: ${count(b0)} then ${count(b3)}, gens ${[...new Set(gens(b3))]}`);
-  const b5 = newCampaign('War', 0, 9500, false, {}, 5); b5.rep = 8; b5.week = 20; genBoard(b5); if (gens(b5).some(g => g > 3)) throw new Error('enemy squads should stop at Gen 3');
+  if (!(count(b3) > count(b0)) || gens(b0).some(g => g !== 1) || gens(b3).some(g => g !== 4)) throw new Error(`a war level should bring more enemy squads in later suits: ${count(b0)} then ${count(b3)}, gens ${[...new Set(gens(b3))]}`);
+  const b5 = newCampaign('War', 0, 9500, false, {}, 5); b5.rep = 8; b5.week = 20; genBoard(b5); if (gens(b5).some(g => g > WAR.sqTop[5])) throw new Error(`enemy squads should stop at the war level's top generation`);
   const top = b3.board.find(m => m.diff === 5)!, scrap = b3.board.find(m => m.type === 'scrap')!; if (stars(b3, top) !== 8 || stars(b3, scrap) !== 0 || stars(b0, b0.board.find(m => m.diff === 5)!) !== 5) throw new Error('the stars should be the contract\'s own plus the war level');
   if (!(contractPay(top.type, top.squads) > contractPay(top.type, top.squads.map(q => ({ ...q, gen: 1 }))))) throw new Error('a contract against later suits should pay more');
   // an avenger takes over the dead ace's kit, and does not get the level's stat bonus a second time
@@ -1074,4 +1074,35 @@ import { BACKPACKS, WEAPONS } from '../src/core/config';
     const n1 = sq.filter(q => q.hp > 0 && q.suits.some(s => !s.dead)).length; if (!(n1 < n0)) throw new Error(`the satellite beam should wipe out squads in its line: ${n0} → ${n1}`); if (useSat(G, u, 1)) throw new Error('once a battle'); }
   for (const k of Object.keys(GG)) if (!BACKPACKS[k] && !WEAPONS[k] && !['claw'].includes(k)) throw new Error(`gear gen entry without gear: ${k}`);
   console.log(`pods: ${Object.keys(BP_REMOTE).length} remote racks; a working pod sits at ${dot.toFixed(2)} of front (side/back); burst drones spent, wired claws hold, long beam cannon pierces, fin barrier ${FIN.hp}, MAP ×${MAP.uses}, satellite cannon once`);
+}
+
+/* ---------- the commander's directive, and squads past Gen 3 and level 5 ---------- */
+import { sqTop, sqMaxRank, sqStatCap } from '../src/campaign/state';
+import { META as MT, warLock as WL } from '../src/campaign/meta';
+import { SQ_GEN_MAX, SQUAD_RANK_XP as SRX, WAR as WR } from '../src/core/config';
+{
+  const c = newCampaign('Dir', 0, 8300, false); c.rep = 6; genBoard(c);
+  const cap = c.board.find(m => m.type === 'capture'), hold = c.board.find(m => m.type === 'hold'), as = c.board.find(m => m.type === 'assault');
+  const st = (m: Mission | undefined) => m ? buildSetup(c, m, { squads: c.squads.map(q => q.id), heroes: [] }).stance![0] : '-';
+  if ((cap && st(cap) !== 'objective') || (hold && st(hold) !== 'hold') || (as && st(as) !== 'advance')) throw new Error(`by default the opening order follows the mission: ${st(cap)} ${st(hold)} ${st(as)}`);
+  c.order = 'advance'; if ((cap && st(cap) !== 'advance') || (hold && st(hold) !== 'advance')) throw new Error(`a chosen directive should override the mission type: ${st(cap)} ${st(hold)}`);
+  c.order = 'protect'; if (as && st(as) !== 'protect') throw new Error('every directive should reach the battle');
+  const scrap = c.board.find(m => m.type === 'scrap')!; if (st(scrap) !== 'objective') throw new Error('salvage runs still start on the salvage');
+  // upgrades: locks, then caps in a run
+  const bank = blankMeta(); bank.pts = 999; bank.war = 1;
+  if (!buyMeta(bank, 'sqgen')) throw new Error('the Mass-production line should need war level 1 won'); bank.war = 2;
+  if (buyMeta(bank, 'sqgen') || !buyMeta(bank, 'sqgen')) throw new Error('level 1 after war 1, level 2 after war 3');
+  { const b2 = blankMeta(); b2.pts = 999; b2.war = 9; buyMeta(b2, 'gen'); buyMeta(b2, 'gen'); if (!WL(b2, 'gen')) throw new Error('Newer suits past Gen 3 should need the Mass-production line'); buyMeta(b2, 'sqgen'); if (WL(b2, 'gen')) throw new Error('then open'); }
+  bank.war = 9; buyMeta(bank, 'sqgen'); buyMeta(bank, 'sqgen'); buyMeta(bank, 'gen'); buyMeta(bank, 'gen');
+  for (let i = 0; i < 3; i++) if (buyMeta(bank, 'gen')) throw new Error(`Newer suits ${i + 3} should open with the line: ${buyMeta(bank, 'gen')}`);
+  for (let i = 0; i < 3; i++) buyMeta(bank, 'sqlv');
+  if (bank.up.sqgen !== 3 || bank.up.gen !== 5 || bank.up.sqlv !== 3) throw new Error(`upgrades not bought: ${JSON.stringify(bank.up)}`);
+  const d = newCampaign('Gen6', 0, 8301, false, bank.up); if (sqTop(d) !== SQ_GEN_MAX || d.gens.A !== 6 || sqMaxRank(d) !== 8 || sqStatCap(d) !== 12) throw new Error(`a run should start with the caps raised: top ${sqTop(d)}, start ${d.gens.A}, level ${sqMaxRank(d)}, stat ${sqStatCap(d)}`);
+  const e = newCampaign('Gen3', 0, 8302, false, { sqgen: 1 }); e.funds = 1e6; e.gens.A = 3; if (startResearch(e, 'A')) throw new Error('Gen 4 research should open with the line'); e.research = null; e.gens.A = 4; if (!startResearch(e, 'A')) throw new Error('Gen 5 should still be shut at line level 1');
+  // a squad past level 5, in and after battle
+  const sq = d.squads[0]; sq.xp = SRX[SRX.length - 1] + 1; d.rep = 6; genBoard(d); const m = d.board.find(x => x.type === 'assault') ?? d.board[1];
+  const setup = buildSetup(d, m, { squads: [sq.id], heroes: [] }); if (setup.armies[0].squads[0].maxRank !== 8) throw new Error('the squad should carry its level limit into battle');
+  const plain = newCampaign('Plain', 0, 8303, false); const p0 = buildSetup(plain, (genBoard(plain), plain.board[1]), { squads: [plain.squads[0].id], heroes: [] }); if (p0.armies[0].squads[0].maxRank !== 5) throw new Error('without the upgrade squads stop at level 5');
+  if (WR.sqTop[2] !== 3 || WR.sqTop[3] < 4) throw new Error('enemy squads pass Gen 3 only from war level 3');
+  console.log(`directive: follows the mission by default, overrides it when chosen, salvage aside; squads: Gen ${sqTop(d)} and level ${sqMaxRank(d)} (stats ${sqStatCap(d)}) with everything bought; enemy squads top out at Gen ${WR.sqTop.join('/')} by war level`);
 }

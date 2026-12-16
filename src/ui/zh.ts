@@ -42,6 +42,7 @@ const REL: Record<string, string> = { brother: '兄弟', sister: '姊妹', son: 
 const RELS = Object.keys(REL).join('|');
 const FOE = (n: string) => (n === 'your army' ? '你的部隊' : ` ${n} `);
 export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => string][] = [
+  [/^Build ([0-9a-f]{6,}|dev)$/, m => `建置 ${m[1]}`],
   [/^(.+), the (brother|sister|old wingmate|student|mentor|childhood friend) of (.+?), has sworn revenge on (.+) and taken the field\.$/, m => `${m[3]} 的${REL[m[2]]} ${m[1]} 誓言向${FOE(m[4])}復仇，已經投入戰場。`],
   [/^Avenging (.+?), their (brother|sister|old wingmate|student|mentor|childhood friend), killed in week (\d+) by (.+)\.$/, m => `為${REL[m[2]]} ${m[1]} 復仇。${m[1]} 於第 ${m[3]} 週被${FOE(m[4])}擊殺。`],
   [/^took up arms after (.+) was killed by (.+)$/, m => `${m[1]} 被${FOE(m[2])}擊殺後投身戰場`],
@@ -487,7 +488,10 @@ export const ZH: Record<string, string> = {
   "No aces yet. A squad's best pilot is offered a custom suit on the Road to Ace.": '暫時未有王牌。小隊最出色的機師走完王牌之路，就可以獲得專用機。',
   'In repair': '維修中', Flagship: '旗艦機', Ready: '待命',
   'Commander directive': '指揮官方針', 'Escort the ship': '護衛母艦', Front: '前線', Defend: '防守', Guard: '護衛', Blitz: '突擊',
-  'How your AI-controlled units open every battle. Capture and salvage missions always start on the objective. It can be changed during the battle.': '由 AI 控制的單位開戰時的方針。佔領和回收任務一律先奪取目標。戰鬥中可以再更改。',
+  'Follow the mission': '按任務決定',
+  'Your AI-controlled units open each battle on the order that suits the mission: take the objective, hold the line, or advance.': '由 AI 控制的單位開戰時按任務類型決定方針：奪取目標、堅守防線或者推進。',
+  'Your AI-controlled units open every battle on this order, whatever the mission.': '由 AI 控制的單位每場戰鬥一開始都用這個方針，不論任務類型。', 'Salvage runs still start on the salvage.': '回收任務仍然先回收物資。',
+  'It can be changed during the battle.': '戰鬥中可以再更改。',
   Hull: '船殼', Upkeep: '維護費', '# a week': '每週 #', 'Refit the ship': '改裝母艦',
   'Bridge comms': '艦橋通訊', 'All quiet.': '一切平靜。', Operations: '作戰', Radar: '雷達',
   'The final battle is on the board. Win it and the war is won.': '決戰已列入任務版。勝出就贏得這場戰爭。',
@@ -513,4 +517,28 @@ export const ZH: Record<string, string> = {
   'The suit stands still for # s, then fires one beam # m wide and # m long: # to every enemy in it. Your own units in it lose #% of their health.': '機體停定 # 秒蓄力，之後發射一道闊 # 米、長 # 米的光束，對範圍內每個敵人造成 # 傷害。範圍內的我方單位損失 #% 耐久。',
   'Ready after # s. In battle: the button, or the V key. The AI fires it at # enemy suits in the line.': '開戰 # 秒後可用。戰鬥中：按鈕或者 V 鍵。AI 在光束線上有 # 部或以上敵機時發射。',
   'Gen # suits and later.': '第 # 代或以上機體。',
+  // HUD and mentor lines that had no Chinese
+  LIVE: '即時', 'SHIP #%': '我艦 #%', 'FOE #%': '敵艦 #%', FOCUS: '專注力', SUITS: '機體', MORALE: '士氣',
+  'RE #': '反應 #', 'SH #': '射擊 #', 'ME #': '近戰 #', 'DEF #': '防禦 #', 'SHD #': '護盾 #', 'LOCK #': '鎖定 #', 'ARM #': '裝甲 #', AURA: '指揮範圍內',
+  assault: '突擊', melee: '近戰', heavy: '重裝', sniper: '狙擊', artillery: '砲擊', support: '支援',
+  'THEATRE // SORTIE BOARD': '戰區 // 出擊任務板', 'MOTHERSHIP // HULL #': '母艦 // 船殼 #', 'HANGAR SLOTS #': '機庫 # 格',
+  '@ survived past wars and offers to take @ as their student.': '@ 歷經戰火存活至今，願意收 @ 為徒。', 'Can teach up to level #': '最多可傳授至第 # 級', 'Become student': '拜師學藝',
+  // squads past Gen 3 and level 5
+  'Mass-production line': '量產生產線', 'Veteran cadre': '老兵骨幹', Vanguard: '先鋒隊', 'Iron guard': '鐵衛隊', Paragons: '典範隊',
+  'Squad suits can be researched up to Gen #.': '小隊機體可研究至第 # 代。',
+  'Gen # squads: health +#%, armour +#, damage +#%.': '第 # 代小隊：耐久 +#%、裝甲 +#、傷害 +#%。',
+  'Gen # squads: health +#%, armour +#, damage +#%, stat limit +#.': '第 # 代小隊：耐久 +#%、裝甲 +#、傷害 +#%、能力上限 +#。',
+  'Gen # squads: health ×#, armour +#, damage +#%.': '第 # 代小隊：耐久 ×#、裝甲 +#、傷害 +#%。',
+  'Squads can reach level # (Vanguard), and each squad stat can go up to #.': '小隊最高可升到第 # 級（先鋒隊），每項小隊能力上限 #。',
+  'Squads can reach level # (Iron guard), and each squad stat can go up to #.': '小隊最高可升到第 # 級（鐵衛隊），每項小隊能力上限 #。',
+  'Squads can reach level # (Paragons), and each squad stat can go up to #.': '小隊最高可升到第 # 級（典範隊），每項小隊能力上限 #。',
+  'Needs Mass-production line level # first.': '要先將量產生產線升到第 # 級。',
+  'That line is at Gen #, the highest your factories can build.': '這條生產線已經到第 # 代，是工廠目前能造的最高世代。',
+  'The Mass-production line upgrade between runs opens more.': '局外升級「量產生產線」可以開放更高世代。',
+  'Top for now: the Mass-production line upgrade opens Gen #': '暫時最高：局外升級「量產生產線」開放第 # 代',
+  '~: a shell over the thickest group of enemies within # m, # to everything within # m.': '~：向 # 米內敵人最密集處發射一發砲彈，範圍 # 米內全部受 # 傷害。',
+  '~, once a battle: the suit stands still for # s, then one beam # m wide and # m long.': '~，每場一次：機體停定 # 秒，之後發射一道闊 # 米、長 # 米的光束。',
+  'Your own units there lose #% of their health.': '範圍內的我方單位損失 #% 耐久。', '# left.': '剩餘 #。', 'Key V.': 'V 鍵。',
+  'Ready in # s.': '# 秒後可用。', 'No shells left.': '砲彈已用完。', 'Already fired.': '已經發射。', 'Charging.': '蓄力中。',
+  'Awakening < #%': '覺醒 < #%', 'Your own units in it lose #% of their health.': '線上的我方單位損失 #% 耐久。',
 };

@@ -30,6 +30,7 @@ export interface Unit {
   /** Gen 7 to 10: overdrive (on, spent, cooldown), neural link, awakening (on, used), resonance field (on, used); `silT` = cannot fire. */
   /** Sweep beam (Gen 10): has it, cooldown. */ swp: boolean; swpCd: number;
   /** A mothership: aces that can land at once, its main cannon (null when it has none), cooldown, and charging warning. */ slots: number; beam: ShipSpec['beam']; bmCd: number; bmCharge?: { t: number; ang: number; range: number; width: number } | null; shipLv: ShipSpec['lv'];
+  /** Cooldown between Newtype cannon-evasion callouts. */ ntT?: number;
   /** A swarm unit: never breaks. `inf`: how far the swarm has got into this unit (0 to 100; at 100 it turns). */ sw: boolean; inf: number;
   od: boolean; odT: number; odX: number; odCd: number; nl: boolean; aw: boolean; awT: number; awUsed: boolean; rs: boolean; rsT: number; rsUsed: boolean; silT: number;
   /** Dash-through: time left in the current run, cooldown, where it ends, who has been struck on this run, and counters. */
@@ -615,15 +616,20 @@ function move(G: Battle, u: Unit) {
     if (u.abOn && u.ability === 'transform') { sp = u.boost * 2; boost = false; }
   }
   const dash = u.passT > 0;
+  if (u.ntT && u.ntT > 0) u.ntT -= DT;
   if (!dash && !u.routing && !u.withdraw && !(u.type === 'hero' && u.state === 'returning')) {
-    const ms = ship(G, u.side);
-    if (ms?.bmCharge && ms.beam) {
+    const newtype = u.type === 'hero' && ((u.st.re >= 8 && u.st.pi >= 7) || u.nl || u.awT > 0);
+    for (const ms of G.U) {
+      if (ms.type !== 'ship' || !ms.bmCharge || !ms.beam || ms.hp <= 0) continue;
+      if (ms.side !== u.side && !newtype) continue;
       const dx = Math.cos(ms.bmCharge.ang), dy = Math.sin(ms.bmCharge.ang), rx = u.x - ms.x, ry = u.y - ms.y;
       const along = rx * dx + ry * dy, off = rx * (-dy) + ry * dx;
       if (along > -20 && along < ms.beam.range + 20 && Math.abs(off) < ms.beam.width / 2 + 24) {
-        const sign = off >= 0 ? 1 : -1, push = ms.beam.width / 2 + 38 - Math.abs(off);
+        const sign = off >= 0 ? 1 : -1, push = ms.beam.width / 2 + 42 - Math.abs(off);
         tx = clamp(u.x + (-dy) * sign * push, 14, W - 14); ty = clamp(u.y + dx * sign * push, 14, H - 14);
-        sp = Math.max(sp, u.type === 'hero' ? u.boost : u.speed * 1.25);
+        sp = Math.max(sp, u.type === 'hero' ? u.boost * (ms.side !== u.side ? 1.2 : 1) : u.speed * 1.25);
+        if (ms.side !== u.side && (!u.ntT || u.ntT <= 0)) { u.ntT = 3; if (G.fx) fx(G, { k: 'txt', x: u.x, y: u.y, s: 'NEWTYPE!', ttl: 1.1, col: '#fde047' }); }
+        break;
       }
     }
   }

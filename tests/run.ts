@@ -1005,6 +1005,16 @@ import { chargeBeam, fireBeam, moveShip, nAlive, ship as shipOfSide, slotsFree }
   if (!chargeBeam(G, s0) || !s0.bmCharge) throw new Error('chargeBeam should start the cannon warning');
   for (let i = 0; i < 20 * 3; i++) step(G);
   if (s0.bmCharge || !(Math.abs(ally.y - ay0) > 15)) throw new Error(`friendly squad should spread out of the cannon line: y ${ay0} -> ${ally.y}`);
+  // Newtype-tier opposing ace (high Reaction & Piloting) senses the charging cannon line and dodges out of it
+  const ntAce = G.U.find(u => u.type === 'hero')!;
+  if (ntAce) {
+    const opp = ntAce.side === 0 ? s1 : s0; opp.bmCd = 0; opp.fx = ntAce.side === 0 ? -1 : 1;
+    ntAce.state = 'idle'; ntAce.x = opp.x + (ntAce.side === 0 ? -180 : 180); ntAce.y = opp.y + 4; ntAce.tx = ntAce.x; ntAce.ty = ntAce.y; ntAce.st.re = 9; ntAce.st.pi = 8; ntAce.hp = ntAce.max;
+    const ntY0 = ntAce.y;
+    if (!chargeBeam(G, opp) || !opp.bmCharge) throw new Error('chargeBeam should target line with opposing ace');
+    for (let i = 0; i < 20 * 3; i++) step(G);
+    if (!(Math.abs(ntAce.y - ntY0) > 20) || ntAce.hp < ntAce.max) throw new Error(`Newtype ace should dodge cannon line: y ${ntY0} -> ${ntAce.y}, hp ${ntAce.hp}/${ntAce.max}`);
+  }
   console.log(`mothership: Mk III hull ${sp.hp} health; moved ${Math.round(s0.x - x0)} m in 5 s; cannon took ${before} suits to ${after}; upkeep ${up0} to ${shipUpkeep(c)}; repairs ${rep0} to ${shipRepair(c)}`);
 }
 

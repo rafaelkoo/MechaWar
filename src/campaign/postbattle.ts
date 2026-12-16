@@ -1,5 +1,5 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
-import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp } from '../core/config';
+import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
@@ -37,13 +37,14 @@ function nextTrait(p: Pilot): string | null {
  * handed out in the field (ups); later ones are worked out here from the same growth record.
  * Players keep one free point per rank to place themselves; enemy aces get everything automatically.
  */
-function rankUp(p: Pilot, lines: string[], auto: boolean, battleRank: number, ups: StatKey[], over = 0) {
-  const got = [...ups], put = (ks: StatKey[]) => { for (const k of ks) p.stats[k] = Math.min((p.rank >= 5 ? 12 : 10) + over, Math.floor(p.stats[k]) + 1); };
+function rankUp(p: Pilot, lines: string[], auto: boolean, battleRank: number, ups: StatKey[], over = 0, mine = false) {
+  const lim = () => (p.rank >= 5 ? (mine ? PILOT_CAP.legend : PILOT_CAP.foeLegend) : PILOT_CAP.ace) + over; // your Legends go higher than the enemy's
+  const got = [...ups], put = (ks: StatKey[]) => { for (const k of ks) p.stats[k] = Math.min(lim(), Math.floor(p.stats[k]) + 1); };
   put(ups);
   while (p.rank < 5 && (p.rank < battleRank || p.xp >= RANK_XP[p.rank + 1])) {
     const field = p.rank < battleRank; p.rank++;
-    if (!field) { const ks = allocate(p.grow, RANK_POINTS[p.rank] - 1, HERO_KEYS, p.stats, (p.rank >= 5 ? 12 : 10) + over, ['re', 'sh']); put(ks); got.push(...ks); }
-    if (auto) { const ks = allocate(p.grow, 1, HERO_KEYS, p.stats, 12 + over, ['re', 'sh']); put(ks); } else p.points++;
+    if (!field) { const ks = allocate(p.grow, RANK_POINTS[p.rank] - 1, HERO_KEYS, p.stats, lim(), ['re', 'sh']); put(ks); got.push(...ks); }
+    if (auto) { const ks = allocate(p.grow, 1, HERO_KEYS, p.stats, lim(), ['re', 'sh']); put(ks); } else p.points++;
     if (p.rank === 4) p.path = p.killXP / Math.max(1, p.killXP + p.survXP) >= 0.6 ? 'ace' : 'elite';
     const name = p.rank === 4 ? (p.path === 'elite' ? 'Elite' : 'Ace') : RANK_NAMES[p.rank];
     let extra = '';
@@ -189,7 +190,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       rep.units!.unshift(line); if (u.rec.dodged) line.notes.push(`dodged ${u.rec.dodged} shots`);
       const hurt = u.injured && !giftOf(c, h, 'tough'), fix = partOf(c, h, 'light'); // what a talent changes: the main character's own, or the one a wingmate was taught
       line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = hurt;
-      rankUp(p, pilots, false, u.rank, u.ups, c.meta?.cap ?? 0); line.lv1 = p.rank; line.ups = [...u.ups];
+      rankUp(p, pilots, false, u.rank, u.ups, c.meta?.cap ?? 0, true); line.lv1 = p.rank; line.ups = [...u.ups];
       const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[0] - (u.kia ? 1 : 0));
       if (ft.length) { const n = award(p, ft) + (ft.some(f => f[0] === 'brink') ? giftOf(c, h, 'survivor') : 0) + giftOf(c, h, 'hunter') * u.rec.heroKills.length; p.points += n; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
       const value = suitSpec(p, h.suit).value;

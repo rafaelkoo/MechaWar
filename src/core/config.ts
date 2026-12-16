@@ -212,6 +212,8 @@ export const ABILITY_CD: Record<string, number> = { dash: 12, burst: 20, overwat
 
 /* ---------- pilots ---------- */
 export const RANK_NAMES = ['', 'Recruit', 'Regular', 'Veteran', 'Ace', 'Legend'];
+/** How high a pilot's stat can go before Beyond the limit: an Ace 10, a Legend of yours 14 (enemy Legends 12). */
+export const PILOT_CAP = { ace: 10, legend: 14, foeLegend: 12 };
 export const RANK_XP = [0, 0, 100, 300, 700, 1500];
 export const RANK_POINTS = [0, 0, 3, 3, 4, 5];
 /** XP for each squad level. Levels past 5 open with the Veteran cadre upgrade between runs. */

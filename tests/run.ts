@@ -1111,8 +1111,8 @@ import { SQ_GEN_MAX, SQUAD_RANK_XP as SRX, WAR as WR } from '../src/core/config'
 {
   const c = newCampaign('Cap', 0, 8400, false, { cap: 4 }); c.pending.push({ squadId: c.squads[0].id, name: 'Kit Arden', path: 'ace', lineage: 'general' }); c.funds = 1e6; promote(c, c.pending[0], 'new');
   const h = c.heroes[0]; h.pilot.rank = 5; h.pilot.stats = { re: 12, pi: 12, sh: 12, me: 12, en: 12, co: 12 }; h.pilot.points = 6;
-  for (let i = 0; i < 4; i++) if (spendPoint(h, 'pi', c)) throw new Error('Beyond the limit 4 should let a Legend reach 16');
-  if (h.pilot.stats.pi !== 16 || !spendPoint(h, 'pi', c)) throw new Error('and stop at 16');
+  h.pilot.points = 8; for (let i = 0; i < 6; i++) if (spendPoint(h, 'pi', c)) throw new Error('a Legend of yours (14) with Beyond the limit 4 should reach 18');
+  if (h.pilot.stats.pi !== 18 || !spendPoint(h, 'pi', c)) throw new Error('and stop at 18');
   c.rep = 6; genBoard(c); const m = c.board.find(x => x.type === 'assault') ?? c.board[1]; const s = buildSetup(c, m, { squads: [], heroes: [h.id] });
   if (s.armies[0].heroes[0].over !== 4) throw new Error('the limit should go into battle');
   console.log(`stat limit: a Legend with Beyond the limit 4 reaches ${h.pilot.stats.pi}`);

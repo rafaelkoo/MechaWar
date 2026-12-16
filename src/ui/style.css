@@ -1,12 +1,12 @@
 /* "Holo console" theme: deep teal screens, thin cyan lines, yellow for whatever is selected.
    Tokens: every colour has one job. Light and dark follow the system unless the player picks one. */
-:root{--f-ui:"Chakra Petch","Atkinson Hyperlegible","Noto Sans TC","Microsoft JhengHei","PingFang HK",Verdana,sans-serif;--f-body:"Atkinson Hyperlegible","Noto Sans TC","Microsoft JhengHei","PingFang HK",Verdana,sans-serif;--cut:9px;
-  color-scheme:light;--bg:#d6e4e8;--glow:#eaf4f6;--sheet:#f2f8f9;--sheet2:#e0edf0;--ink:#08222b;--dim:#40616c;--line:#98b8c1;--grid:rgba(10,90,110,.06);
-  --acc:#0b7f90;--acc-ink:#fff;--acc-text:#086878;--sel:#b98a00;--good:#156f43;--warn:#8a5a00;--bad:#b3362a;--hud:#f2f8f9;--field:#b9cdd3}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#04131a;--glow:#0e3a46;--sheet:#08212b;--sheet2:#0d2e3a;--ink:#e8f6f9;--dim:#7fb1bc;--line:#1f5c6a;--grid:rgba(90,220,240,.05);
-  --acc:#4fdfee;--acc-ink:#04181e;--acc-text:#8cecf6;--sel:#f4d548;--good:#6fe39a;--warn:#f5b83d;--bad:#ff7a6b;--hud:#071c24;--field:#020b10}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#04131a;--glow:#0e3a46;--sheet:#08212b;--sheet2:#0d2e3a;--ink:#e8f6f9;--dim:#7fb1bc;--line:#1f5c6a;--grid:rgba(90,220,240,.05);
-  --acc:#4fdfee;--acc-ink:#04181e;--acc-text:#8cecf6;--sel:#f4d548;--good:#6fe39a;--warn:#f5b83d;--bad:#ff7a6b;--hud:#071c24;--field:#020b10}
+:root{--f-ui:"Chakra Petch","Atkinson Hyperlegible","Noto Sans TC","Microsoft JhengHei","PingFang HK",Verdana,sans-serif;--f-body:"Atkinson Hyperlegible","Noto Sans TC","Microsoft JhengHei","PingFang HK",Verdana,sans-serif;--cut:11px;
+  color-scheme:light;--bg:#dce5ef;--glow:#eef4fa;--sheet:#f4f7fb;--sheet2:#e4ecf4;--ink:#091c32;--dim:#466280;--line:#9ab2cc;--grid:rgba(29,78,216,.06);
+  --acc:#1d4ed8;--acc-ink:#fff;--acc-text:#1e40af;--sel:#d97706;--good:#15803d;--warn:#b45309;--bad:#dc2626;--hud:#f4f7fb;--field:#c2d2e3}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#050b14;--glow:#0d2544;--sheet:#091526;--sheet2:#0f2038;--ink:#e8f1fb;--dim:#7ea0c4;--line:#1e3f66;--grid:rgba(56,189,248,.06);
+  --acc:#38bdf8;--acc-ink:#041221;--acc-text:#7dd3fc;--sel:#facc15;--good:#4ade80;--warn:#f59e0b;--bad:#ef4444;--hud:#071222;--field:#030811}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#050b14;--glow:#0d2544;--sheet:#091526;--sheet2:#0f2038;--ink:#e8f1fb;--dim:#7ea0c4;--line:#1e3f66;--grid:rgba(56,189,248,.06);
+  --acc:#38bdf8;--acc-ink:#041221;--acc-text:#7dd3fc;--sel:#facc15;--good:#4ade80;--warn:#f59e0b;--bad:#ef4444;--hud:#071222;--field:#030811}
 *{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 html,body{margin:0;height:100%;color:var(--ink);font:14px/1.4 var(--f-body);background:var(--bg)}
 body{background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px),radial-gradient(ellipse 85% 65% at 50% 30%,var(--glow),var(--bg) 75%);background-size:32px 32px,32px 32px,100% 100%;background-attachment:fixed}
@@ -261,6 +261,7 @@ textarea{width:100%;min-height:60px;font:11px/1.3 ui-monospace,monospace}
 span.warn{color:var(--warn)}
 /* Hangar picture with what is fitted drawn over it, and the gear strip under it */
 .artfig{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#05090c}
+.artfig::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0 3px,rgba(0,0,0,.14) 3px 4px),linear-gradient(var(--acc),var(--acc)) 8px 8px/18px 2px no-repeat,linear-gradient(var(--acc),var(--acc)) 8px 8px/2px 18px no-repeat}
 .artfig .fig.art{filter:none;width:100%;aspect-ratio:1;object-fit:cover}
 .artfig .fig.art.od{box-shadow:inset 0 0 40px rgba(244,114,182,.45)}
 .sov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}

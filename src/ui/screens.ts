@@ -74,10 +74,10 @@ export function suitFigure(col: string, hl: string, lineage: string, gen: number
     grd: '<path d="M56 36h20v46h-20z"/><path d="M124 36h20v46h-20z"/><path class="bm" d="M22 70l10-6v22l-10 6z"/><path class="bm" d="M178 70l-10-6v22l10 6z"/><path class="bm" d="M90 2h20l-4 12h-12z"/>',
     tal: '<path d="M92 60h16v40h-16z"/><path d="M98 100h4l10 70h-4z"/><path class="ht" d="M106 168l14 26l-22-12z"/>',
   };
-  const shield = fit.bp === 'shd' ? `<g class="pt p3${k('bp')}"><path d="M146 92l40-6l4 84l-22 30l-22-26z"/><path class="mk2" d="M160 106h14v52h-14z"/></g>` : '';
-  const head = `<path d="M86 30h28l4 18l-8 12h-20l-8-12z"/><path class="vis" d="M88 40h24v5h-24z"/>${fit.head >= 2 ? '<path d="M116 12h4v30h-4z"/>' : ''}${fit.head >= 3 ? '<path d="M80 18h4v24h-4z"/><path class="vis" d="M92 49h16v3h-16z"/>' : ''}`;
+  const shield = fit.bp === 'shd' ? `<g class="pt p3${k('bp')}"><path d="M146 92l40-6l4 84l-22 30l-22-26z"/><path class="mk2" d="M160 106h14v52h-14z"/><path class="vis" d="M164 120h6v18h-6z"/></g>` : '';
+  const head = `<path d="M86 30h28l4 18l-8 12h-20l-8-12z"/><rect x="95" y="20" width="10" height="10"/><path class="vis" d="M88 40h9v4h-9zM103 40h9v4h-9z"/><path class="mk2" d="M100 32l-26 -14l4 8l22 10zM100 32l26 -14l-4 8l-22 10z"/>${fit.head >= 2 ? '<path d="M116 12h4v30h-4z"/>' : ''}${fit.head >= 3 ? '<path d="M80 18h4v24h-4z"/><path class="vis" d="M92 49h16v3h-16z"/>' : ''}`;
   const legs = `<path d="M72 140h24l-2 50h-24z"/><path d="M68 192h28l2 44h-36z"/><path d="M104 140h24l2 50h-24z"/><path d="M104 192h28l6 44h-36z"/>${fit.legs >= 2 ? '<path d="M62 196l-8 6v22l8 4z"/><path d="M138 196l8 6v22l-8 4z"/>' : ''}${fit.legs >= 3 ? '<path class="bm" d="M54 224h8l-3 12z"/><path class="bm" d="M138 224h8l-5 12z"/>' : ''}`;
-  const core = `<path d="M100 82l14 8v16l-14 8l-14-8v-16z"/>${fit.gen >= 2 ? '<path class="vis" d="M100 89l8 4.5v9l-8 4.5l-8-4.5v-9z"/>' : ''}${fit.gen >= 3 ? '<path d="M100 94l4 2v4l-4 2l-4-2v-4z"/>' : ''}`;
+  const core = `<path d="M100 82l14 8v16l-14 8l-14-8v-16z"/><path class="mk2" d="M74 72h14v10h-14zM112 72h14v10h-14z"/><path class="mk2" d="M94 120h12l-6 12z"/>${fit.gen >= 2 ? '<path class="vis" d="M100 89l8 4.5v9l-8 4.5l-8-4.5v-9z"/>' : ''}${fit.gen >= 3 ? '<path d="M100 94l4 2v4l-4 2l-4-2v-4z"/>' : ''}`;
   return `<svg class="fig" viewBox="0 0 200 250" style="--suit:${col}" role="img" aria-label="Suit figure"><g transform="translate(100 0) scale(${sx} 1) translate(-100 0)">
     <g class="pt p2${k('bp')}${fit.bp ? '' : ' off'}">${bp[fit.bp] ?? '<path d="M58 40h20v48h-20z"/><path d="M122 40h20v48h-20z"/>'}</g>
     <g class="pt${k('legs')}">${legs}</g>
@@ -117,13 +117,15 @@ export function suitOverlay(gen: number, bp: string, hl: string): string {
   return `<svg class="sov gen${gen >= 7 ? ' od' : ''}" viewBox="0 0 200 200" aria-hidden="true"><g>${g}</g><g class="ovg${k('bp')}">${drones[bp] ?? ''}</g></svg>`;
 }
 
-/** A mothership from above, drawn by its parts (Mk 1 to 3 each): a longer hull, more defence turrets, a heavier cannon, more engines, more hangar pods. */
+/** A Pegasus/White-Base-style mothership from above, drawn by its parts (Mk 1 to 3 each). */
 export function shipFigure(lv: Record<string, number>, col: string): string {
-  const h = lv.hull ?? 1, L = 120 + 30 * (h - 1), Wd = 36 + 8 * (h - 1), x0 = 100 - L / 2, cy = 60;
-  const hull = `<path class="sh-hull" d="M${x0} ${cy - Wd / 2}h${L - 30}l30 ${Wd / 2}l-30 ${Wd / 2}h-${L - 30}z"/><path class="sh-deck" d="M${x0 + 14} ${cy - Wd / 4}h${L - 52}v${Wd / 2}h-${L - 52}z"/>`;
-  const ne = lv.engine ?? 1, eng = Array.from({ length: ne }, (_, i) => { const y = cy + (i - (ne - 1) / 2) * (Wd / (ne + 1)) * 1.4; return `<path class="sh-eng" d="M${x0 - 10} ${y - 5}h10v10h-10z"/><path class="sh-fire" d="M${x0 - 10} ${y - 3}l-${8 + 3 * (lv.engine ?? 1)} 3l${8 + 3 * (lv.engine ?? 1)} 3z"/>`; }).join('');
+  const h = lv.hull ?? 1, L = 124 + 28 * (h - 1), Wd = 34 + 7 * (h - 1), x0 = 100 - L / 2, cy = 60;
+  const arms = `<path class="sh-hull" d="M${x0 + L * 0.45} ${cy - Wd / 2 - 10}h${L * 0.52}l10 8h-${L * 0.56}zM${x0 + L * 0.45} ${cy + Wd / 2 + 10}h${L * 0.52}l10 -8h-${L * 0.56}z"/>`;
+  const wings = `<path class="sh-pod" d="M${x0 + 18} ${cy - Wd / 2}l-12 -14h24l12 14zM${x0 + 18} ${cy + Wd / 2}l-12 14h24l12 -14z"/>`;
+  const hull = `<path class="sh-hull" d="M${x0} ${cy - Wd / 2}h${L - 28}l28 ${Wd / 2}l-28 ${Wd / 2}h-${L - 28}z"/><path class="sh-deck" d="M${x0 + 16} ${cy - Wd / 4}h${L - 54}v${Wd / 2}h-${L - 54}z"/><rect class="sh-glow" x="${x0 + L * 0.36}" y="${cy - 5}" width="14" height="10" rx="2"/>`;
+  const ne = lv.engine ?? 1, eng = Array.from({ length: ne }, (_, i) => { const y = cy + (i - (ne - 1) / 2) * (Wd / (ne + 1)) * 1.4; return `<path class="sh-eng" d="M${x0 - 10} ${y - 5}h10v10h-10z"/><path class="sh-fire" d="M${x0 - 10} ${y - 3}l-${9 + 3 * ne} 3l${9 + 3 * ne} 3z"/>`; }).join('');
   const b = lv.beam ?? 0, cannon = b ? `<path class="sh-gun" d="M${x0 + L - 34} ${cy - 3 - b}h${34 + 10 * b}v${6 + 2 * b}h-${34 + 10 * b}z"/><circle class="sh-glow" cx="${x0 + L + 10 * b}" cy="${cy}" r="${2 + b}"/>` : '';
-  const pods = Array.from({ length: (lv.hangar ?? 1) + 1 }, (_, i) => { const x = x0 + 18 + i * 22; return `<path class="sh-pod" d="M${x} ${cy - Wd / 2 - 8}h16v8h-16z"/><path class="sh-pod" d="M${x} ${cy + Wd / 2}h16v8h-16z"/>`; }).join('');
+  const pods = Array.from({ length: (lv.hangar ?? 1) + 1 }, (_, i) => { const x = x0 + 20 + i * 20; return `<path class="sh-pod" d="M${x} ${cy - Wd / 2 - 7}h14v7h-14z"/><path class="sh-pod" d="M${x} ${cy + Wd / 2}h14v7h-14z"/>`; }).join('');
   const ng = lv.guns ?? 1, turrets = Array.from({ length: 2 * ng }, (_, i) => { const x = x0 + 26 + (i % ng) * ((L - 60) / Math.max(1, ng)), y = cy + (i < ng ? -1 : 1) * (Wd / 2 - 6); return `<circle class="sh-tur" cx="${x}" cy="${y}" r="4"/>`; }).join('');
-  return `<svg class="shipfig" viewBox="0 0 200 120" style="--suit:${col}" role="img" aria-label="Mothership seen from above">${eng}${pods}${hull}${cannon}${turrets}</svg>`;
+  return `<svg class="shipfig" viewBox="0 0 200 120" style="--suit:${col}" role="img" aria-label="Mothership seen from above">${eng}${wings}${pods}${arms}${hull}${cannon}${turrets}</svg>`;
 }

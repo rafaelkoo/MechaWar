@@ -335,7 +335,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       const u = L[0], ammo = u.wp.map(x => `${esc(x.w.n)}${isFinite(x.max) ? ` ${Math.ceil(x.ammo)}/${x.max}` : ''}`).join(' · ');
       if (u.type === 'hero') {
         const [lin, gs] = u.kind.split('-'), thumb = hangarArt(lin, Number((gs || 'g1').slice(1)) || 1);
-        h = `${thumb ? `<div class="bt-ace-head"><img src="${thumb}" alt=""><div><b>★ ${esc(u.name)}</b><div class="small acc">${esc(lin.toUpperCase())} · GEN ${Number((gs || 'g1').slice(1)) || 1}</div></div></div>` : `<b>★ ${esc(u.name)}</b>`}${u.nl || u.aw ? `<br>${[...(u.nl ? [`<span>Neural link +${neural(u)}</span>`] : []), ...(u.aw ? [`<span>${u.awT > 0 ? `Awakened ${Math.ceil(u.awT)}s` : u.awUsed ? 'Awakening used' : `Awakening below ${Math.round(AWAKEN.hp * 100)}%`}</span>`] : [])].join(' · ')}` : ''}${u.inf > 0 ? `<br><b>Infection ${Math.floor(u.inf)}%</b>` : ''}<br>HP ${Math.ceil(u.hp)}/${u.max} · Focus ${Math.floor(u.focus)}/${u.maxF} · Heat ${Math.round(u.heat)}${u.shieldMax ? ` · Shield ${Math.ceil(u.shieldHp)}/${u.shieldMax}` : ''}${u.wp.some(x => x.w.lock) ? ` · Target locks ${locks(u)}` : ''}<br>Reaction ${u.st.re} · Shooting ${u.st.sh} · Melee ${u.st.me} · Piloting ${u.st.pi}<br>Defence score ${u.st.re + u.mob + u.defMod - focusPen(u)}${focusPen(u) ? ` (Focus −${focusPen(u)})` : ''}<br>${ammo}<div class="row">`;
+        const hpP = Math.max(0, Math.min(100, (u.hp / u.max) * 100)), fP = u.maxF ? Math.max(0, Math.min(100, (u.focus / u.maxF) * 100)) : 0;
+        h = `${thumb ? `<div class="bt-ace-head"><img src="${thumb}" alt=""><div><b>★ ${esc(u.name)}</b><div class="small acc">${esc(lin.toUpperCase())} · GEN ${Number((gs || 'g1').slice(1)) || 1}</div></div></div>` : `<b>★ ${esc(u.name)}</b>`}${u.nl || u.aw ? `<div class="small acc">${[...(u.nl ? [`Neural link +${neural(u)}`] : []), ...(u.aw ? [`${u.awT > 0 ? `Awakened ${Math.ceil(u.awT)}s` : u.awUsed ? 'Awakening used' : `Awakening < ${Math.round(AWAKEN.hp * 100)}%`}`] : [])].join(' · ')}</div>` : ''}${u.inf > 0 ? `<div class="small bad"><b>Infection ${Math.floor(u.inf)}%</b></div>` : ''}<div class="bar-row"><span>HP</span><div class="track"><div class="fill" style="width:${hpP}%;background:var(--good)"></div></div><b>${Math.ceil(u.hp)}</b></div><div class="bar-row"><span>FOCUS</span><div class="track"><div class="fill" style="width:${fP}%"></div></div><b>${Math.floor(u.focus)}</b></div><div class="small dim">RE ${u.st.re} · SH ${u.st.sh} · ME ${u.st.me} · DEF ${u.st.re + u.mob + u.defMod - focusPen(u)}${u.shieldMax ? ` · SHD ${Math.ceil(u.shieldHp)}` : ''}${u.wp.some(x => x.w.lock) ? ` · LOCK ${locks(u)}` : ''}</div><div class="small">${ammo}</div><div class="row">`;
         if (u.state === 'docked') h += `<button data-b="launch">Launch</button>`;
         else if (G.phase === 'fight') {
           const s = ship(G, 0), shut = s ? heavyFire(G, s) || slotsFree(G, 0) <= 0 : true;
@@ -349,7 +350,10 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
           if (u.ability) h += `<button data-b="abil" ${u.abCd > 0 ? 'disabled' : ''} class="${u.abOn || u.abT > 0 ? 'on' : ''}">${esc(Object.values(LINEAGES).find(l => l.ability === u.ability)?.abName ?? '')}${u.abCd > 0 ? ` ${Math.ceil(u.abCd)}s` : ''}</button>`;
         } else h += `<button data-b="hold">Wait inside the ship</button>`;
         h += `</div><div class="row"><label>Pursuit <select data-b="pursuit">${(['ask', 'judge', 'always', 'never'] as Pursuit[]).map(p => `<option value="${p}" ${u.pursuit === p ? 'selected' : ''}>${{ ask: 'Ask me', judge: 'AI decides', always: 'Always chase', never: 'Never chase' }[p]}</option>`).join('')}</select></label></div>`;
-      } else h = `<b>${u.elite ? '★ ' : ''}${esc(u.name)} squad</b> (${esc(u.role)})${u.inf > 0 ? `<br><b>Infection ${Math.floor(u.inf)}%</b>` : ''}<br>Suits ${nAlive(u)}/5 · Morale ${Math.round(u.morale)} · Heat ${Math.round(u.heat)}<br>Shooting ${u.st.sh} · Melee ${u.st.me} · Reaction ${u.st.re} · Toughness ${u.st.en} · Armour ${u.arm}${u.auraOn ? ' · in commander aura' : ''}<br>${ammo}${u.load.length ? `<br>Carrying ${u.load.length}/${u.cap} salvage` : ''}`;
+      } else {
+        const sqP = (nAlive(u) / 5) * 100, mP = Math.max(0, Math.min(100, u.morale));
+        h = `<b>${u.elite ? '★ ' : ''}${esc(u.name)} squad</b> <span class="small acc">${esc(u.role)}</span>${u.inf > 0 ? `<div class="small bad"><b>Infection ${Math.floor(u.inf)}%</b></div>` : ''}<div class="bar-row"><span>SUITS</span><div class="track"><div class="fill" style="width:${sqP}%;background:var(--good)"></div></div><b>${nAlive(u)}/5</b></div><div class="bar-row"><span>MORALE</span><div class="track"><div class="fill" style="width:${mP}%;background:var(--sel)"></div></div><b>${Math.round(u.morale)}</b></div><div class="small dim">SH ${u.st.sh} · ME ${u.st.me} · RE ${u.st.re} · ARM ${u.arm}${u.auraOn ? ' · AURA' : ''}</div><div class="small">${ammo}</div>${u.load.length ? `<div class="small acc">Salvage ${u.load.length}/${u.cap}</div>` : ''}`;
+      }
     } else if (L.length > 1) h = `<b>${L.length} units selected</b>`;
     if (G.swarm && L.length === 1 && L[0].type === 'sq' && L[0].side === 0 && G.phase === 'fight') { const u = L[0]; h += `<div class="row"><button data-b="boom" class="warn" ${u.inf < INFECT.selfAt ? 'disabled' : ''} title="${u.inf < INFECT.selfAt ? `Possible once infection reaches ${INFECT.selfAt}%.` : `The squad is lost and takes every enemy within ${INFECT.blastR} m with it.`}">Self-destruct</button></div>`; }
     if (L.length && G.phase === 'fight' && L.every(u => u.type !== 'ship')) h += `<div class="row"><button data-b="withdraw" title="Leave the battle by your map edge. The unit keeps its suits and earns half XP.">${L.every(u => u.withdraw) ? 'Withdrawing…' : 'Withdraw from battle'}</button></div>`;
@@ -412,6 +416,9 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (now - lastUI > 200) { lastUI = now; hud(); }
     requestAnimationFrame(frame);
   }
-  resize(); buildCards(); resetView(); sync(); requestAnimationFrame(frame);
+  resize(); buildCards();
+  const firstUnit = mineAll().find(u => u.type === 'hero') ?? mineAll()[0];
+  if (firstUnit) sel.add(firstUnit);
+  resetView(); sync(); requestAnimationFrame(frame);
   return () => { dead = true; ac.abort(); };
 }

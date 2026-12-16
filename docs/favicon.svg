@@ -14,11 +14,11 @@
     </filter>
   </defs>
   <rect x="2" y="2" width="60" height="60" rx="12" fill="url(#bg)" stroke="#163354" stroke-width="1.5"/>
-  <!-- Minimal futuristic delta / M-wing -->
-  <polygon points="13,48 22,16 32,33 42,16 51,48 42,48 39,34 32,45 25,34 22,48" fill="#f1f5f9"/>
-  <!-- Glowing cyan energy slash & core -->
+  <!-- Sleek futuristic geometric G -->
+  <polygon points="48,14 22,14 14,22 14,42 22,50 44,50 50,44 50,32 42,32 42,41 39,43 25,43 22,40 22,24 25,21 48,21" fill="#f1f5f9"/>
+  <!-- Glowing cyan G crossbar & terminal node -->
   <g filter="url(#g)">
-    <polygon points="10,40 54,20 54,23.5 10,43.5" fill="url(#cy)"/>
-    <polygon points="32,12 36,18 32,24 28,18" fill="#38bdf8"/>
+    <polygon points="30,30 52,30 50,36 33,36" fill="url(#cy)"/>
+    <polygon points="48,14 52,18 48,21 44,21" fill="#38bdf8"/>
   </g>
 </svg>

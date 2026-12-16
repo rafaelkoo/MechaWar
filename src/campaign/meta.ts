@@ -55,9 +55,16 @@ export function buyMeta(m: MetaSave, k: string): string {
  * The points a finished run is worth: one for each contract won, three for reaching the final battle, ten for winning it,
  * and one for each ace alive at the end. A run that ended in defeat still pays for what it did. A war level adds a share on top.
  */
+/**
+ * Points for a finished run (16 Dec: cut by about half, Rafael: "it goes a bit too fast").
+ * `step` points for every `every` contracts won, `reach` for reaching the final battle, `win` for winning it, one for each ace alive at the end up to `aceMax`.
+ */
+export const RUN_PTS = { every: 5, step: 4, reach: 3, win: 8, aceMax: 3 };
+/** Points already earned by the contracts won so far, and how many more wins until the next step. */
+export const runSoFar = (c: Campaign) => { const won = c.run?.won ?? 0; return { pts: Math.floor(won / RUN_PTS.every) * RUN_PTS.step, next: RUN_PTS.every - (won % RUN_PTS.every) }; };
 export function runPoints(c: Campaign): { n: number; lines: [string, number][] } {
-  const won = c.run?.won ?? 0, reached = !!c.over, aces = c.heroes.length, L = c.war ?? 0;
-  const lines: [string, number][] = [['Contracts won', won], ['Reached the final battle', reached ? 3 : 0], ['Won the final battle', c.over === 'won' ? 10 : 0], ['Aces alive at the end', aces]];
+  const won = c.run?.won ?? 0, reached = !!c.over, aces = Math.min(RUN_PTS.aceMax, c.heroes.length), L = c.war ?? 0;
+  const lines: [string, number][] = [[`Every ${RUN_PTS.every} contracts won`, Math.floor(won / RUN_PTS.every) * RUN_PTS.step], ['Reached the final battle', reached ? RUN_PTS.reach : 0], ['Won the final battle', c.over === 'won' ? RUN_PTS.win : 0], [`Aces alive at the end (up to ${RUN_PTS.aceMax})`, aces]];
   if (L) lines.push([`War level ${L}`, Math.round(lines.reduce((a, l) => a + l[1], 0) * WAR.pts * L)]);
   return { n: lines.reduce((a, l) => a + l[1], 0), lines };
 }

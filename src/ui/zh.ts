@@ -541,4 +541,6 @@ export const ZH: Record<string, string> = {
   'Your own units there lose #% of their health.': '範圍內的我方單位損失 #% 耐久。', '# left.': '剩餘 #。', 'Key V.': 'V 鍵。',
   'Ready in # s.': '# 秒後可用。', 'No shells left.': '砲彈已用完。', 'Already fired.': '已經發射。', 'Charging.': '蓄力中。',
   'Awakening < #%': '覺醒 < #%', 'Your own units in it lose #% of their health.': '線上的我方單位損失 #% 耐久。',
+  'Every # contracts won': '每贏 # 個合約', 'Aces alive at the end (up to #)': '完局時在生王牌（最多 #）',
+  '# upgrade points earned so far': '目前已賺 # 點升級點數', '# more contracts won for # more': '再贏 # 個合約多 # 點', '# more contract won for # more': '再贏 # 個合約多 # 點',
 };

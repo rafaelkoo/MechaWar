@@ -3,6 +3,7 @@ import { DT, RNG, RULES } from '../src/core/config';
 import type { ArmyDef, BattleResult, Campaign, Life, Mission, SquadDef, VarKey } from '../src/core/types';
 import { RICH, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, aceMods, gainTalent, gift, giftOf, inherit, leadFate, leadMods, lifeRecord, lifeTitle, mentorOffers, mentorTeachCap, newLead, talentOffer, teach } from '../src/campaign/life';
 import { createBattle, result, step } from '../src/sim/battle';
+import { RUN_PTS } from '../src/campaign/meta';
 import { genTerrain } from '../src/sim/terrain';
 import { heroDef, newCampaign, newHero, recordEffects } from '../src/campaign/state';
 
@@ -721,7 +722,8 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (fl.over !== 'lost' || fl.final || fl.lead!.end?.how !== 'lost') throw new Error('a lost final battle should lose the war and close the story');
   fly(f, f.board[0]); if (f.over !== 'won' || f.lead!.end?.how !== 'won') throw new Error('a won final battle should win the war and close the story');
   const pts = runPoints(f), lostPts = runPoints(fl);
-  if (pts.n !== 6 + 3 + 10 + f.heroes.length || lostPts.n !== 6 + 3 + fl.heroes.length) throw new Error(`a finished run should pay for contracts won, the final battle and the aces left: ${pts.n} ${lostPts.n}`);
+  const ex = (won: number, w: boolean, aces: number) => Math.floor(won / RUN_PTS.every) * RUN_PTS.step + RUN_PTS.reach + (w ? RUN_PTS.win : 0) + Math.min(RUN_PTS.aceMax, aces);
+  if (pts.n !== ex(6, true, f.heroes.length) || lostPts.n !== ex(6, false, fl.heroes.length)) throw new Error(`a finished run should pay for contracts won, the final battle and the aces left: ${pts.n} ${lostPts.n}`);
   // killed in an ordinary contract: someone close takes over on the spot, with a version of the talents and the promise of a successor machine
   const d = start(8800); gainTalent(d, 'glass'); const dh = ace(d), dsuit = { lineage: dh.suit.lineage, gen: dh.suit.gen }; dh.pilot.injured = 0; dh.suit.repair = 0;
   { const m2 = plain(d), setup = buildSetup(d, m2, { squads: d.squads.map(q => q.id), heroes: [dh.id] }); setup.fx = false; setup.skipDeploy = true; const r = result(createBattle(setup)); r.outcome = 'lose'; Object.assign(r.units.find(u => u.ref === dh.id)!, { kia: true, destroyed: true }); const rep2 = applyResult(d, m2, r); if (!rep2.sections.some(x => x.h === 'Main character' && x.lines[0].includes('takes up the fight after Neil Varga'))) throw new Error('the debrief should name the successor'); }

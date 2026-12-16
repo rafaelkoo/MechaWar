@@ -183,7 +183,7 @@ export const SAT = { charge: 6, range: 1000, width: 40, dmg: 1500, friend: 0.3, 
  * Measured with a bot: a higher squad rank or Gen 5 aces one level earlier each turn a level into a wall, so the steps are kept this small.
  * perMission: more enemy aces allowed in one contract. pts: more run points, as a share per level.
  */
-export const WAR = { max: 5, aces: [0, 1, 1, 2, 2, 2], aceGen: [1, 2, 3, 4, 4, 5], aceParts: [1, 2, 3, 3, 3, 3], aceStat: [0, 1, 2, 2, 3, 3], thirdGen: [3, 4, 4, 4, 5, 5], sqGen: [0, 1, 1, 3, 3, 4], sqTop: [3, 3, 3, 4, 4, 5], count: 0.05, perMission: [0, 0, 0, 1, 1, 1], pts: 0.25 } as const;
+export const WAR = { max: 5, aces: [0, 1, 1, 2, 2, 2], aceGen: [1, 2, 3, 4, 4, 5], aceParts: [1, 2, 3, 3, 3, 3], aceStat: [0, 1, 2, 2, 3, 3], thirdGen: [3, 4, 4, 4, 5, 5], sqGen: [0, 1, 1, 3, 3, 4], sqTop: [3, 3, 3, 4, 4, 5], count: 0.05, perMission: [0, 0, 0, 1, 1, 1], pts: 0.15 } as const;
 export const PARTS = {
   head: [null, { acc: 0, sight: 0, wt: 4, en: 4, price: 0 }, { acc: 1, sight: 15, wt: 5, en: 8, price: 6000 }, { acc: 2, sight: 30, wt: 6, en: 12, price: 14000 }],
   gen: [null, { budget: 40, arm: 0, wt: 10, price: 0 }, { budget: 55, arm: 1, wt: 12, price: 7000 }, { budget: 70, arm: 2, wt: 14, price: 16000 }],

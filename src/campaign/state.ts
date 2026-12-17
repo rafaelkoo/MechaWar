@@ -80,13 +80,14 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   let walk = f.walk * legs.spd, boost = f.boost * legs.spd, req = f.req + g.req + legs.req;
   const weapons: WSpec[] = [{ id: s.parts.w1, tier: s.parts.w1t }];
   if (s.parts.w2) weapons.push({ id: s.parts.w2, tier: s.parts.w2t });
+  weapons.push({ id: s.parts.wm || 'knife', tier: s.parts.wmt ?? 1 }); const hands = weapons.length; // the melee slot: a knife unless something better is fitted
   let weight = head.wt + gen.wt + legs.wt, energy = head.en + legs.en, value: number = g.value + head.price + gen.price + legs.price;
   for (const w of weapons) { const d = WEAPONS[w.id]; weight += d.wt; energy += d.en; value += d.price * WEAPON_TIER[w.tier]!.price; }
   if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); const remote = BP_REMOTE[bp]; if (remote) weapons.push({ id: remote, tier: 1 }); }
   const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
   mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
   const wl = f.wl + g.wl;
-  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', fin: bp === 'fin', wide: bp === 'map' || bp === 'sat' ? bp : undefined, limiter: s.gen >= 6, sgen: s.gen, selfRepair: bp === 'rep' ? 2 : 0,
+  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, hands, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', fin: bp === 'fin', wide: bp === 'map' || bp === 'sat' ? bp : undefined, limiter: s.gen >= 6, sgen: s.gen, selfRepair: bp === 'rep' ? 2 : 0,
     ability: f.ability, abLvl: f.ability && s.gen >= 2 ? Math.min(2, s.gen - 1) : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
 /**
@@ -100,7 +101,7 @@ export function warKit(c: Campaign, h: Hero, r: RNG) {
   const cap = (h.pilot.rank >= 5 ? 12 : 10) + L; for (const k of STAT_KEYS) h.pilot.stats[k] = Math.min(cap, h.pilot.stats[k] + WAR.aceStat[L]);
   if (gen >= 4) {
     const melee = s.lineage === 'blade' || s.lineage === 'raider';
-    if (melee) { if (P.w1 === 'saber') P.w1 = 'claw'; else if (P.w2 === 'saber') P.w2 = 'claw'; }
+    if (melee) { if (P.w1 === 'saber') P.w1 = 'claw'; else if (P.w2 === 'saber') P.w2 = 'claw'; if (r.next() < 0.35) { P.wm = 'gsw'; P.wmt = t; } } // some carry a great sword on the back
     const far = s.lineage === 'marksman'; // a sniper stays back: remote blades that reach 55 m are no use to it
     P.bp = r.pick(melee ? (gen >= 5 ? ['tal', 'fng'] : ['fng']) : s.lineage === 'fortress' ? ['grd'] : gen >= 5 ? (far ? ['bit', 'grd'] : ['bit', 'grd', 'fng']) : far ? ['grd'] : ['fng', 'grd']);
     for (const fix of [() => { P.legs = Math.min(P.legs, 2); }, () => { P.head = Math.min(P.head, 2); }, () => { P.legs = 1; }, () => { P.head = 1; }, () => { P.bp = ''; }]) { if (suitSpec(h.pilot, s).ok) break; fix(); }

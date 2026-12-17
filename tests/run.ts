@@ -1159,3 +1159,17 @@ import { SQ_GEN_MAX, SQUAD_RANK_XP as SRX, WAR as WR } from '../src/core/config'
   if (!took) throw new Error('the Destroy Beast should take over pods');
   console.log(`types: main character picked, others up to one above (${others.filter(x => x === 4).length} of 60 one above), Natural grit 8 → 10 points, pods taken over in the arena`);
 }
+
+/* ---------- an ace's hands: two guns at once, a two-handed gun for far or armoured targets, the best blade up close, a great sword cuts several suits ---------- */
+{
+  const c = newCampaign('Hands', 0, 9200, false); const h = newHero(c, 'Hand Test', 5, { re: 14, pi: 14, sh: 14, me: 14, en: 14, co: 6 }, 'general', '#fff', false);
+  h.suit.gen = 4; Object.assign(h.suit.parts, { head: 3, gen: 3, legs: 3, w1: 'rifle', w1t: 1, w2: 'mg', w2t: 1, wm: 'gsw', wmt: 1, bp: '' });
+  const sp = suitSpec(h.pilot, h.suit); if (sp.hands !== 3 || sp.weapons[2].id !== 'gsw') throw new Error('the melee slot should be the third hand weapon');
+  const plain = newHero(c, 'Plain Test', 5, { re: 10, pi: 10, sh: 10, me: 10, en: 10, co: 6 }, 'general', '#fff', false); if (suitSpec(plain.pilot, plain.suit).weapons.every(w => w.id !== 'knife')) throw new Error('every suit carries a knife');
+  const foe: SquadDef = { ref: 'sq', name: 'Target', variant: 'M', suits: 5, rank: 3, ai: true, aggr: 2, x: 270, y: 300 } as SquadDef;
+  const G = createBattle({ seed: 3, terrain: genTerrain(3, false), type: 'assault', armies: [{ ship: false, squads: [], heroes: [{ ...heroDef(h), ai: true, x: 200, y: 300 }] }, { ship: false, squads: [foe], heroes: [] }], fx: false, skipDeploy: true, cmdAI: [true, true] });
+  const a = G.U.find(u => u.type === 'hero')!; let both = false, sword = false;
+  for (let k = 0; k < 16 * 40 && !G.over; k++) { step(G); if (a.inHand.length === 2) both = true; if (a.inHand[0]?.w.id === 'gsw') sword = true; }
+  if (!both || !sword) throw new Error(`hands: two guns at once ${both}, great sword up close ${sword}`);
+  console.log('hands: two guns fire together at range, the great sword comes out up close');
+}

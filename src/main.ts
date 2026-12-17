@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.029';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.030';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -323,15 +323,15 @@ function hangar(c: Campaign): string {
   if (!x) return '<p class="dim">No custom suits yet. A squad pilot who earns a promotion can be given one.</p>';
   const p = x.pilot, su = x.suit, f = LINEAGES[su.lineage], sp = suitSpec(p, su), want = lineageOf(p.profile);
   const info = (s: Slot, v: string): { n: string; wt: number; en: number; x: string } => {
-    if (s === 'w1' || s === 'w2') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const [id, t] = v.split(':'), d = WEAPONS[id]; return { n: d.n + (+t > 1 ? ' Mk ' + 'I'.repeat(+t) : ''), wt: d.wt, en: d.en, x: `DMG ${Math.round(d.dmg * WEAPON_TIER[+t]!.dmg)} · RNG ${d.rng}` }; }
+    if (s === 'w1' || s === 'w2' || s === 'wm') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const [id, t] = v.split(':'), d = WEAPONS[id]; return { n: d.n + (+t > 1 ? ' Mk ' + 'I'.repeat(+t) : ''), wt: d.wt, en: d.en, x: `DMG ${Math.round(d.dmg * WEAPON_TIER[+t]!.dmg)} · RNG ${d.rng}${d.two ? ' · Two hands' : ''}${d.cleave ? ` · Cuts ${d.cleave} suits a swing` : ''}` }; }
     if (s === 'bp') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const d = BACKPACKS[v]; return { n: d.n, wt: d.wt, en: d.en, x: d.d }; }
     const t = +v, nm = { head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[s] + ' Mk ' + 'I'.repeat(t);
     if (s === 'head') { const d = PARTS.head[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Aim +${d.acc} · Sight +${d.sight}` }; }
     if (s === 'gen') { const d = PARTS.gen[t]!; return { n: nm, wt: d.wt, en: 0, x: `Output ${d.budget} · Armour +${d.arm}` }; }
     const d = PARTS.legs[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Mobility +${d.mob} · Speed ×${d.spd}` };
   };
-  const now = (s: Slot) => (s === 'w1' ? `${su.parts.w1}:${su.parts.w1t}` : s === 'w2' ? (su.parts.w2 ? `${su.parts.w2}:${su.parts.w2t}` : '') : s === 'bp' ? su.parts.bp || '' : String(su.parts[s]));
-  const slotPic = (s: Slot, v: string) => (!v ? null : s === 'w1' || s === 'w2' || s === 'bp' ? gearArt(v) : gearArt(s));
+  const now = (s: Slot) => (s === 'wm' ? `${su.parts.wm || 'knife'}:${su.parts.wmt ?? 1}` : s === 'w1' ? `${su.parts.w1}:${su.parts.w1t}` : s === 'w2' ? (su.parts.w2 ? `${su.parts.w2}:${su.parts.w2t}` : '') : s === 'bp' ? su.parts.bp || '' : String(su.parts[s]));
+  const slotPic = (s: Slot, v: string) => (!v ? null : s === 'w1' || s === 'w2' || s === 'wm' || s === 'bp' ? gearArt(v) : gearArt(s));
   const pills = (i: { wt: number; en: number }) => `<span class="pills">${i.wt ? `<i>WT ${i.wt}</i>` : ''}${i.en ? `<i>EN ${i.en}</i>` : ''}</span>`;
   const slot = (s: Slot, label: string) => {
     const cur = now(s), i = info(s, cur), open = S.slot === s, spPic = slotPic(s, cur);
@@ -343,7 +343,7 @@ function hangar(c: Campaign): string {
   const gbar = (k: string, v: number, max: number) => seg(k, `${v} / ${max}`, v, max, v > max ? 'bad' : 'gold');
   const pic = sprite(`portrait-${su.lineage}-g${su.gen}`, `portrait-${su.lineage}`, 'portrait'), art = hangarArt(su.lineage, su.gen);
   const card = (s: Slot, label: string) => { const cur = now(s), i = info(s, cur), gPic = slotPic(s, cur); return `<div class="gcard ${S.slot === s ? 'sel' : ''} ${cur ? '' : 'empty'}"><span class="gi">${gPic ? `<img src="${gPic}" alt="">` : SLOT_ICON[s]}</span><span><small>${label}</small><b>${esc(i.n)}</b></span></div>`; };
-  const gearStrip = `<div class="gearstrip">${card('w1', 'Main weapon')}${card('w2', 'Second weapon')}${card('bp', 'Backpack')}${card('head', 'Head')}${card('gen', 'Generator')}${card('legs', 'Legs')}</div>`;
+  const gearStrip = `<div class="gearstrip">${card('w1', 'Main weapon')}${card('w2', 'Second weapon')}${card('wm', 'Melee weapon')}${card('bp', 'Backpack')}${card('head', 'Head')}${card('gen', 'Generator')}${card('legs', 'Legs')}</div>`;
   let work = '';
   if (su.tunedFor !== p.id) work += btn('retune', x.id, `Retune — ${money(RETUNE_COST)}`, '', false, 'Tuned for another pilot: −2 attack, −2 defence');
   if (su.gen < 3 && want !== su.lineage && want !== 'general') work += btn('refit', `${x.id}:${want}`, `Refit to ${LINEAGES[want].n} frame — ${money(REFIT_COST)}`, '', false, `${p.name} has been fighting like a ${LINEAGES[want].n} pilot`);
@@ -368,7 +368,7 @@ function hangar(c: Campaign): string {
   }
   return `<div class="scr-title">Suit settings<small>${S.slot ? 'Pick a part to fit.' : 'Pick a slot to change its part.'}</small></div>
     ${c.heroes.length > 1 ? `<div class="row ms-pilots">${c.heroes.map(q => btn('hsel', q.id, `<i class="sw" style="background:${q.suit.col}"></i>${esc(q.pilot.name)}`, q === x ? 'on' : '')).join('')}</div>` : ''}
-    <div class="ms"><div class="ms-left"><div class="lbl">Weapon</div>${slot('w1', 'Main weapon')}${slot('w2', 'Second weapon')}<div class="lbl">Frame parts</div>${slot('head', 'Head')}${slot('gen', 'Generator')}${slot('legs', 'Legs')}<div class="lbl">Backpack</div>${slot('bp', 'Backpack')}
+    <div class="ms"><div class="ms-left"><div class="lbl">Weapon</div>${slot('w1', 'Main weapon')}${slot('w2', 'Second weapon')}${slot('wm', 'Melee weapon')}<div class="lbl">Frame parts</div>${slot('head', 'Head')}${slot('gen', 'Generator')}${slot('legs', 'Legs')}<div class="lbl">Backpack</div>${slot('bp', 'Backpack')}
       <p class="small dim">Mk I parts are free to swap. Better parts come from the shop, salvage and scrap runs.</p></div>
     <div class="ms-mid"><div class="plate"><b>${esc(p.name)}</b><div>${tagT(`${f.n} frame`, frameTip(su.lineage))}${tag(`Gen ${su.gen}`, su.gen >= 3 ? 'y' : '')}</div></div>
       <div class="stage">${pic ? `<img class="fig" src="${pic.src}" alt="${esc(f.n)} suit">` : art ? `<div class="artfig"><img class="fig art${su.gen >= 7 ? ' od' : ''}" src="${art}" alt="${esc(f.n)} frame, Gen ${su.gen}">${suitOverlay(su.gen, su.parts.bp || '', S.slot)}</div>${gearStrip}` : suitFigure(su.col, S.slot, su.lineage, su.gen, { w1: su.parts.w1, w1t: su.parts.w1t, w2: su.parts.w2 || '', w2t: su.parts.w2t, bp: su.parts.bp || '', head: su.parts.head, gen: su.parts.gen, legs: su.parts.legs })}<div class="plat"></div></div>

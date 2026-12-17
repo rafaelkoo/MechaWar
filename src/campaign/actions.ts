@@ -1,5 +1,5 @@
 // Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
-import { SQ_GEN_MAX, BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
+import { HERO_MELEE, SQ_GEN_MAX, BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
 import { NATURES, Nature, leadPromoted, tell } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
 import { sqTop, gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec, startShip } from './state';
@@ -34,12 +34,13 @@ export function upgradeHQ(c: Campaign): string { if (c.hq >= ECON.hqMax) return 
 export const flagships = (c: Campaign) => c.heroes.filter(h => h.suit.gen >= 3 || (h.suit.pending?.gen ?? 0) >= 3).length;
 
 /* ---------- hangar ---------- */
-export type Slot = 'head' | 'gen' | 'legs' | 'bp' | 'w1' | 'w2';
-const key = (slot: Slot, v: string) => (!v ? '' : slot === 'bp' ? `bp_${v}` : slot === 'w1' || slot === 'w2' ? (v.endsWith(':1') ? '' : `w_${v.replace(':', '_')}`) : v === '1' ? '' : `${slot}${v}`);
-const cur = (h: Hero, slot: Slot) => { const p = h.suit.parts; return slot === 'w1' ? `${p.w1}:${p.w1t}` : slot === 'w2' ? (p.w2 ? `${p.w2}:${p.w2t}` : '') : slot === 'bp' ? p.bp : String(p[slot]); };
+export type Slot = 'head' | 'gen' | 'legs' | 'bp' | 'w1' | 'w2' | 'wm';
+const key = (slot: Slot, v: string) => (!v ? '' : slot === 'bp' ? `bp_${v}` : slot === 'w1' || slot === 'w2' || slot === 'wm' ? (v.endsWith(':1') ? '' : `w_${v.replace(':', '_')}`) : v === '1' ? '' : `${slot}${v}`);
+const cur = (h: Hero, slot: Slot) => { const p = h.suit.parts; return slot === 'wm' ? `${p.wm || 'knife'}:${p.wmt ?? 1}` : slot === 'w1' ? `${p.w1}:${p.w1t}` : slot === 'w2' ? (p.w2 ? `${p.w2}:${p.w2t}` : '') : slot === 'bp' ? p.bp : String(p[slot]); };
 function put(h: Hero, slot: Slot, v: string) {
   const p = h.suit.parts;
-  if (slot === 'w1' || slot === 'w2') { const [id, t] = v ? v.split(':') : ['', '1']; if (slot === 'w1') { p.w1 = id; p.w1t = +t; } else { p.w2 = id; p.w2t = +t; } }
+  if (slot === 'wm') { const [id, t] = v ? v.split(':') : ['knife', '1']; p.wm = id; p.wmt = +t; }
+  else if (slot === 'w1' || slot === 'w2') { const [id, t] = v ? v.split(':') : ['', '1']; if (slot === 'w1') { p.w1 = id; p.w1t = +t; } else { p.w2 = id; p.w2t = +t; } }
   else if (slot === 'bp') p.bp = v; else p[slot] = +v;
 }
 export function setPart(c: Campaign, h: Hero, slot: Slot, v: string): string {
@@ -57,6 +58,7 @@ export function setPart(c: Campaign, h: Hero, slot: Slot, v: string): string {
 export function partOptions(c: Campaign, h: Hero, slot: Slot): { v: string; label: string }[] {
   const now = cur(h, slot), out: { v: string; label: string }[] = [], add = (v: string, label: string) => { const k = key(slot, v), need = gearGen(v); if (!k && need > h.suit.gen && v !== now) return; if (v === now || !k || has(c, k)) out.push({ v, label: label + (k && v !== now ? ` (${c.inv[k]} owned)` : '') + (need > h.suit.gen ? ` (needs Gen ${need})` : '') }); };
   if (slot === 'bp') { add('', 'None'); for (const b of Object.keys(BACKPACKS)) add(b, BACKPACKS[b].n); }
+  else if (slot === 'wm') { for (const w of HERO_MELEE) for (const t of [1, 2, 3]) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' Mk ' + 'I'.repeat(t) : ''}`); }
   else if (slot === 'w1' || slot === 'w2') { if (slot === 'w2') add('', 'None'); for (const w of HERO_WEAPONS) for (const t of [1, 2, 3]) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' Mk ' + 'I'.repeat(t) : ''}`); }
   else for (const t of [1, 2, 3]) add(String(t), `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[slot]} Mk ${'I'.repeat(t)}`);
   return out;
@@ -70,7 +72,7 @@ export const takeFitNote = () => { const s = fitNote; fitNote = ''; return s; };
  */
 export function fitFrame(c: Campaign, h: Hero): string[] {
   const off: string[] = [], std = DEFAULT_WEAPONS[h.suit.lineage][0], fits = () => suitSpec(h.pilot, h.suit).ok;
-  const steps: [Slot, string][] = [['bp', ''], ['w2', ''], ['w1', `${std}:1`], ['head', '1'], ['legs', '1']];
+  const steps: [Slot, string][] = [['bp', ''], ['wm', 'knife:1'], ['w2', ''], ['w1', `${std}:1`], ['head', '1'], ['legs', '1']];
   for (const [slot, to] of steps) {
     if (fits()) break;
     const old = cur(h, slot); if (old === to) continue;

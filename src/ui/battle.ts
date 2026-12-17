@@ -2,7 +2,7 @@ import { floorText } from './floor';
 // Battle screen: draws the simulation on a canvas and turns mouse / touch input into orders.
 // It only reads the Battle state and calls the order functions, so the renderer can be replaced later.
 import { setNames, tr } from './i18n';
-import { DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN, SWARM, SWEEP, INFECT, WEAPONS, MAP, SAT } from '../core/config';
+import { HUMAN, DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN, SWARM, SWEEP, INFECT, WEAPONS, MAP, SAT } from '../core/config';
 import type { BattleResult, Pursuit, Stance, Lineage } from '../core/types';
 import { Battle, Prompt, Unit, active, alive, beginReturn, chargeBeam, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip, useMap, useSat } from '../sim/battle';
 import { esc } from './dom';
@@ -40,6 +40,11 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   const sel = new Set<Unit>(), groups: Record<string, Unit[]> = {}, keys = new Set<string>();
   let DPR = 1, VW = 0, VH = 0, fitZ = 1, SY = 0, M = new DOMMatrix(), MI = new DOMMatrix(), paused = false, speed = 1, boxMode = false, guardPick = false, dead = false, done = false;
   const cam = { cx: W / 2, cy: H / 2, z: 1, rot: 0, tilt: 1 };
+  /** The arena's show: the camera follows the duel until you move it, a move slows time and shakes the screen, suits leave a trail. */
+  const show = { userAt: -1e9, slowTo: 0, shake: 0, shx: 0, shy: 0, flash: '', flashTo: 0, seen: new WeakSet<object>(), trail: new Map<number, { x: number; y: number }[]>(), off: new Map<number, { dx: number; dy: number; t: number }>(), said: new Map<number, number>() };
+  /** G-type moves (the bare-handed fighter) get the full show; every other move is shown plainly. */
+  const loud = (id: number) => G.byId.get(id)?.leg?.id === 'fist';
+  const touched = () => { show.userAt = performance.now(); };
   let port = false; // tall screen: the map is turned a quarter so it fills the screen
   const frameCol = getComputedStyle(document.documentElement).getPropertyValue('--dim').trim() || '#8497aa';
   const fieldCol = getComputedStyle(document.documentElement).getPropertyValue('--field').trim() || '#0d1014';
@@ -53,7 +58,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   function fit() { const top = q('.top').offsetHeight + 4, bot = q('.cards').offsetHeight + 4; SY = top + (VH - top - bot) / 2; port = VH - top - bot > VW * 1.2; fitZ = (port ? Math.min(VW / H, (VH - top - bot) / W) : Math.min(VW / W, (VH - top - bot) / H)) * 0.98; cam.z = clamp(cam.z, fitZ * 0.6, fitZ * 6); }
   /** Your side is always nearest you: on the right of a wide screen, at the bottom of a tall one. */
   function resetView() { fit(); cam.z = fitZ; cam.cx = W / 2; cam.cy = H / 2; cam.rot = port ? -Math.PI / 2 : Math.PI; cam.tilt = 1; sync(); }
-  function updM() { M = new DOMMatrix().translate(VW / 2, SY).scale(1, cam.tilt).rotate((cam.rot * 180) / Math.PI).scale(cam.z).translate(-cam.cx, -cam.cy); MI = M.inverse(); }
+  function updM() { M = new DOMMatrix().translate(VW / 2 + show.shx, SY + show.shy).scale(1, cam.tilt).rotate((cam.rot * 180) / Math.PI).scale(cam.z).translate(-cam.cx, -cam.cy); MI = M.inverse(); }
   const toW = (sx: number, sy: number) => { updM(); const p = MI.transformPoint(new DOMPoint(sx, sy)); return { x: p.x, y: p.y }; };
   const toS = (x: number, y: number) => { const p = M.transformPoint(new DOMPoint(x, y)); return { x: p.x, y: p.y }; };
   const shiftTo = (w0: { x: number; y: number }, sx: number, sy: number) => { const w = toW(sx, sy); cam.cx += w0.x - w.x; cam.cy += w0.y - w.y; };
@@ -170,6 +175,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         const tag = u.routing ? 'ROUT' : u.hot ? 'HOT' : u.load.length >= u.cap && u.cap && G.piles.length ? 'FULL' : (u.elite ? '★' : '') + u.kind + (u.gen > 1 ? u.gen : '') + '›'.repeat(u.sqRank);
         if (cam.z > fitZ * 0.9 || u.routing) lab(u.x, u.y, tag, u.routing ? '#fca5a5' : '#e6edf3', -27);
       } else {
+        if (G.arena) { const tr0 = show.trail.get(u.id); if (tr0 && tr0.length > 1) { cx.lineCap = 'round'; for (let i = 1; i < tr0.length; i++) { cx.globalAlpha = (i / tr0.length) * 0.5; cx.strokeStyle = u.leg ? u.leg.col : C.col; cx.lineWidth = (1 + (3 * i) / tr0.length) * lw; cx.beginPath(); cx.moveTo(tr0[i - 1].x, tr0[i - 1].y); cx.lineTo(tr0[i].x, tr0[i].y); cx.stroke(); } cx.globalAlpha = 1; cx.lineCap = 'butt'; }
+          if (u.leg) { const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260 + u.id); cx.strokeStyle = u.leg.col; cx.globalAlpha = u.leg.t > 0 ? 0.9 : 0.25 + 0.2 * pulse; cx.lineWidth = (u.leg.t > 0 ? 2.5 : 1.2) * lw; ring(u.x, u.y, 13 + (u.leg.t > 0 ? 3 * pulse : 0)); cx.stroke(); cx.globalAlpha = 1; } }
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 11); cx.stroke(); }
         if (u.abOn || u.abT > 0) { cx.strokeStyle = '#93c5fd'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 8); cx.stroke(); }
         if (u.shieldHp > 0) { const a0 = Math.atan2(u.fy, u.fx); cx.strokeStyle = '#7dd3fc'; cx.lineWidth = (1 + 2 * (u.shieldHp / u.shieldMax)) * lw; cx.beginPath(); cx.arc(u.x, u.y, 7.5, a0 - 0.9, a0 + 0.9); cx.stroke(); }
@@ -185,24 +192,37 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         if (u.guard && u.side === 0) { cx.strokeStyle = '#7dd3fc'; cx.lineWidth = lw; cx.setLineDash([3 * lw, 3 * lw]); cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(u.guard.x, u.guard.y); cx.stroke(); cx.setLineDash([]); ring(u.guard.x, u.guard.y, u.guard.type === 'sq' ? 22 : 13); cx.stroke(); }
         const [lin, gen] = u.kind.split('-'), first = u.name.split(' ')[0];
         const sp = sprite(`ace-${first}`, `hero-${lin}-${gen}${fac}`, `hero-${lin}-${gen}`, `hero-${lin}${fac}`, `hero-${lin}`, 'hero');
-        if (sp) { cx.strokeStyle = C.col; cx.lineWidth = 1.2 * lw; ring(u.x, u.y, SPRITE_LEN.hero * 0.45); cx.stroke(); drawSprite(cx, sp, u.x, u.y, u.fx, u.fy, SPRITE_LEN.hero); }
-        else suit(u.x, u.y, u.fx, u.fy, 5.5, u.col || '#fff', C.col);
+        const o = show.off.get(u.id), ok = o && o.t > tick, k0 = ok ? (o!.t - tick) / 350 : 0; let vx = u.x + (ok ? o!.dx * k0 : 0), vy = u.y + (ok ? o!.dy * k0 : 0);
+        if (G.arena) for (const e of G.U) { if (e === u || e.type !== 'hero' || e.dead || e.gone) continue; const dx = u.x - e.x, dy = u.y - e.y, d = Math.hypot(dx, dy); if (d < 16) { const k = (16 - d) / 2, nx = d > 0.1 ? dx / d : (u.side ? 1 : -1), ny = d > 0.1 ? dy / d : 0; vx += nx * k; vy += ny * k; } } // two suits locked in melee are drawn a step apart, so you can tell them apart
+        if (sp) { cx.strokeStyle = C.col; cx.lineWidth = 1.2 * lw; ring(vx, vy, SPRITE_LEN.hero * 0.45); cx.stroke(); drawSprite(cx, sp, vx, vy, u.fx, u.fy, SPRITE_LEN.hero); }
+        else suit(vx, vy, u.fx, u.fy, G.arena ? 6.5 : 5.5, u.col || '#fff', C.col);
         bar(u.x, u.y, 26, u.hp / u.max, '#4ade80', -20); bar(u.x, u.y, 26, u.maxF ? u.focus / u.maxF : 0, '#22d3ee', -16); if (u.inf > 0) bar(u.x, u.y, 26, u.inf / 100, '#c084fc', -12);
         lab(u.x, u.y, u.name.split(' ')[0] + (u.state === 'returning' ? ' ↩' : u.chase ? ' ⚔' : u.hot ? ' HOT' : ''), '#fde68a', -23);
+        if (G.arena) lab(u.x, u.y, HUMAN.names[u.human], u.human >= 3 ? '#e9d5ff' : '#cbd5e1', 16, 0.85);
       }
     }
     const calls: typeof G.FX = [];
     for (const f of G.FX) {
       const a = clamp(f.ttl / f.max, 0, 1); cx.globalAlpha = a;
-      if (f.k === 'shot' || f.k === 'trail') { cx.strokeStyle = f.col; cx.lineWidth = (f.k === 'trail' ? 3 : 1.2) * lw; cx.beginPath(); cx.moveTo(f.x, f.y); cx.lineTo(f.x2, f.y2); cx.stroke(); }
-      else if (f.k === 'slash') { cx.strokeStyle = f.col; cx.lineWidth = 2 * lw; cx.beginPath(); cx.arc(f.x2, f.y2, 6, 0, 3); cx.stroke(); }
+      if (f.k === 'shot' || f.k === 'trail') { cx.strokeStyle = f.col; cx.lineWidth = (f.k === 'trail' ? (G.arena ? 5 : 3) : G.arena ? 2 : 1.2) * lw; cx.beginPath(); cx.moveTo(f.x, f.y); cx.lineTo(f.x2, f.y2); cx.stroke(); }
+      else if (f.k === 'slash') { cx.strokeStyle = f.col; cx.lineWidth = (G.arena ? 3 : 2) * lw; cx.beginPath(); const r0 = G.arena ? 11 : 6, g0 = (f.x * 7) % 6.28; cx.arc(f.x2, f.y2, r0, g0, g0 + (G.arena ? 2.4 : 3)); cx.stroke(); }
       else if (f.k === 'boom') { cx.fillStyle = 'rgba(251,146,60,.6)'; ring(f.x, f.y, f.r * (1.3 - a * 0.6)); cx.fill(); }
       else if (f.k === 'mark') { cx.strokeStyle = f.col; cx.lineWidth = 2 * lw; ring(f.x, f.y, 4 + 12 * (1 - a)); cx.stroke(); }
       else if (f.k === 'txt') lab(f.x, f.y, f.s, f.col, -14 - (1 - a) * 12, a);
       else if (f.k === 'ring') { cx.strokeStyle = f.col; cx.lineWidth = 3 * lw; ring(f.x, f.y, Math.max(2, f.r * (1 - a * 0.85))); cx.stroke(); cx.globalAlpha = a * 0.15; cx.fillStyle = f.col; cx.fill(); }
-      else if (f.k === 'call') calls.push(f);
+      else if (f.k === 'call') { if (loud(f.r)) calls.push(f); }
+      else if (f.k === 'dodge' || f.k === 'block') { // getting out of the way, or taking it on the shield: shown where it happened
+        const dx = f.x - f.x2, dy = f.y - f.y2, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+        if (f.k === 'dodge') { cx.strokeStyle = f.col; cx.lineWidth = 1.2 * lw; cx.setLineDash([3 * lw, 3 * lw]); cx.beginPath(); cx.moveTo(f.x - ux * 14, f.y - uy * 14); cx.lineTo(f.x + ux * 26, f.y + uy * 26); cx.stroke(); cx.setLineDash([]); // the shot going past
+          cx.globalAlpha = a * 0.45; suit(f.x, f.y, -ux, -uy, G.arena ? 6.5 : 5.5, 'rgba(255,255,255,.15)', '#e2e8f0'); cx.globalAlpha = a; // where the suit was
+          const u = G.byId.get(f.r); if (u && u.human >= 3) { cx.strokeStyle = '#e9d5ff'; cx.lineWidth = lw; ring(u.x, u.y, 4 + 10 * (1 - a)); cx.stroke(); } }
+        else { const g = Math.atan2(-uy, -ux); cx.strokeStyle = '#7dd3fc'; cx.lineWidth = 3 * lw; cx.beginPath(); cx.arc(f.x, f.y, 9, g - 0.8, g + 0.8); cx.stroke(); }
+        if (f.s) lab(f.x, f.y, f.s, f.k === 'block' ? '#7dd3fc' : '#e2e8f0', -30 - (1 - a) * 8, a);
+      }
+      else if (f.k === 'spark') { cx.strokeStyle = f.col; cx.lineWidth = 1.6 * lw; const r = f.r * (1.4 - a * 0.6); cx.beginPath(); for (let i = 0; i < 6; i++) { const g = (i * Math.PI) / 3 + f.x; cx.moveTo(f.x + Math.cos(g) * r * 0.35, f.y + Math.sin(g) * r * 0.35); cx.lineTo(f.x + Math.cos(g) * r, f.y + Math.sin(g) * r); } cx.stroke(); }
+      else if (f.k === 'num') lab(f.x, f.y, f.s, f.col, -18 - (1 - a) * 22, a);
     }
-    cx.globalAlpha = 1;
+    cx.globalAlpha = 1; cx.shadowBlur = 0;
     if (gest && gest.k === 'order' && gest.drag && sl.length) {
       const P = linePlan(sl, toW(gest.sx, gest.sy), toW(gest.x, gest.y), { x: W, y: H / 2 });
       updM(); cx.setTransform(M.a * DPR, M.b * DPR, M.c * DPR, M.d * DPR, M.e * DPR, M.f * DPR);
@@ -211,12 +231,13 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     }
     const fs = innerWidth <= 700 ? 12 : 11; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
     cx.save(); calls.slice(-2).forEach((f, i) => { // a legend's signature move, called out across the top of the field
-      const a = clamp(f.ttl / f.max, 0, 1), big = innerWidth <= 700 ? 20 : 28, y = (innerWidth <= 700 ? 92 : 104) + i * (big + 14);
+      const a = clamp(f.ttl / f.max, 0, 1), big = innerWidth <= 700 ? 20 : 28, y = (innerWidth <= 700 ? 92 : 104) + i * (big * 1.62 + 22);
       cx.globalAlpha = Math.min(1, a * 1.6); cx.font = `800 ${big}px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif`; cx.textAlign = 'center';
       const txt = tr(f.s).toUpperCase(), wd = cx.measureText(txt).width + 40, x = cv.clientWidth / 2;
-      cx.fillStyle = 'rgba(2,6,23,.72)'; cx.fillRect(x - wd / 2, y - big, wd, big + 12); cx.fillStyle = f.col; cx.fillRect(x - wd / 2, y + 10, wd * a, 2);
-      cx.fillText(txt, x, y); cx.globalAlpha = 1;
-    }); cx.restore(); cx.font = `700 ${fs}px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif`; cx.textAlign = 'center';
+      cx.fillStyle = 'rgba(2,6,23,.72)'; cx.fillRect(x - wd / 2, y - big, wd, big * 1.62 + 12); cx.fillStyle = f.col; cx.fillRect(x - wd / 2, y + big * 0.62 + 12, wd * a, 2);
+      cx.fillText(txt, x, y); const who = G.byId.get(f.r); if (who) { cx.font = `700 ${Math.round(big * 0.45)}px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif`; cx.fillStyle = '#e2e8f0'; cx.fillText(who.name, x, y + big * 0.62 + 6); } cx.globalAlpha = 1;
+    }); cx.restore();
+    if (show.flash && performance.now() < show.flashTo) { cx.save(); cx.globalAlpha = ((show.flashTo - performance.now()) / 260) * 0.22; cx.fillStyle = show.flash; cx.fillRect(0, 0, VW, VH); cx.restore(); } cx.font = `700 ${fs}px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif`; cx.textAlign = 'center';
     const put: [number, number, number, number][] = [], hits = (x: number, y: number, w: number, h: number) => put.some(r => x < r[0] + r[2] && r[0] < x + w && y < r[1] + r[3] && r[1] < y + h);
     for (const l of LB) {
       const p = toS(l.x, l.y);
@@ -273,13 +294,13 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   }, sig);
   cv.addEventListener('pointermove', e => {
     const p = P.get(e.pointerId); if (!p) return; p.x = e.offsetX; p.y = e.offsetY; if (!gest) return;
-    if (gest.k === 'pinch') { if (P.size < 2) return; const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); cam.z = clamp((gest.z0 * d) / gest.d0, fitZ * 0.6, fitZ * 6); cam.rot = gest.r0 + (Math.atan2(b.y - a.y, b.x - a.x) - gest.a0); shiftTo(gest.m0, (a.x + b.x) / 2, (a.y + b.y) / 2); return; }
+    if (gest.k === 'pinch') { touched(); if (P.size < 2) return; const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); cam.z = clamp((gest.z0 * d) / gest.d0, fitZ * 0.6, fitZ * 6); cam.rot = gest.r0 + (Math.atan2(b.y - a.y, b.x - a.x) - gest.a0); shiftTo(gest.m0, (a.x + b.x) / 2, (a.y + b.y) / 2); return; }
     gest.x = e.offsetX; gest.y = e.offsetY;
     const moved = Math.hypot(gest.x - gest.sx, gest.y - gest.sy) > 9;
     if (gest.k === 'lclick' && moved) gest.k = 'box';
     if (gest.k === 'tap' && moved) { clearTimeout(lp); gest.k = 'pan'; }
     if (gest.k === 'order' && moved) gest.drag = true;
-    if (gest.k === 'pan') { cam.cx = gest.cam0.cx; cam.cy = gest.cam0.cy; shiftTo(gest.w0, gest.x, gest.y); }
+    if (gest.k === 'pan') { touched(); cam.cx = gest.cam0.cx; cam.cy = gest.cam0.cy; shiftTo(gest.w0, gest.x, gest.y); }
   }, sig);
   const up = (e: PointerEvent) => {
     P.delete(e.pointerId); clearTimeout(lp); if (!gest) return;
@@ -300,7 +321,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     sync();
   };
   cv.addEventListener('pointerup', up, sig); cv.addEventListener('pointercancel', up, sig);
-  cv.addEventListener('wheel', e => { e.preventDefault(); const b = toW(e.offsetX, e.offsetY); cam.z = clamp(cam.z * (e.deltaY < 0 ? 1.12 : 1 / 1.12), fitZ * 0.6, fitZ * 6); shiftTo(b, e.offsetX, e.offsetY); }, { passive: false, signal: ac.signal });
+  cv.addEventListener('wheel', e => { e.preventDefault(); touched(); const b = toW(e.offsetX, e.offsetY); cam.z = clamp(cam.z * (e.deltaY < 0 ? 1.12 : 1 / 1.12), fitZ * 0.6, fitZ * 6); shiftTo(b, e.offsetX, e.offsetY); }, { passive: false, signal: ac.signal });
   window.addEventListener('keydown', e => {
     const t = e.target as HTMLElement; if (t.tagName === 'SELECT' || t.tagName === 'INPUT' || (t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'))) return;
     const k = e.key.toLowerCase(); keys.add(k);
@@ -314,7 +335,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   function panKeys(dt: number) {
     if (keys.has('q')) cam.rot -= 1.4 * dt; if (keys.has('e')) cam.rot += 1.4 * dt;
     let dx = 0, dy = 0; if (keys.has('a') || keys.has('arrowleft')) dx--; if (keys.has('d') || keys.has('arrowright')) dx++; if (keys.has('w') || keys.has('arrowup')) dy--; if (keys.has('s') || keys.has('arrowdown')) dy++;
-    if (dx || dy) { const s = 420 * dt, a = toW(VW / 2, SY), b = toW(VW / 2 + dx * s, SY + dy * s); cam.cx += b.x - a.x; cam.cy += b.y - a.y; }
+    if (dx || dy) { touched(); const s = 420 * dt, a = toW(VW / 2, SY), b = toW(VW / 2 + dx * s, SY + dy * s); cam.cx += b.x - a.x; cam.cy += b.y - a.y; }
   }
 
   /* ----- HUD ----- */
@@ -368,7 +389,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       if (u.type === 'hero') {
         const [lin, gs] = u.kind.split('-'), thumb = hangarArt(lin, Number((gs || 'g1').slice(1)) || 1);
         const hpP = Math.max(0, Math.min(100, (u.hp / u.max) * 100)), fP = u.maxF ? Math.max(0, Math.min(100, (u.focus / u.maxF) * 100)) : 0;
-        h = `${thumb ? `<div class="bt-ace-head"><img src="${thumb}" alt=""><div><b>★ ${esc(u.name)}</b><div class="small acc up">${esc(LINEAGES[lin as Lineage]?.n ?? lin)} · Gen ${Number((gs || 'g1').slice(1)) || 1}</div></div></div>` : `<b>★ ${esc(u.name)}</b>`}${u.nl || u.aw ? `<div class="small acc">${[...(u.nl ? [`Neural link +${neural(u)}`] : []), ...(u.aw ? [`${u.awT > 0 ? `Awakened ${Math.ceil(u.awT)}s` : u.awUsed ? 'Awakening used' : `Awakening < ${Math.round(AWAKEN.hp * 100)}%`}`] : [])].join(' · ')}</div>` : ''}${u.inf > 0 ? `<div class="small bad"><b>Infection ${Math.floor(u.inf)}%</b></div>` : ''}<div class="bar-row"><span>HP</span><div class="track"><div class="fill" style="width:${hpP}%;background:var(--good)"></div></div><b>${Math.ceil(u.hp)}</b></div><div class="bar-row"><span>FOCUS</span><div class="track"><div class="fill" style="width:${fP}%"></div></div><b>${Math.floor(u.focus)}</b></div><div class="small dim pairs">${[`RE ${u.st.re}`, `SH ${u.st.sh}`, `ME ${u.st.me}`, `DEF ${u.st.re + u.mob + u.defMod - focusPen(u)}`, ...(u.shieldMax ? [`SHD ${Math.ceil(u.shieldHp)}`] : []), ...(u.wp.some(x => x.w.lock) ? [`LOCK ${locks(u)}`] : [])].map(s => `<span>${s}</span>`).join(' · ')}</div><div class="small">${ammo}</div><div class="row">`;
+        h = `${thumb ? `<div class="bt-ace-head"><img src="${thumb}" alt=""><div><b>★ ${esc(u.name)}</b><div class="small acc up">${esc(LINEAGES[lin as Lineage]?.n ?? lin)} · Gen ${Number((gs || 'g1').slice(1)) || 1}</div></div></div>` : `<b>★ ${esc(u.name)}</b>`}<div class="small" data-tip="${esc(`${HUMAN.names[u.human]}\nWhen a shot misses: ${HUMAN.dodge[u.human]}\nThe pilot ${HUMAN.how[u.human]}.`)}" tabindex="0">${HUMAN.names[u.human]} · ${HUMAN.dodge[u.human]}</div>${u.nl || u.aw ? `<div class="small acc">${[...(u.nl ? [`Neural link +${neural(u)}`] : []), ...(u.aw ? [`${u.awT > 0 ? `Awakened ${Math.ceil(u.awT)}s` : u.awUsed ? 'Awakening used' : `Awakening < ${Math.round(AWAKEN.hp * 100)}%`}`] : [])].join(' · ')}</div>` : ''}${u.inf > 0 ? `<div class="small bad"><b>Infection ${Math.floor(u.inf)}%</b></div>` : ''}<div class="bar-row"><span>HP</span><div class="track"><div class="fill" style="width:${hpP}%;background:var(--good)"></div></div><b>${Math.ceil(u.hp)}</b></div><div class="bar-row"><span>FOCUS</span><div class="track"><div class="fill" style="width:${fP}%"></div></div><b>${Math.floor(u.focus)}</b></div><div class="small dim pairs">${[`RE ${u.st.re}`, `SH ${u.st.sh}`, `ME ${u.st.me}`, `DEF ${u.st.re + u.mob + u.defMod - focusPen(u)}`, ...(u.shieldMax ? [`SHD ${Math.ceil(u.shieldHp)}`] : []), ...(u.wp.some(x => x.w.lock) ? [`LOCK ${locks(u)}`] : [])].map(s => `<span>${s}</span>`).join(' · ')}</div><div class="small">${ammo}</div><div class="row">`;
         if (u.state === 'docked') h += `<button data-b="launch">Launch</button>`;
         else if (G.phase === 'fight') {
           const s = ship(G, 0), shut = s ? heavyFire(G, s) || slotsFree(G, 0) <= 0 : true;
@@ -436,6 +457,19 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (b === 'stance') G.stance[0] = el.value as Stance; else if (b === 'pursuit') for (const u of sel) if (u.type === 'hero') u.pursuit = el.value as Pursuit;
   }, sig);
 
+  /** The arena's camera and effects, once a frame. */
+  function arenaShow(now: number, el: number) {
+    for (const f of G.FX) { if (show.seen.has(f)) continue; show.seen.add(f);
+      if (f.k === 'call' && loud(f.r)) { show.slowTo = now + 900; show.shake = Math.max(show.shake, 0.35); show.flash = f.col; show.flashTo = now + 260; } }
+    if (show.shake > 0) { show.shake -= el; const k = 7 * show.shake; show.shx = (Math.random() - 0.5) * k * 2; show.shy = (Math.random() - 0.5) * k * 2; } else show.shx = show.shy = 0;
+    const hs = G.U.filter(u => u.type === 'hero' && !u.dead && !u.gone);
+    for (const u of hs) { const t = show.trail.get(u.id) ?? []; const l = t[t.length - 1]; if (!l || Math.hypot(l.x - u.x, l.y - u.y) > 2) { t.push({ x: u.x, y: u.y }); if (t.length > 14) t.shift(); } show.trail.set(u.id, t); }
+    if (!hs.length || now - show.userAt < 5000 || gest) return; // you moved the camera: it is yours for a while
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const u of hs) { x0 = Math.min(x0, u.x); x1 = Math.max(x1, u.x); y0 = Math.min(y0, u.y); y1 = Math.max(y1, u.y); }
+    const top = q('.top').offsetHeight + 4, bot = q('.cards').offsetHeight + 4, ah = VH - top - bot, bw = x1 - x0 + 180, bh = y1 - y0 + 180;
+    const z = clamp(port ? Math.min(ah / bw, VW / bh) : Math.min(VW / bw, ah / bh), fitZ, fitZ * 3.2), k = Math.min(1, el * 2.2);
+    cam.z += (z - cam.z) * k; cam.cx += ((x0 + x1) / 2 - cam.cx) * k; cam.cy += ((y0 + y1) / 2 - cam.cy) * k;
+  }
   /* ----- main loop ----- */
   let last = performance.now(), acc = 0, lastUI = 0;
   function frame(now: number) {
@@ -443,8 +477,13 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     const el = Math.min(0.1, (now - last) / 1000); last = now; panKeys(el);
     if (G.phase === 'fight' && !paused && !G.over) {
       const p = G.prompts[0]; if (p && now - promptAt > 5000) answer(p, 'auto');
-      acc += el * (G.prompts.length ? 0.12 : speed); let n = 0; while (acc >= DT && n < 12) { step(G); acc -= DT; n++; } if (n === 12) acc = 0;
+      acc += el * (G.prompts.length ? 0.12 : speed) * (now < show.slowTo ? 0.3 : 1); let n = 0; while (acc >= DT && n < 12) { step(G); acc -= DT; n++; } if (n === 12) acc = 0;
     }
+    for (const f of G.FX) { if ((f.k !== 'dodge' && f.k !== 'block') || show.seen.has(f)) continue; show.seen.add(f);
+      const u = G.byId.get(f.r); if (!u) continue;
+      if (!G.arena || (show.said.get(u.id) ?? 0) > now) f.s = ''; else show.said.set(u.id, now + 700); // one word at a time per suit
+      if (f.k === 'dodge') { const dx = f.x - f.x2, dy = f.y - f.y2, d = Math.hypot(dx, dy) || 1, side = (f.r + Math.floor(now / 500)) % 2 ? 1 : -1, amp = [6, 9, 8, 7, 3, 3][u.human] ?? 6; show.off.set(u.id, { dx: (-dy / d) * side * amp, dy: (dx / d) * side * amp, t: now + 350 }); } }
+    if (G.arena) arenaShow(now, el);
     if (G.over) finish();
     draw();
     if (now - lastUI > 200) { lastUI = now; hud(); }

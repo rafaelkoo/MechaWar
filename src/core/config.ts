@@ -20,6 +20,14 @@ export class RNG {
 
 /** Stat-vs-stat contest: the gap between attack and defence scores gives the chance (1%..99%). */
 export const curve = (gap: number): number => Math.min(0.99, Math.max(0.01, 1 / (1 + Math.exp(-gap / 2))));
+/** What kind of human a pilot is, by their Reaction unless set: the type decides how they look when they get out of the way of a shot. */
+export const HUMAN = {
+  names: ['Natural', 'Enhanced', 'Coordinator', 'Awakened', 'Innovator', 'True Innovator'],
+  /** The Reaction a pilot needs for each type (Natural below the first). */ at: [11, 13, 15, 17, 20],
+  dodge: ['Swerve', 'Forced turn', 'Reflex roll', 'Foresight', 'Read through', 'Read through'],
+  how: ['moves out of the line in time, by plain skill', 'yanks the suit aside harder than a body should take', 'rolls clear on reflexes no ordinary pilot has', 'is already moving before the shot is fired', 'barely moves: they read where the shot will go and let it pass', 'barely moves: they read where the shot will go and let it pass'],
+};
+export const humanOf = (re: number) => HUMAN.at.filter(x => re >= x).length;
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 
 export const FRAMES = {

@@ -1,9 +1,13 @@
-# Mecha War: art wanted for the new gear (16 Dec 2026, v0.0.013)
+# Mecha War: art wanted for the new gear (16 Dec 2026, updated 17 Dec, v0.0.022)
 
 For Gemini (or anyone making pictures). Each picture shows in the Hangar's part list, the gear strip under the suit, and the shop and store rows.
 
+## Still wanted (17 Dec)
+Done already: `w-rifle`, `w-mg`, `w-gat`, `w-bazooka`, `w-snp`, `w-art`, `w-mlr`, `w-saber`, `w-axe`, `w-claw`, `part-head`, `part-gen`, `part-legs`.
+**Still missing, most wanted first:** `bp-wir`, `bp-bom`, `bp-vol`, `bp-fin`, `bp-swd`, `bp-map`, `bp-sat`, `w-lbc`. Then, if there is time: `bp-drn`, `bp-fng`, `bp-bit`, `bp-grd`, `bp-tal`.
+
 ## How to hand them in
-- One square picture per item, **1:1**, at least 512 × 512. They are shrunk to 256 × 256 JPG before they go in the game.
+- One square picture per item, **1:1**. **Commit them at 256 × 256 JPG, quality about 85 (10–20 KB each).** They show as 30–46 px icons, so a 1024 px picture only makes the page slow on a phone. Keep any big originals out of `src/` (put them in `Old Data/` if you want them kept).
 - Put them in `src/assets/gear/` with **exactly** the file name in the table. The game finds them by name; nothing else to change.
 - Backpacks are `bp-<id>.jpg`, hand weapons are `w-<id>.jpg`.
 - **Original designs only.** No real logos, no lettering, no names or marks from any anime or game. The ideas below come from the logic of mecha shows (remote pods, fin barriers, satellite cannons); the look must be our own.

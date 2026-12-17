@@ -139,7 +139,13 @@ export interface HeroSpec {
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }
 export interface SquadDef { ref: string; name: string; variant: VarKey; suits: number; rank: number; /** Highest level and stat limit this squad can reach (more with the Veteran cadre). */ maxRank?: number; statCap?: number; elite?: Commander | null; ai: boolean; aggr: number; gen?: number; xp?: number; gains?: (keyof Stats)[]; grow?: Stats; x?: number; y?: number; /** A unit of the swarm: light, fast, never breaks. */ swarm?: boolean }
+/** A legend of the Legends' Arena: their signature move and what makes them more than their suit. */
+export interface LegendSpec {
+  id: string; move: string; /** The move's name, called out on the field. */ call: string; col: string; /** Seconds between moves, and before the first. */ cd: number; first: number;
+  /** Suit health ×, attack and defence added, fire rate ×, move speed ×, cooldown × (bond buffs land here too). */ hp: number; att: number; def: number; rof: number; spd: number; cdm: number;
+}
 export interface HeroDef {
+  /** A legend of the Legends' Arena. */ legend?: LegendSpec;
   /** How far above the usual stat limit (10, Legend 14 for yours) this pilot can grow: Beyond the limit. */ over?: number;
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;

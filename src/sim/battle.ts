@@ -1,7 +1,7 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
 import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
-import type { ArmyDef, BattleResult, Duel, HeroDef, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
+import type { ArmyDef, BattleResult, Duel, HeroDef, LegendSpec, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, TOUGH_HP, VAR_GROW, allocate, newGrow, squadStats, typicalGains } from '../core/levels';
@@ -14,8 +14,10 @@ export interface Pod { x: number; y: number; t: Unit | null; w: string; gone?: b
 export interface Pile { x: number; y: number; loot: Loot; taken: boolean; by: number; prog: number; glint: boolean }
 export interface CP { x: number; y: number; owner: -1 | 0 | 1; prog: number }
 export interface Prompt { hero: Unit; target: Unit; chase: boolean; reason: string; t: number }
-export interface Fx { k: 'shot' | 'slash' | 'boom' | 'mark' | 'txt' | 'trail'; x: number; y: number; x2: number; y2: number; r: number; s: string; col: string; ttl: number; max: number }
+export interface Fx { k: 'shot' | 'slash' | 'boom' | 'mark' | 'txt' | 'trail' | 'ring' | 'call'; x: number; y: number; x2: number; y2: number; r: number; s: string; col: string; ttl: number; max: number }
 export interface Unit {
+  /** A legend of the Legends' Arena: their move's state (time left, cooldown, the target it is on, a counter and who it has struck). */ leg: (LegendSpec & { cdT: number; t: number; tgt: Unit | null; k: number; fac: number; hit: number[]; done: boolean }) | null;
+  /** Remote pods held back for this long (a psycho wave, a beast's field). */ podOffT: number;
   id: number; side: Side; type: UType; name: string; role: string; ref: string; kind: string; sqRank: number; /** A squad's highest level and stat limit. */ sqMax: number; sqCap: number; /** A pilot's stat limit above the usual (Beyond the limit). */ over: number;
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
   rad: number; speed: number; boost: number; moving: boolean; wp: WInst[]; arm: number; tier: number; mob: number; st: Stats; rank: number;
@@ -46,11 +48,13 @@ export interface BattleSetup {
   seed: number; terrain: Terrain; type: MType; armies: [ArmyDef, ArmyDef]; cps?: [number, number][]; piles?: { x: number; y: number; loot: Loot }[];
   events?: { t: number; army: ArmyDef; msg: string; side?: Side; edge?: 'top' | 'bottom' }[]; fx?: boolean; cmdAI?: [boolean, boolean]; smart?: [boolean, boolean]; stance?: [Stance, Stance]; skipDeploy?: boolean; holdT?: number;
   /** The swarm battle: the enemy side is the core and endless waves. `breaker` is the ace the AI sends into the core. */ swarm?: { breaker: string };
+  /** The Legends' Arena: aces only, no ships; decided on health left when time runs out. */ arena?: boolean;
 }
 export interface Battle {
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
   over: { outcome: BattleResult['outcome']; why: string } | null; stance: Stance[]; cmdAI: boolean[]; smart: boolean[]; cmdT: number; visT: number;
   /** The swarm battle: seconds at the core so far, waves sent, when the next comes, the ace the AI sends in. */ swarm?: { prog: number; wave: number; next: number; by: string; told: boolean; downed: number; open: boolean; turned: string[]; spent: string[]; cnt: number; str: number; openAt: number };
+  /** The Legends' Arena, and the share of damage that reaches a legend (more legends together each take more). */ arena?: boolean; legTake: number;
   guards: number; /** Resonance fields opened in this battle (a quick check before looking for one). */ rsOn: number; capPlan: number[]; msgs: { s: string; t: number }[]; prompts: Prompt[]; cps: CP[]; score: [number, number]; piles: Pile[]; banked: Loot[];
   events: { t: number; army: ArmyDef; msg: string; side?: Side; edge?: 'top' | 'bottom' }[]; duels: Duel[]; blocks: number[][]; holdT: number; limit: number;
 }
@@ -91,7 +95,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, pods: [], fin: false, finT: 0, finCd: 0, snT: 0, wide: null, wideCd: 0, wideN: 0, satT: 0, satAng: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
-    load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
+    leg: null, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
 }
@@ -118,7 +122,9 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
     ability: sp.abLvl > 0 ? sp.ability : null, abLvl: sp.abLvl, lim: !!sp.limiter, od: (sp.sgen ?? 0) >= OVERDRIVE.gen, nl: (sp.sgen ?? 0) >= NEURAL.gen, aw: (sp.sgen ?? 0) >= AWAKEN.gen, rs: (sp.sgen ?? 0) >= RESONANCE.gen, swp: (sp.sgen ?? 0) >= SWEEP.gen, grudge: d.grudge, fear: d.fear, adapted: d.adapted, tri: d.tri, traits: d.traits, ai: d.ai, aggr: d.aggr, pursuit: d.pursuit,
     rival: d.rival, over: d.over ?? 0, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
-  u.gen = sp.sgen ?? u.gen; u.fin = !!sp.fin; u.wide = sp.wide ?? null; u.wideN = sp.wide === 'map' ? MAP.uses : sp.wide === 'sat' ? 1 : 0; u.wideCd = sp.wide === 'map' ? MAP.first : SAT.first;
+  u.gen = sp.sgen ?? u.gen;
+  if (d.legend) { const L = d.legend; u.leg = { ...L, cdT: L.first, t: 0, tgt: null, k: 0, fac: 1, hit: [], done: false }; u.max = u.max0 = Math.round(u.max * L.hp); u.hp = Math.max(1, u.max * d.hpPct); u.speed *= L.spd; u.boost *= L.spd; }
+  u.fin = !!sp.fin; u.wide = sp.wide ?? null; u.wideN = sp.wide === 'map' ? MAP.uses : sp.wide === 'sat' ? 1 : 0; u.wideCd = sp.wide === 'map' ? MAP.first : SAT.first;
   for (const ws of sp.weapons) { const w = WEAPONS[ws.id]; for (let i = 0; i < (w.pods ?? 0); i++) u.pods.push({ x, y, t: null, w: w.id }); }
   u.wp = sp.weapons.map(ws => { const w = WEAPONS[ws.id], t = WEAPON_TIER[ws.tier]!, tr = d.tri[w.method] || 0; return wi(w, 1, t.dmg * (tr >= 1 ? 1.15 : 1), t.att + (tr >= 1 ? 1 : 0), tr >= 2 ? 2 : 0); });
   if (d.held) { u.state = 'docked'; u.held = true; }
@@ -152,7 +158,7 @@ export function createBattle(s: BattleSetup): Battle {
   // stance, cmdAI and smart carry a third entry for the third force: no commander, always attacking
   const G: Battle = {
     t: 0, nid: 0, rng: new RNG(s.seed), U: [], byId: new Map(), FX: [], fx: s.fx ?? false, terr: s.terrain, type: s.type, phase: s.skipDeploy ? 'fight' : 'deploy', over: null,
-    stance: [...(s.stance ?? ['advance', 'advance']), 'allout'], cmdAI: [...(s.cmdAI ?? [false, true]), false], smart: [...(s.smart ?? [true, true]), true], cmdT: 0, visT: 0, guards: 0, rsOn: 0, capPlan: [-1, -1, -1], msgs: [], prompts: [],
+    stance: [...(s.stance ?? ['advance', 'advance']), 'allout'], cmdAI: [...(s.cmdAI ?? [false, true]), false], smart: [...(s.smart ?? [true, true]), true], cmdT: 0, visT: 0, guards: 0, rsOn: 0, legTake: 1, capPlan: [-1, -1, -1], msgs: [], prompts: [],
     cps: (s.cps ?? []).map(c => ({ x: c[0], y: c[1], owner: -1, prog: 0 })), score: [0, 0],
     piles: (s.piles ?? []).map(p => ({ ...p, taken: false, by: 0, prog: 0, glint: false })), banked: [],
     events: [...(s.events ?? [])].sort((a, b) => a.t - b.t), duels: [], blocks: [[], [], []], holdT: s.holdT ?? RULES.holdT, limit: s.type === 'scrap' ? RULES.scrapT : RULES.limit,
@@ -163,6 +169,7 @@ export function createBattle(s: BattleSetup): Battle {
     placeArmy(G, side, a);
     for (const t of a.turrets ?? []) mkTurret(G, t[0], t[1]);
   }
+  if (s.arena) { G.arena = true; G.limit = LEG_LIMIT; G.legTake = LEG_TAKE * (1 + LEG_TEAM * (G.U.filter(u => u.leg).length - 1)); }
   if (s.swarm) { // the enemy has no army of its own: a core that cannot move, and the waves that come out of it
     const core = G.U.find(u => u.type === 'ship' && u.side === 1) ?? mkShip(G, 1);
     Object.assign(core, { speed: 0, beam: null, name: 'The core', hp: SWARM.coreHp, max: SWARM.coreHp, arm: SWARM.coreArm, rad: SWARM.coreR, x: W - 90, y: H / 2, sight: 220 });
@@ -177,6 +184,7 @@ export function startFight(G: Battle) { G.phase = 'fight'; for (const u of G.U) 
 
 /* ---------- sight ---------- */
 function updVis(G: Battle) {
+  if (G.arena) { for (const u of G.U) u.vis = [true, true, true]; return; } // a duel in the open: everyone sees everyone
   const T = G.terr, third = G.U.some(w => w.side === 2); // without a third force on the field nobody needs to be seen by it
   for (const u of G.U) {
     if (u.type === 'ship') continue;
@@ -231,6 +239,7 @@ export function attScore(G: Battle, a: Unit, x: WInst, t: Unit): number {
     if (a.limT > 0) s += LIMITER.att; else if (a.limX > 0) s -= LIMITER.xAtt;
     if (a.awT > 0) s += AWAKEN.att;
     s += neural(a);
+    if (a.leg) s += a.leg.att + (a.leg.t > 0 && a.leg.move === 'beast' ? 3 : 0);
     if (w.method === 'sniper' && (a.tri.sniper || 0) >= 2 && a.firedT <= 0) s += 6; // tailor-made rifle: the first shot from a quiet gun
     if (w.method === 'artillery' && (a.tri.artillery || 0) >= 2) s += 1;
   }
@@ -238,7 +247,7 @@ export function attScore(G: Battle, a: Unit, x: WInst, t: Unit): number {
 }
 export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon, src: { x: number; y: number } = a): number {
   if (t.type === 'ship' || t.type === 'turret') return 0;
-  let d = t.st.re + t.mob + t.defMod;
+  let d = t.st.re + (a.leg ? Math.ceil(t.mob / 2) : t.mob) + t.defMod; // a legend reads how a suit moves: half its mobility counts against them
   if (t.passT > 0 && !w.melee) d += RULES.passDef; // hard to track while it is dashing through
   if (!w.melee && inForest(G.terr, t.x, t.y)) d += 2;
   if (t.shield && (t.shieldAll || flankOf(src, t) === 0)) d += 2;
@@ -250,6 +259,7 @@ export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon, src: { x: numbe
     if (t.odT > 0) d += OVERDRIVE.def;
     if (t.awT > 0) d += AWAKEN.def;
     d += neural(t);
+    if (t.leg) d += t.leg.def + (t.leg.t > 0 && (t.leg.move === 'insight' || t.leg.move === 'phantom') ? 40 : t.leg.t > 0 && t.leg.move === 'beast' ? 2 : 0);
     if (t.traits.includes('Survivor') && t.hp < t.max / 2) d += 1;
   }
   if (t.adapted.includes(w.method)) d += 2;
@@ -274,7 +284,7 @@ function duel(G: Battle, win: Unit, lose: Unit, method: Method, kind: Duel['kind
 function moraleAll(G: Battle, side: Side, d: number) { for (const u of G.U) if (u.side === side && u.type === 'sq' && alive(u)) u.morale = clamp(u.morale + d, 0, 100); }
 function heroDown(G: Battle, t: Unit, a: Unit, dmg: number, w: Weapon) {
   t.dead = true; t.hp = 0; t.chase = null;
-  const out = G.rng.next() < curve(RULES.ejectBase + t.rank + (t.traits.includes('Unkillable') ? 2 : 0) + t.fate - (4 + Math.min(4, dmg / 25)));
+  const out = G.arena || G.rng.next() < curve(RULES.ejectBase + t.rank + (t.traits.includes('Unkillable') ? 2 : 0) + t.fate - (4 + Math.min(4, dmg / 25))); // the arena is a duel of honour: everyone ejects
   t.ejected = out; t.kia = !out; t.downBy = a.side;
   fx(G, { k: 'boom', x: t.x, y: t.y, r: 16, ttl: 0.7 });
   msg(G, `${t.name} was shot down — ${out ? 'the pilot ejected' : 'no ejection seen'}`);
@@ -317,6 +327,7 @@ function applyDamage(G: Battle, t: Unit, dmg: number, a: Unit, w: Weapon, rand: 
     return;
   }
   if (t.type === 'turret') { t.hp -= dmg; if (t.hp <= 0) { t.dead = true; fx(G, { k: 'boom', x: t.x, y: t.y, r: 8, ttl: 0.6 }); credit(G, a, t, 1); } return; }
+  if (t.leg) dmg *= G.legTake; // a legend reads the blow coming and rolls with it
   if (t.type === 'hero') { t.hp -= dmg; t.rec.minHp = Math.min(t.rec.minHp, Math.max(0, t.hp) / t.max); if (t.hp <= 0) heroDown(G, t, a, dmg, w); return; }
   const al = t.suits.filter(s => !s.dead); if (!al.length) return;
   const s = rand ? al[G.rng.int(al.length)] : al.reduce((m, q) => (q.hp < m.hp ? q : m));
@@ -394,7 +405,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     a.shots++;
     const sig = w.method === 'rifle' && (a.tri.rifle || 0) >= 2 && a.shots % 4 === 0;
     const wa = (w.melee ? a.st.me : a.st.sh) + w.prec + x.prec + (!w.melee && a.traits.includes('Marksman') ? 1 : 0);
-    if (opt.weak || sig || G.rng.next() < curve(wa - (t.tier * 2 + t.st.re / 2))) {
+    if (opt.weak || sig || (a.leg?.move === 'insight' && a.leg.t > 0) || G.rng.next() < curve(wa - (t.tier * 2 + t.st.re / 2))) {
       weak = true;
       const r = G.rng.next(); let lab: string;
       if (r < 0.15 && a.rank >= 4 && !opt.weak) { mult *= 2; lab = 'GENERATOR'; if (G.rng.chance(0.4)) t.stunT = 2; }
@@ -474,6 +485,7 @@ function fireLock(G: Battle, a: Unit, x: WInst) {
   if (w.focus) { const cost = w.focus * (a.lockB > 0 ? RULES.lockFrame : 1); n = Math.max(1, Math.min(n, 1 + Math.floor(Math.max(0, a.focus - a.maxF * RULES.lockKeep) / cost))); a.focus -= (n - 1) * cost; } // a Multi-lock frame's own lock computer halves the strain
   x.carry -= 1; if (!w.spend) x.ammo--; a.heat += w.heat; a.firedT = 5; a.locked = ts.slice(0, n); a.lockT = G.t;
   if (!w.pods) { for (let i = 0, m = Math.max(w.salvo || 1, n); i < m; i++) { const t = ts[i % n]; if (targetable(t)) shoot(G, a, x, t); } return; }
+  if (a.podOffT > 0) return; // pods held back: they circle the suit and do not fire
   // Remote pods: each fires from where it is, at the target it was sent to.
   const mine = a.pods.filter(p => p.w === w.id && !p.gone); if (!mine.length) return;
   if (w.volley && (x.volT ?? 0) <= 0 && targetable(ts[0])) { // every pod at once, at one target
@@ -494,7 +506,7 @@ const podReach = (w: Weapon) => (w.id === 'fang' || w.id === 'sword' || w.id ===
  * Their shots come from there, so they pass a front shield and, against squads, count as flank fire.
  */
 function podTick(G: Battle, h: Unit) {
-  const live = h.pods.filter(p => !p.gone), busy = G.t - h.lockT < 2.5 && h.state === 'idle' && h.finT <= 0;
+  const live = h.pods.filter(p => !p.gone), busy = G.t - h.lockT < 2.5 && h.state === 'idle' && h.finT <= 0 && h.podOffT <= 0;
   const byW = new Map<string, Pod[]>(); for (const p of live) { const l = byW.get(p.w) ?? []; l.push(p); byW.set(p.w, l); }
   for (const x of h.wp) if (x.volT && x.volT > 0) x.volT -= DT;
   for (const [wid, ps] of byW) {
@@ -564,7 +576,7 @@ function satFire(G: Battle, u: Unit) {
   u.firedT = 5; msg(G, `${u.name} fires the satellite cannon`);
 }
 function fire(G: Battle, a: Unit) {
-  if (!targetable(a) || a.routing || a.stunT > 0 || a.silT > 0 || (a.type === 'turret' && !a.awake) || (a.abOn && a.ability === 'transform')) return;
+  if (!targetable(a) || a.routing || a.stunT > 0 || (a.silT > 0 && !a.leg) || (a.type === 'turret' && !a.awake) || (a.abOn && a.ability === 'transform')) return;
   const unit = a.type === 'sq' || a.type === 'hero';
   if (unit) a.engaged = engagedBy(G, a);
   if (a.type === 'ship') { shipGuns(G, a); return; }
@@ -877,6 +889,8 @@ function heroTick(G: Battle, h: Unit) {
   if (h.finCd > 0) h.finCd -= DT; if (h.wideCd > 0) h.wideCd -= DT;
   if (h.fin) finTick(G, h);
   if (h.satT > 0 && (h.satT -= DT) <= 0) { h.satT = 0; satFire(G, h); }
+  if (h.podOffT > 0) h.podOffT -= DT;
+  if (h.leg) legendTick(G, h);
   if (h.pods.length) podTick(G, h);
   if (h.odCd > 0) h.odCd -= DT; if (h.odX > 0) h.odX -= DT; if (h.awT > 0) h.awT -= DT;
   if (h.odT > 0) { h.heat = 0; h.hot = false; if ((h.odT -= DT) <= 0) { h.odT = 0; h.odX = OVERDRIVE.after; h.focus = Math.min(h.focus, h.maxF * OVERDRIVE.focus); fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE SPENT', ttl: 1.2, col: '#fb923c' }); } }
@@ -904,7 +918,7 @@ function heroTick(G: Battle, h: Unit) {
 
 /* ---------- hero abilities ---------- */
 /** How much faster weapons fire under overdrive: Gen 10 (the suits that carry the sweep beam) runs it at full power. */
-const odRof = (a: Unit) => (a.odT > 0 ? (a.swp ? OVERDRIVE.top.rof : OVERDRIVE.rof) : 1);
+const odRof = (a: Unit) => (a.odT > 0 ? (a.swp ? OVERDRIVE.top.rof : OVERDRIVE.rof) : 1) * (a.leg ? a.leg.rof : 1);
 /** Overdrive (Gen 7 and later): far faster, firing faster and hard to hit for a few seconds, then the pilot's Focus is spent. */
 export function useOverdrive(G: Battle, h: Unit): boolean {
   if (!h.od || h.odCd > 0 || h.odT > 0 || h.odX > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
@@ -1142,6 +1156,12 @@ function checkEnd(G: Battle) {
     if (G.t >= G.limit) end(G, 'lose', 'the swarm wore your army down');
     return;
   }
+  if (G.arena) {
+    if (!hasForce(G, 0)) return end(G, 'lose', 'every ace of yours was shot down');
+    if (!hasForce(G, 1)) return end(G, 'win', 'every legend was shot down');
+    if (G.t >= G.limit) { const left = (sd: Side) => G.U.filter(u => u.side === sd && u.type === 'hero').reduce((n, u) => n + (u.dead || u.gone ? 0 : Math.max(0, u.hp) / u.max), 0); const a = left(0), b = left(1); end(G, a > b ? 'win' : 'lose', 'time ran out: the side with more strength left takes it'); }
+    return;
+  }
   if (s0 && s0.hp <= 0) return end(G, 'lose', 'your mothership was destroyed');
   if (!hasForce(G, 0)) return end(G, 'lose', 'all your units were destroyed or routed');
   if (G.type === 'scrap') {
@@ -1182,6 +1202,83 @@ export function step(G: Battle) {
   for (const p of [...G.prompts]) if (G.t - p.t > RULES.promptT) resolvePrompt(G, p, 'auto');
   for (let i = G.FX.length - 1; i >= 0; i--) if ((G.FX[i].ttl -= DT) <= 0) G.FX.splice(i, 1);
   checkEnd(G);
+}
+
+
+/* ---------- legends (the Legends' Arena) ---------- */
+/** How long an arena fight runs before the side with more strength left takes it. */
+export const LEG_LIMIT = 300;
+/** Share of the damage that reaches a legend. */
+export const LEG_TAKE = 0.3;
+/** Each legend beyond the first raises that share by this much: together they cover each other, so each one is made easier to bring down. */
+export const LEG_TEAM = 0.4;
+const LEGW: Weapon = { ...WEAPONS.saber, n: 'Signature move', method: 'melee' };
+const foesOf = (G: Battle, h: Unit) => G.U.filter(e => e.side !== h.side && (e.type === 'hero' || e.type === 'sq') && targetable(e));
+const meleeOf = (h: Unit) => h.wp.find(x => x.w.melee) ?? h.wp[0];
+const gunOf = (h: Unit) => h.wp.filter(x => !x.w.melee && !x.w.lock && !x.w.pods).sort((a, b) => b.w.rng - a.w.rng)[0] ?? h.wp[0];
+/** Move the suit next to `t`, on the side away from where it came from, leaving a streak. */
+function blinkTo(G: Battle, h: Unit, t: Unit, gap = 12, behind = true) {
+  const dx = t.x - h.x, dy = t.y - h.y, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d, k = behind ? 1 : -1;
+  const nx = clamp(t.x + ux * gap * k, 8, W - 8), ny = clamp(t.y + uy * gap * k, 8, H - 8);
+  if (G.fx) fx(G, { k: 'trail', x: h.x, y: h.y, x2: nx, y2: ny, ttl: 0.6, col: h.leg!.col });
+  h.x = h.tx = h.ax = nx; h.y = h.ty = h.ay = ny; h.tfx = -ux * k; h.tfy = -uy * k;
+}
+function callOut(G: Battle, h: Unit, r = 30) {
+  const L = h.leg!; msg(G, `${h.name}: ${L.call}`);
+  if (G.fx) { fx(G, { k: 'call', x: h.x, y: h.y, s: L.call, col: L.col, ttl: 1.8 }); fx(G, { k: 'ring', x: h.x, y: h.y, r, col: L.col, ttl: 0.9 }); fx(G, { k: 'txt', x: h.x, y: h.y, s: L.call, ttl: 1.4, col: L.col }); }
+}
+/** Strike `t` with the move: `n` blows of the weapon, each a weak-point hit. */
+function strike(G: Battle, h: Unit, x: WInst, t: Unit, n: number, mult: number) { for (let i = 0; i < n && targetable(t); i++) shoot(G, h, x, t, { weak: true, mult }); }
+function legendTick(G: Battle, h: Unit) {
+  const L = h.leg!;
+  if (L.cdT > 0) L.cdT -= DT;
+  if (L.move === 'buster' && !L.done && h.hp < h.max * 0.12 && targetable(h)) { // the lone soldier takes the enemy with them
+    L.done = true; callOut(G, h, 60); L.call = 'Self-destruct';
+    for (const e of foesOf(G, h)) if (d2(e, h) < 60) for (let i = 0; i < 3 && alive(e); i++) applyDamage(G, e, 220, h, LEGW, false);
+    if (G.fx) fx(G, { k: 'boom', x: h.x, y: h.y, r: 60, ttl: 1.4 });
+    h.hp = 0; h.dead = true; h.kia = false; h.ejected = true; return;
+  }
+  if (L.t > 0) { legendHold(G, h); return; }
+  if (L.cdT > 0 || h.state !== 'idle' || h.stunT > 0 || h.snT > 0 || !targetable(h)) return;
+  const foes = foesOf(G, h); if (!foes.length) return;
+  const near = foes.reduce((m, e) => (d2(e, h) < d2(m, h) ? e : m)), dn = d2(near, h);
+  const t = h.target && targetable(h.target) && h.target.side !== h.side ? h.target : near, dt = d2(t, h);
+  const go = () => { L.cdT = L.cd * L.cdm; callOut(G, h); };
+  switch (L.move) {
+    case 'insight': if (h.underT < 1.5 && dn < 260) { go(); L.t = 6; } break;
+    case 'comet': if (dt < 280) { go(); L.t = 5; L.tgt = t; L.hit = []; L.fac = 2.4; h.speed *= L.fac; h.boost *= L.fac; } break;
+    case 'allrange': { const ps = h.pods.filter(p => !p.gone); if (ps.length && dt < 170) { go(); ps.forEach((p, i) => { const ang = (i * 2 * Math.PI) / ps.length, x = h.wp.find(q => q.w.id === p.w); p.x = t.x + Math.cos(ang) * 22; p.y = t.y + Math.sin(ang) * 22; if (x && targetable(t)) { shoot(G, h, x, t, { weak: true, from: p, mult: 1.4 }); if (G.fx) fx(G, { k: 'trail', x: p.x, y: p.y, x2: t.x, y2: t.y, ttl: 0.5, col: L.col }); } }); } break; }
+    case 'disarm': { const ts = foes.filter(e => d2(e, h) < 230).slice(0, 6); if (ts.length) { go(); const x = gunOf(h); for (const e of ts) { if (G.fx) fx(G, { k: 'trail', x: h.x, y: h.y, x2: e.x, y2: e.y, ttl: 0.6, col: L.col }); strike(G, h, x, e, 2, 1.3); e.silT = Math.max(e.silT, 4); } } break; }
+    case 'quantum': if (dt < 320) { go(); blinkTo(G, h, t); strike(G, h, meleeOf(h), t, 3, 1.25); } break;
+    case 'snipe': { const x = gunOf(h); if (dt < x.w.rng + 20) { go(); if (G.fx) fx(G, { k: 'trail', x: h.x, y: h.y, x2: t.x, y2: t.y, ttl: 0.7, col: L.col }); strike(G, h, x, t, 3, 1.3); } break; }
+    case 'hunt': { const prey = foes.filter(e => d2(e, h) < 320).sort((a, b) => a.hp / a.max - b.hp / b.max)[0]; if (prey) { go(); if (h.lim && h.limCd <= 0) useLimiter(G, h); blinkTo(G, h, prey, 10, false); strike(G, h, meleeOf(h), prey, 3, 1.2); const tail = h.wp.find(q => q.w.id === 'tail'); if (tail) strike(G, h, tail, prey, 2, 1); } break; }
+    case 'buster': if (dt < 520) { go(); beamFireAt(G, h, { dmg: 260, range: 520, width: 24 }, Math.atan2(t.y - h.y, t.x - h.x), 0, 'Twin buster'); } break;
+    case 'moongate': if (dt < 850) { go(); L.t = 3; L.tgt = t; if (G.fx) fx(G, { k: 'ring', x: h.x, y: h.y, r: 50, col: L.col, ttl: 3 }); } break;
+    case 'palm': if (dt < 220) { go(); blinkTo(G, h, t, 9, false); L.t = 2.5; L.tgt = t; t.snT = Math.max(t.snT, 2.5); } break;
+    case 'rush': if (dt < 280) { go(); const dx = t.x - h.x, dy = t.y - h.y, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d, len = d + 80, x0 = h.x, y0 = h.y, m = meleeOf(h);
+      for (const e of foes) { const rx = e.x - x0, ry = e.y - y0, along = rx * ux + ry * uy, off = Math.abs(rx * uy - ry * ux); if (along > 0 && along < len && off < 16 + e.rad) { strike(G, h, m, e, 2, 1.6); e.stunT = Math.max(e.stunT, 1); } }
+      const nx = clamp(x0 + ux * len, 8, W - 8), ny = clamp(y0 + uy * len, 8, H - 8); if (G.fx) fx(G, { k: 'trail', x: x0, y: y0, x2: nx, y2: ny, ttl: 0.7, col: L.col }); h.x = h.tx = h.ax = nx; h.y = h.ty = h.ay = ny; } break;
+    case 'boomerang': if (dt < 150) { go(); if (G.fx) fx(G, { k: 'trail', x: h.x, y: h.y, x2: t.x, y2: t.y, ttl: 0.5, col: L.col }); strike(G, h, meleeOf(h), t, 1, 1.6); t.snT = Math.max(t.snT, 1.5); L.t = 1; L.tgt = t; } break;
+    case 'psywave': { const ts = foes.filter(e => d2(e, h) < 140); if (ts.length) { go(); if (G.fx) fx(G, { k: 'ring', x: h.x, y: h.y, r: 140, col: L.col, ttl: 1.2 }); for (const e of ts) { applyDamage(G, e, 110, h, LEGW, false); const dx = e.x - h.x, dy = e.y - h.y, d = hyp(dx, dy) || 1; e.x = e.tx = clamp(e.x + (dx / d) * 60, 8, W - 8); e.y = e.ty = clamp(e.y + (dy / d) * 60, 8, H - 8); e.stunT = Math.max(e.stunT, 2); e.podOffT = Math.max(e.podOffT, 8); } } break; }
+    case 'beast': if (dn < 300) { go(); L.t = 10; L.fac = 1.4; h.speed *= L.fac; h.boost *= L.fac; } break;
+    case 'phantom': if (h.underT < 1.5 || dn < 120) { go(); L.t = 4; L.tgt = t; } break;
+    case 'moth': { const ts = foes.filter(e => d2(e, h) < 150); if (ts.length) { go(); if (G.fx) fx(G, { k: 'ring', x: h.x, y: h.y, r: 150, col: L.col, ttl: 6 }); L.t = 6; L.hit = ts.map(e => e.id); for (const e of ts) { e.silT = Math.max(e.silT, 6); e.podOffT = Math.max(e.podOffT, 6); } } break; }
+  }
+}
+/** A move that lasts: what it does each moment, and how it ends. */
+function legendHold(G: Battle, h: Unit) {
+  const L = h.leg!, t = L.tgt; L.t -= DT;
+  const ending = L.t <= 0;
+  switch (L.move) {
+    case 'comet': if (t && targetable(t)) { goTo(h, t.x, t.y); if (!L.hit.includes(t.id) && d2(h, t) < 18) { L.hit.push(t.id); strike(G, h, meleeOf(h), t, 2, 1.5); t.stunT = Math.max(t.stunT, 2); if (G.fx) fx(G, { k: 'ring', x: t.x, y: t.y, r: 20, col: L.col, ttl: 0.5 }); } } if (ending) { h.speed /= L.fac; h.boost /= L.fac; L.fac = 1; } break;
+    case 'beast': for (const e of foesOf(G, h)) if (d2(e, h) < 260) e.podOffT = Math.max(e.podOffT, 0.3); if (ending) { h.speed /= L.fac; h.boost /= L.fac; L.fac = 1; } break;
+    case 'moongate': h.tx = h.x; h.ty = h.y; if (ending) { const aim = t && targetable(t) ? t : foesOf(G, h)[0]; if (aim) beamFireAt(G, h, { dmg: 700, range: 900, width: 38 }, Math.atan2(aim.y - h.y, aim.x - h.x), 0, 'Moon gate'); } break;
+    case 'palm': if (t && targetable(t)) { blinkTo(G, h, t, 9, false); applyDamage(G, t, (meleeOf(h).w.dmg * meleeOf(h).dmg * 1.8) * DT, h, LEGW, false); if (ending) { applyDamage(G, t, meleeOf(h).w.dmg * 3, h, LEGW, false); if (G.fx) fx(G, { k: 'boom', x: t.x, y: t.y, r: 26, ttl: 1 }); } } break;
+    case 'boomerang': if (ending && t && targetable(t)) { if (G.fx) fx(G, { k: 'trail', x: t.x, y: t.y, x2: h.x, y2: h.y, ttl: 0.5, col: L.col }); strike(G, h, meleeOf(h), t, 1, 1.6); } break;
+    case 'phantom': if (G.fx && G.rng.chance(DT * 4)) fx(G, { k: 'trail', x: h.x, y: h.y, x2: h.x - h.fx * 14, y2: h.y - h.fy * 14, ttl: 0.6, col: L.col }); if (ending) { const n = foesOf(G, h).sort((a, b) => d2(a, h) - d2(b, h))[0]; if (n && d2(n, h) < 160) { blinkTo(G, h, n, 9, false); strike(G, h, meleeOf(h), n, 1, 2.6); if (G.fx) fx(G, { k: 'boom', x: n.x, y: n.y, r: 22, ttl: 0.8 }); } } break;
+    case 'moth': for (const e of G.U) if (L.hit.includes(e.id) && targetable(e) && d2(e, h) < 170) applyDamage(G, e, 45 * DT, h, LEGW, false); break;
+  }
+  if (ending) { L.t = 0; L.tgt = null; }
 }
 
 /* ---------- player orders ---------- */

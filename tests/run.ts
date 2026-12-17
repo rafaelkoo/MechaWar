@@ -3,6 +3,7 @@ import { DT, RNG, RULES } from '../src/core/config';
 import type { ArmyDef, BattleResult, Campaign, Life, Mission, SquadDef, VarKey } from '../src/core/types';
 import { RICH, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, aceMods, gainTalent, gift, giftOf, inherit, leadFate, leadMods, lifeRecord, lifeTitle, mentorOffers, mentorTeachCap, newLead, talentOffer, teach } from '../src/campaign/life';
 import { createBattle, result, step } from '../src/sim/battle';
+import { LEGENDS, arenaSetup, bondsOf } from '../src/campaign/legends';
 import { RUN_PTS } from '../src/campaign/meta';
 import { genTerrain } from '../src/sim/terrain';
 import { heroDef, newCampaign, newHero, recordEffects } from '../src/campaign/state';
@@ -1118,4 +1119,26 @@ import { SQ_GEN_MAX, SQUAD_RANK_XP as SRX, WAR as WR } from '../src/core/config'
   c.rep = 6; genBoard(c); const m = c.board.find(x => x.type === 'assault') ?? c.board[1]; const s = buildSetup(c, m, { squads: [], heroes: [h.id] });
   if (s.armies[0].heroes[0].over !== 4) throw new Error('the limit should go into battle');
   console.log(`stat limit: a Legend with Beyond the limit 4 reaches ${h.pilot.stats.pi}`);
+}
+
+/* ---------- Legends' Arena: N legends against N History Aces, every move used, bonds apply ---------- */
+{
+  const st = (k: number) => ({ re: k, pi: k, sh: k, me: k, en: k, co: 6 });
+  const lives = [{ id: 'A0', name: 'Arena Lead', title: 'x', how: 'won', week: 10, nature: 'ice', talents: {}, story: [], kills: 0, missions: 0, life: 1, commander: 'C',
+    pilot: { rank: 5, stats: st(18), lineage: 'multilock', gen: 10, parts: { head: 3, gen: 3, legs: 3, bp: 'vol', w1: 'rifle', w1t: 3, w2: 'saber', w2t: 3 } },
+    aces: [{ name: 'Arena Wing', rank: 5, lineage: 'blade', gen: 10, stats: st(18), parts: { head: 3, gen: 3, legs: 3, bp: 'swd', w1: 'claw', w1t: 3, w2: 'mg', w2t: 3 } }] }] as unknown as Life[];
+  if (!bondsOf(['ghost', 'mask']).length) throw new Error('the White Ghost and the Crimson Mask should share a bond');
+  let used = 0, legWins = 0;
+  for (const l of LEGENDS) {
+    const { setup } = arenaSetup(lives, [l.id], ['A0:lead'], 50 + used); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [true, true];
+    const G = createBattle(setup); let k = 0; while (!G.over && k++ < 16 * 400) step(G);
+    if (!G.over) throw new Error(`${l.name}'s fight never ended`);
+    if (G.U.some(u => u.type === 'ship')) throw new Error('the arena has no ships');
+    if (G.msgs.some(m => m.s === `${l.name}: ${l.call}`)) used++;
+    if (result(G).outcome === 'lose') legWins++;
+  }
+  if (used < LEGENDS.length - 2) throw new Error(`most legends should use their move: ${used} of ${LEGENDS.length}`);
+  const b = arenaSetup(lives, ['ghost', 'mask'], ['A0:lead', 'A0:Arena Wing'], 7).setup, leg = b.armies[1].heroes[0].legend!;
+  if (leg.att !== 2 || leg.def !== 1) throw new Error('a bond should reach the legends in it');
+  console.log(`arena: ${used} of ${LEGENDS.length} legends used their move; legends won ${legWins} of ${LEGENDS.length} one-on-one against a Gen 10 ace with 18 in every stat`);
 }

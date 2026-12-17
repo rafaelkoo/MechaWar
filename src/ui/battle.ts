@@ -191,6 +191,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         lab(u.x, u.y, u.name.split(' ')[0] + (u.state === 'returning' ? ' ↩' : u.chase ? ' ⚔' : u.hot ? ' HOT' : ''), '#fde68a', -23);
       }
     }
+    const calls: typeof G.FX = [];
     for (const f of G.FX) {
       const a = clamp(f.ttl / f.max, 0, 1); cx.globalAlpha = a;
       if (f.k === 'shot' || f.k === 'trail') { cx.strokeStyle = f.col; cx.lineWidth = (f.k === 'trail' ? 3 : 1.2) * lw; cx.beginPath(); cx.moveTo(f.x, f.y); cx.lineTo(f.x2, f.y2); cx.stroke(); }
@@ -198,6 +199,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       else if (f.k === 'boom') { cx.fillStyle = 'rgba(251,146,60,.6)'; ring(f.x, f.y, f.r * (1.3 - a * 0.6)); cx.fill(); }
       else if (f.k === 'mark') { cx.strokeStyle = f.col; cx.lineWidth = 2 * lw; ring(f.x, f.y, 4 + 12 * (1 - a)); cx.stroke(); }
       else if (f.k === 'txt') lab(f.x, f.y, f.s, f.col, -14 - (1 - a) * 12, a);
+      else if (f.k === 'ring') { cx.strokeStyle = f.col; cx.lineWidth = 3 * lw; ring(f.x, f.y, Math.max(2, f.r * (1 - a * 0.85))); cx.stroke(); cx.globalAlpha = a * 0.15; cx.fillStyle = f.col; cx.fill(); }
+      else if (f.k === 'call') calls.push(f);
     }
     cx.globalAlpha = 1;
     if (gest && gest.k === 'order' && gest.drag && sl.length) {
@@ -206,7 +209,14 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       cx.strokeStyle = '#facc15'; cx.lineWidth = 2 * lw; cx.beginPath(); cx.moveTo(P.pts[0].x, P.pts[0].y); cx.lineTo(P.pts[P.pts.length - 1].x, P.pts[P.pts.length - 1].y); cx.stroke();
       for (const p of P.pts) { cx.fillStyle = 'rgba(250,204,21,.5)'; ring(p.x, p.y, 5); cx.fill(); cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x + P.nx * 12, p.y + P.ny * 12); cx.stroke(); }
     }
-    const fs = innerWidth <= 700 ? 12 : 11; cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.font = `700 ${fs}px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif`; cx.textAlign = 'center';
+    const fs = innerWidth <= 700 ? 12 : 11; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cx.save(); calls.slice(-2).forEach((f, i) => { // a legend's signature move, called out across the top of the field
+      const a = clamp(f.ttl / f.max, 0, 1), big = innerWidth <= 700 ? 20 : 28, y = (innerWidth <= 700 ? 92 : 104) + i * (big + 14);
+      cx.globalAlpha = Math.min(1, a * 1.6); cx.font = `800 ${big}px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif`; cx.textAlign = 'center';
+      const txt = tr(f.s).toUpperCase(), wd = cx.measureText(txt).width + 40, x = cv.clientWidth / 2;
+      cx.fillStyle = 'rgba(2,6,23,.72)'; cx.fillRect(x - wd / 2, y - big, wd, big + 12); cx.fillStyle = f.col; cx.fillRect(x - wd / 2, y + 10, wd * a, 2);
+      cx.fillText(txt, x, y); cx.globalAlpha = 1;
+    }); cx.restore(); cx.font = `700 ${fs}px "Chakra Petch","Atkinson Hyperlegible",Verdana,sans-serif`; cx.textAlign = 'center';
     const put: [number, number, number, number][] = [], hits = (x: number, y: number, w: number, h: number) => put.some(r => x < r[0] + r[2] && r[0] < x + w && y < r[1] + r[3] && r[1] < y + h);
     for (const l of LB) {
       const p = toS(l.x, l.y);
@@ -339,12 +349,15 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       else { a.style.width = (nAlive(u) / 5) * 100 + '%'; b.style.width = u.morale + '%'; sp.textContent = gone ? (u.gone ? 'Fled' : 'Destroyed') : u.routing ? 'Routing' : u.ai ? 'AI' : 'Your orders'; }
     }
     const s0 = ship(G, 0), s1 = ship(G, 1), spct = (s: Unit | undefined) => (s ? Math.max(0, Math.min(100, Math.ceil((s.hp / s.max) * 100))) : 0);
+    const aces = (sd: number) => { const l = G.U.filter(u => u.side === sd && u.type === 'hero'); return l.length ? Math.max(0, Math.min(100, Math.ceil((100 * l.reduce((n, u) => n + (u.dead || u.gone ? 0 : Math.max(0, u.hp) / u.max), 0)) / l.length))) : 0; };
     let extra = '';
     if (G.cps.length) extra = ` · Objective ${Math.floor(G.score[0])} – ${Math.floor(G.score[1])} (first to ${RULES.capTarget})`;
     else if (G.type === 'hold') extra = ` · Hold for ${fmt(Math.max(0, G.holdT - G.t))}`;
     else if (G.type === 'scrap') extra = ` · Salvage banked ${G.banked.length} · piles left ${G.piles.filter(p => !p.taken).length} · ${fmt(Math.max(0, G.limit - G.t))} left`;
     if (G.swarm) extra = ` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${G.swarm.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
-    q('.stat').innerHTML = `<span class="bt-sys">LIVE</span><span class="acc">SHIP ${spct(s0)}%</span><span class="ship-bar"><i style="width:${spct(s0)}%;background:var(--acc)"></i></span><b>${fmt(G.t)}</b>${G.type === 'scrap' || G.swarm ? '' : `<span class="ship-bar"><i style="width:${spct(s1)}%;background:var(--bad)"></i></span><span class="bad">FOE ${spct(s1)}%</span>`}${extra ? `<span>${esc(extra.replace(/^ · /, ''))}</span>` : ''}`;
+    if (G.arena) extra = ` · ${fmt(Math.max(0, G.limit - G.t))} left`;
+    if (G.arena) q('.stat').innerHTML = `<span class="bt-sys">LIVE</span><span class="acc">ACES ${aces(0)}%</span><span class="ship-bar"><i style="width:${aces(0)}%;background:var(--acc)"></i></span><b>${fmt(G.t)}</b><span class="ship-bar"><i style="width:${aces(1)}%;background:var(--bad)"></i></span><span class="bad">LEGENDS ${aces(1)}%</span><span>${esc(extra.replace(/^ · /, ''))}</span>`;
+    else q('.stat').innerHTML = `<span class="bt-sys">LIVE</span><span class="acc">SHIP ${spct(s0)}%</span><span class="ship-bar"><i style="width:${spct(s0)}%;background:var(--acc)"></i></span><b>${fmt(G.t)}</b>${G.type === 'scrap' || G.swarm ? '' : `<span class="ship-bar"><i style="width:${spct(s1)}%;background:var(--bad)"></i></span><span class="bad">FOE ${spct(s1)}%</span>`}${extra ? `<span>${esc(extra.replace(/^ · /, ''))}</span>` : ''}`;
     const L = [...sel].filter(alive); let h = '';
     if (L.length === 1 && L[0].type === 'ship') {
       const u = L[0], b = u.beam;

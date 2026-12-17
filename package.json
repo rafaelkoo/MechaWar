@@ -1,7 +1,7 @@
 {
   "name": "mechawar",
   "private": true,
-  "version": "0.0.024",
+  "version": "0.0.025",
   "type": "module",
   "scripts": {
     "dev": "vite",

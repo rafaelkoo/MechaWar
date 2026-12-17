@@ -211,6 +211,12 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
       else if (f.k === 'txt') lab(f.x, f.y, f.s, f.col, -14 - (1 - a) * 12, a);
       else if (f.k === 'ring') { cx.strokeStyle = f.col; cx.lineWidth = 3 * lw; ring(f.x, f.y, Math.max(2, f.r * (1 - a * 0.85))); cx.stroke(); cx.globalAlpha = a * 0.15; cx.fillStyle = f.col; cx.fill(); }
       else if (f.k === 'call') { if (loud(f.r)) calls.push(f); }
+      else if (f.k === 'quantum') { // fades out where it was, fades in where it is now
+        cx.globalAlpha = a * 0.7; suit(f.x, f.y, 1, 0, G.arena ? 6.5 : 5.5, 'rgba(134,239,172,.25)', f.col); cx.fillStyle = f.col;
+        for (let i = 0; i < 8; i++) { const g = i * 0.785 + f.x, r = 4 + 14 * (1 - a); cx.fillRect(f.x + Math.cos(g) * r - lw, f.y + Math.sin(g) * r - lw, 2 * lw, 2 * lw); }
+        cx.globalAlpha = 1 - a; cx.strokeStyle = f.col; cx.lineWidth = 1.5 * lw; ring(f.x2, f.y2, 4 + 10 * a); cx.stroke(); cx.globalAlpha = a;
+        if (f.s && G.arena) lab(f.x2, f.y2, f.s, f.col, -30 - (1 - a) * 8, a);
+      }
       else if (f.k === 'dodge' || f.k === 'block') { // getting out of the way, or taking it on the shield: shown where it happened
         const dx = f.x - f.x2, dy = f.y - f.y2, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
         if (f.k === 'dodge') { cx.strokeStyle = f.col; cx.lineWidth = 1.2 * lw; cx.setLineDash([3 * lw, 3 * lw]); cx.beginPath(); cx.moveTo(f.x - ux * 14, f.y - uy * 14); cx.lineTo(f.x + ux * 26, f.y + uy * 26); cx.stroke(); cx.setLineDash([]); // the shot going past

@@ -3,7 +3,7 @@
 
 /** Game terms: translated wherever they appear as whole words, inside any sentence. */
 export const TERMS: Record<string, string> = {
-  'Swerve': '閃身', 'Forced turn': '強行轉向', 'Reflex roll': '反射翻滾', 'Foresight': '預判', 'Read through': '看穿',
+  'Swerve': '閃身', 'Forced turn': '強行轉向', 'Reflex roll': '反射翻滾', 'Foresight': '預判', 'Read through': '看穿', 'Quantum shift': '量子位移',
   // Legends' Arena
   'the White Ghost': '白色幽靈', 'the Crimson Mask': '紅色面具', 'the Fin Witch': '鰭之魔女', 'the Winged Saint': '翼之聖者', 'the Sword Prophet': '劍之先知', 'the Long Eye': '遠眼', 'the Wolf King': '狼王', 'the Silent Wing': '沉默之翼', 'the Moon Gate': '月之門', 'the Burning Fist': '燃燒之拳', 'the Wave Rider': '破浪者', 'the Crimson Knight': '深紅騎士', 'the Psycho Lord': '感應之主', 'the Destroy Beast': '毀滅之獸', 'the Phantom Wing': '幻影之翼', 'the Night Moth': '夜蛾', 'Flash of insight': '靈光一閃', 'Crimson streak': '紅色流星', 'All-range assault': '全方位攻擊', 'Disarming burst': '繳械齊射', 'Quantum leap': '量子躍遷', 'Rapid snipe': '連環狙擊', 'Beast hunt': '野獸狩獵', 'Twin buster': '雙重破壞砲', 'Moon gate': '月之門砲', 'Burning palm': '燃燒之掌', 'Wave rush': '破浪衝鋒', 'Returning blade': '回旋之刃', 'Psycho wave': '感應波', 'Beast mode': '野獸模式', 'Phantom dance': '幻影之舞', 'Night-moth wings': '夜蛾之翼', 'Self-destruct': '自爆', 'Eternal rivals': '永遠的宿敵', 'The four-pilot team': '四人小隊', 'Friends across the line': '敵對的摯友', 'Psycho resonance': '感應共鳴', 'The psycho frame': '感應框架', 'Masked mentor': '面具導師', 'Fated duel': '宿命對決', 'After the colony fell': '殖民地墜落之後', 'Bare-knuckle brothers': '赤手兄弟',
   // weapons
@@ -108,6 +108,7 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  'The pilot fades out as a shot lands and appears somewhere else (once every # s a hit that lands misses).': '子彈命中一刻機體消失，在別處重新出現（每 # 秒一次，命中的一擊落空）。',
   'When a shot misses: ~': '子彈打不中時：~',
   'The pilot moves out of the line in time, by plain skill.': '機師憑實力及時避開射線。',
   'The pilot yanks the suit aside harder than a body should take.': '機師以常人承受不了的力度把機體硬拉開。',

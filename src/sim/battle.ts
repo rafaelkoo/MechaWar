@@ -18,7 +18,8 @@ export interface Fx { k: 'shot' | 'slash' | 'boom' | 'mark' | 'txt' | 'trail' | 
 export interface Unit {
   /** A legend of the Legends' Arena: their move's state (time left, cooldown, the target it is on, a counter and who it has struck). */ leg: (LegendSpec & { cdT: number; t: number; tgt: Unit | null; k: number; fac: number; hit: number[]; done: boolean }) | null;
   /** What kind of human the pilot is (index into `HUMAN.names`), and the wait before a True Innovator can shift again. */ human: number; qT: number;
-  /** The level of the type's specialty, and what it has spent this battle: grit, focus bursts (time left, uses), psycho wave, quantum field; the next shot at a pod. */ hl: number; gritUsed: boolean; burstT: number; burstN: number; psyUsed: boolean; fieldUsed: boolean; podShotT: number;
+  /** The level of the type's specialty, and what it has spent this battle: grit, focus bursts (time left, uses), psycho wave, quantum field; the next shot at a pod. */ hl: number; gritUsed: boolean;
+  /** An ace's hands: which kind of hand weapon is out ('r' gun, 'm' blade), the time left switching; and its duel moves (breaking away, time in melee, circling). */ hand: 'r' | 'm'; handT: number; duelT: number; meleeT: number; dax: number; day: number; orbit: number; orbitT: number; burstT: number; burstN: number; psyUsed: boolean; fieldUsed: boolean; podShotT: number;
   /** Remote pods held back for this long (a psycho wave, a beast's field). */ podOffT: number;
   id: number; side: Side; type: UType; name: string; role: string; ref: string; kind: string; sqRank: number; /** A squad's highest level and stat limit. */ sqMax: number; sqCap: number; /** A pilot's stat limit above the usual (Beyond the limit). */ over: number;
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
@@ -97,7 +98,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, pods: [], fin: false, finT: 0, finCd: 0, snT: 0, wide: null, wideCd: 0, wideN: 0, satT: 0, satAng: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
-    leg: null, human: 0, qT: 0, hl: 1, gritUsed: false, burstT: 0, burstN: 0, psyUsed: false, fieldUsed: false, podShotT: 1, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
+    leg: null, human: 0, qT: 0, hl: 1, hand: 'r', handT: 0, duelT: 0, meleeT: 0, dax: 0, day: 0, orbit: 1, orbitT: 0, gritUsed: false, burstT: 0, burstN: 0, psyUsed: false, fieldUsed: false, podShotT: 1, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
 }
@@ -409,8 +410,9 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     if (G.fx) { fx(G, { k: 'trail', x: t.x, y: t.y, x2: src.x, y2: src.y, ttl: 0.4, col: '#fde047' }); fx(G, { k: 'block', x: t.x, y: t.y, x2: src.x, y2: src.y, r: t.id, s: 'Reflected', col: '#fde047', ttl: 0.4 }); }
     if (targetable(a) && a.type !== 'ship') shoot(G, t, x, a, { refl: true }); return false;
   }
-  if (t.type === 'hero' && t.human >= 5 && t.qT <= 0 && t.side !== a.side && targetable(t)) { // a True Innovator is not where the shot lands
-    t.qT = QUANTUM.cd[t.hl - 1]; const dx = t.x - src.x, dy = t.y - src.y, d = hyp(dx, dy) || 1, side = G.rng.chance(0.5) ? 1 : -1;
+  const raising = t.leg?.move === 'raiser' && t.leg.t > 0; // the twin drive at full burst: every hit finds only light
+  if (t.type === 'hero' && ((t.human >= 5 && t.qT <= 0) || raising) && t.side !== a.side && targetable(t)) { // a True Innovator is not where the shot lands
+    if (!raising) t.qT = QUANTUM.cd[t.hl - 1]; const dx = t.x - src.x, dy = t.y - src.y, d = hyp(dx, dy) || 1, side = G.rng.chance(0.5) ? 1 : -1;
     const nx = clamp(t.x + (-dy / d) * side * QUANTUM.dist, 8, W - 8), ny = clamp(t.y + (dx / d) * side * QUANTUM.dist, 8, H - 8);
     if (G.fx) fx(G, { k: 'quantum', x: t.x, y: t.y, x2: nx, y2: ny, r: t.id, s: HUMAN.dodge[5], col: '#86efac', ttl: 0.7 });
     t.x = t.tx = t.ax = nx; t.y = t.ty = t.ay = ny; t.rec.dodged++; return false;
@@ -613,9 +615,14 @@ function fire(G: Battle, a: Unit) {
   if (a.type === 'hero') for (const x of a.wp) if (x.w.lock) fireLock(G, a, x); // lock-on weapons pick their own targets
   const t = pickTarget(G, a); if (!t) return;
   const ed = effD(a, t), melee = a.wp.some(x => x.w.melee && ed <= x.w.rng), n = a.type === 'sq' ? nAlive(a) : 1;
-  for (const x of a.wp) {
+  if (a.type === 'hero') { // two hands: a gun or a blade out, not both; drawing the other takes a moment
+    const want = a.wp.slice(0, 2).some(x => x.w.melee && ed <= x.w.rng + 6) ? 'm' : 'r';
+    if (want !== a.hand && a.wp.slice(0, 2).some(x => (want === 'm') === !!x.w.melee)) { a.hand = want; a.handT = HAND_SWITCH; if (G.fx && a.side !== 2) fx(G, { k: 'txt', x: a.x, y: a.y, s: want === 'm' ? 'Blade out' : 'Gun out', ttl: 0.8, col: '#cbd5e1' }); }
+  }
+  for (const [wi0, x] of a.wp.entries()) {
     const w = x.w;
     if (w.lock && a.type === 'hero') continue;
+    if (a.type === 'hero' && wi0 < 2 && (a.handT > 0 || (a.hand === 'm') !== !!w.melee)) continue; // only what is in hand
     if (a.jamT > 0 && x === a.wp[0]) continue; // main weapon jammed by a support squad
     if (melee ? !w.melee : w.melee || !inRange(G, a, x, t, ed)) continue;
     if ((w.still && a.moving) || x.ammo <= 0) continue;
@@ -918,7 +925,7 @@ function heroTick(G: Battle, h: Unit) {
   if (h.finCd > 0) h.finCd -= DT; if (h.wideCd > 0) h.wideCd -= DT;
   if (h.fin) finTick(G, h);
   if (h.satT > 0 && (h.satT -= DT) <= 0) { h.satT = 0; satFire(G, h); }
-  if (h.podOffT > 0) h.podOffT -= DT; if (h.qT > 0) h.qT -= DT;
+  if (h.podOffT > 0) h.podOffT -= DT; if (h.qT > 0) h.qT -= DT; if (h.handT > 0) h.handT -= DT; if (h.duelT > 0) h.duelT -= DT;
   typeTick(G, h);
   if (h.leg) legendTick(G, h);
   if (h.pods.length) podTick(G, h);
@@ -1276,8 +1283,10 @@ function typeTick(G: Battle, h: Unit) {
 /* ---------- legends (the Legends' Arena) ---------- */
 /** How long an arena fight runs before the side with more strength left takes it. */
 export const LEG_LIMIT = 300;
+/** Seconds an ace takes to put the gun away and draw the blade, or the other way round. */
+export const HAND_SWITCH = 0.6;
 /** Share of the damage that reaches a legend. */
-export const LEG_TAKE = 0.3;
+export const LEG_TAKE = 0.45;
 /** Each legend beyond the first raises that share by this much: together they cover each other, so each one is made easier to bring down. */
 export const LEG_TEAM = 0.4;
 const LEGW: Weapon = { ...WEAPONS.saber, n: 'Signature move', method: 'melee', area: true };
@@ -1330,6 +1339,9 @@ function legendTick(G: Battle, h: Unit) {
     case 'psywave': { const ts = foes.filter(e => d2(e, h) < 140); if (ts.length) { go(); if (G.fx) fx(G, { k: 'ring', x: h.x, y: h.y, r: 140, col: L.col, ttl: 1.2 }); for (const e of ts) { applyDamage(G, e, 110, h, LEGW, false); const dx = e.x - h.x, dy = e.y - h.y, d = hyp(dx, dy) || 1; e.x = e.tx = clamp(e.x + (dx / d) * 60, 8, W - 8); e.y = e.ty = clamp(e.y + (dy / d) * 60, 8, H - 8); e.stunT = Math.max(e.stunT, 2); e.podOffT = Math.max(e.podOffT, 8); } } break; }
     case 'beast': if (dn < 300) { go(); L.t = 10; L.fac = 1.4; h.speed *= L.fac; h.boost *= L.fac; for (const e of foes) if (e.type === 'hero' && d2(e, h) < 260) takePods(G, h, e, 10); } break;
     case 'mirror': if (h.underT < 1.5 && dn < 300) { go(); L.t = 6; } break;
+    case 'raiser': if (dn < 260) { go(); L.t = 5; L.tgt = t; L.fac = 3; h.speed *= L.fac; h.boost *= L.fac; let n = 0; // the burst tears every remote pod around it apart
+      for (const o of G.U) if (o.side !== h.side && o.type === 'hero') for (const p of o.pods) if (!p.gone && d2(p, h) < 60) { p.gone = true; n++; if (G.fx) fx(G, { k: 'spark', x: p.x, y: p.y, r: 7, col: '#86efac', ttl: 0.4 }); }
+      if (n) msg(G, `${h.name}'s burst tore ${n} pods apart`); } break;
     case 'phantom': if (h.underT < 1.5 || dn < 120) { go(); L.t = 4; L.tgt = t; } break;
     case 'moth': { const ts = foes.filter(e => d2(e, h) < 150); if (ts.length) { go(); if (G.fx) fx(G, { k: 'ring', x: h.x, y: h.y, r: 150, col: L.col, ttl: 6 }); L.t = 6; L.hit = ts.map(e => e.id); for (const e of ts) { e.silT = Math.max(e.silT, 6); e.podOffT = Math.max(e.podOffT, 6); } } break; }
   }
@@ -1345,6 +1357,9 @@ function legendHold(G: Battle, h: Unit) {
     case 'palm': if (t && targetable(t)) { blinkTo(G, h, t, 9, false); applyDamage(G, t, (meleeOf(h).w.dmg * meleeOf(h).dmg * 1.8) * DT, h, LEGW, false); if (ending) { applyDamage(G, t, meleeOf(h).w.dmg * 3, h, LEGW, false); if (G.fx) fx(G, { k: 'boom', x: t.x, y: t.y, r: 26, ttl: 1 }); } } break;
     case 'boomerang': if (ending && t && targetable(t)) { if (G.fx) fx(G, { k: 'trail', x: t.x, y: t.y, x2: h.x, y2: h.y, ttl: 0.5, col: L.col }); strike(G, h, meleeOf(h), t, 1, 1.6); } break;
     case 'phantom': if (G.fx && G.rng.chance(DT * 4)) fx(G, { k: 'trail', x: h.x, y: h.y, x2: h.x - h.fx * 14, y2: h.y - h.fy * 14, ttl: 0.6, col: L.col }); if (ending) { const n = foesOf(G, h).sort((a, b) => d2(a, h) - d2(b, h))[0]; if (n && d2(n, h) < 160) { blinkTo(G, h, n, 9, false); strike(G, h, meleeOf(h), n, 1, 2.6); if (G.fx) fx(G, { k: 'boom', x: n.x, y: n.y, r: 22, ttl: 0.8 }); } } break;
+    case 'raiser': if (ending) { h.speed /= L.fac; h.boost /= L.fac; L.fac = 1; const aim = t && targetable(t) ? t : foesOf(G, h).sort((a, b) => d2(a, h) - d2(b, h))[0];
+      if (aim) { const ang = Math.atan2(aim.y - h.y, aim.x - h.x), cx0 = Math.cos(ang), cy0 = Math.sin(ang); beamFireAt(G, h, { dmg: 600, range: 600, width: 30 }, ang, 0, 'Raiser sword');
+        for (const o of G.U) if (o.side !== h.side && o.type === 'hero') for (const p of o.pods) { if (p.gone) continue; const rx = p.x - h.x, ry = p.y - h.y, al = rx * cx0 + ry * cy0, off = Math.abs(rx * cy0 - ry * cx0); if (al > 0 && al < 600 && off < 20) p.gone = true; } } } break;
     case 'moth': for (const e of G.U) if (L.hit.includes(e.id) && targetable(e) && d2(e, h) < 170) applyDamage(G, e, 45 * DT, h, LEGW, false); break;
   }
   if (ending) { L.t = 0; L.tgt = null; }

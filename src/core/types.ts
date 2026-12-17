@@ -146,6 +146,7 @@ export interface LegendSpec {
 }
 export interface HeroDef {
   /** A legend of the Legends' Arena. */ legend?: LegendSpec;
+  /** What kind of human the pilot is (an index into `HUMAN.names`); by Reaction when not set. */ human?: number;
   /** How far above the usual stat limit (10, Legend 14 for yours) this pilot can grow: Beyond the limit. */ over?: number;
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;

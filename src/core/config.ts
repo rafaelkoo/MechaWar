@@ -78,9 +78,11 @@ export const WEAPONS: Record<string, Weapon> = {
   saber: w('saber', 'Beam saber', 45, 1, 0, 2, 5, Infinity, 2, 'melee', '#f9a8d4', 4, 8, 3000, { melee: true }),
   axe: w('axe', 'Heat axe', 55, 0.8, 0, 2, 5, Infinity, 3, 'melee', '#fca5a5', 8, 5, 3000, { melee: true, ap: 3 }),
   claw: w('claw', 'Rending claws', 38, 1.6, 1, 3, 5, Infinity, 2, 'melee', '#fca5a5', 6, 10, 9000, { melee: true }),
-  knife: w('knife', 'Knife', 27, 1, 0, 2, 5, Infinity, 1, 'melee', '#e5e7eb', 2, 0, 500, { melee: true }),
+  knife: w('knife', 'Knife', 27, 1, 0, 2, 5, Infinity, 1, 'melee', '#e5e7eb', 0, 0, 500, { melee: true }), // weighs nothing: every suit carries one
+  gsw: w('gsw', 'Great sword', 95, 0.5, 0, 1, 7, Infinity, 4, 'melee', '#cbd5e1', 16, 0, 12000, { melee: true, ap: 4, cleave: 3, two: true }),
 };
-for (const id of ['rifle', 'drone', 'bit', 'fin', 'volley', 'lbc']) WEAPONS[id].beam = true; // beams: a mirror armour can turn them back
+for (const id of ['rifle', 'drone', 'bit', 'fin', 'volley', 'lbc']) WEAPONS[id].beam = true;
+for (const id of ['snp', 'lbc', 'art']) WEAPONS[id].two = true; // these need both hands // beams: a mirror armour can turn them back
 
 /**
  * Mothership parts, Mk 1 to 3, bought in the Factory. hull: health and armour. guns: close-defence guns (damage per shot, reach).
@@ -105,7 +107,11 @@ export function shipSpecOf(p: Record<ShipKey, number>): ShipSpec {
   const hull = P.hull[g('hull') || 1]!, guns = P.guns[g('guns') || 1]!, beam = g('beam') ? P.beam[g('beam')]! : null;
   return { lv: { hull: g('hull') || 1, guns: g('guns') || 1, beam: g('beam'), engine: g('engine') || 1, hangar: g('hangar') || 1 }, hp: hull.hp, arm: hull.arm, aaDmg: guns.dmg, aaRng: guns.rng, beam: beam ? { dmg: beam.dmg, cd: beam.cd, range: beam.range, width: beam.width } : null, speed: P.engine[g('engine') || 1]!.speed, slots: P.hangar[g('hangar') || 1]!.slots };
 }
-export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'lbc', 'saber', 'axe', 'claw'];
+export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'lbc', 'saber', 'axe', 'claw', 'gsw'];
+/** What can go in the melee slot. */
+export const HERO_MELEE = ['knife', 'saber', 'axe', 'claw', 'gsw'];
+/** Seconds to put one hand weapon away and draw another; a two-handed blade takes longer. */
+export const HANDS = { swap: 0.6, heavy: 1.2 };
 export const SHIP = {
   hp: 3000, arm: 12, slots: 4, heavyFireUnits: 3, heavyFireWindow: 5, rest: 20, hardRest: 40, slotBlock: 30, restHeal: 0.3, resupply: 55,
   aa: w('aa', 'AA guns', 4, 5, 0, -4, 60, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }),
@@ -195,7 +201,7 @@ export const INFECT = { res: 0.1, resMin: 0.3, dmg: 0.35, hit: 6, sqHit: 3, spre
 export const SWEEP = { gen: 10, cd: 35, width: 30, range: 460, friend: 0.3, aiMin: 10 };
 export const LIMITER = { t: 12, after: 8, cd: 45, att: 3, def: 2, melee: 1.4, shot: 1.15, speed: 1.3, xAtt: 1, xDef: 3, xSpeed: 0.7 };
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
-export const GEAR_GEN: Record<string, number> = { fng: 4, grd: 4, claw: 4, bit: 5, tal: 5, wir: 4, bom: 5, lbc: 5, vol: 6, fin: 6, swd: 7, map: 8, sat: 9 };
+export const GEAR_GEN: Record<string, number> = { gsw: 4, fng: 4, grd: 4, claw: 4, bit: 5, tal: 5, wir: 4, bom: 5, lbc: 5, vol: 6, fin: 6, swd: 7, map: 8, sat: 9 };
 /** The remote weapon each backpack carries. */
 export const BP_REMOTE: Record<string, string> = { drn: 'drone', fng: 'fang', bit: 'bit', tal: 'tail', wir: 'wire', bom: 'burst', vol: 'volley', fin: 'fin', swd: 'sword' };
 /** Fin pods close into a barrier round the suit when it is hit hard: `hp` it takes, for `t` s, every `cd` s; it closes when hit below `at` of full health. */

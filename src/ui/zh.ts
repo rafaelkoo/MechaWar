@@ -3,6 +3,7 @@
 
 /** Game terms: translated wherever they appear as whole words, inside any sentence. */
 export const TERMS: Record<string, string> = {
+  'Great sword': '大劍',
   'the Twin Drive': '雙驅', 'Twin drive burst': '雙驅爆發', 'Raiser sword': '光之巨劍', 'Celestial meisters': '天上的駕駛者',
   'Grit': '毅力', 'Boosted': '強化', 'Focus burst': '極限專注', 'Sense': '感應', 'Quantum brainwaves': '量子腦波', 'Quantum system': '量子系統', 'the Golden Mirror': '黃金之鏡', 'Mirror armour': '鏡面裝甲', 'Quantum field': '量子力場', 'Training regime': '訓練課程',
   'Swerve': '閃身', 'Forced turn': '強行轉向', 'Reflex roll': '反射翻滾', 'Foresight': '預判', 'Read through': '看穿', 'Quantum shift': '量子位移',
@@ -110,6 +111,8 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  '~ level #': '~第 # 級', 'Melee weapon: change part': '近戰武器：更換部件', '~ weapon: change part': '~武器：更換部件',
+  'Melee weapon': '近戰武器', '~ + ~': '~ + ~', 'Two hands': '雙手', 'Cuts # suits a swing': '一劍斬中 # 部機', 'DMG # · RNG # · Two hands': '傷害 # · 射程 # · 雙手',
   '~: For # s he moves at #× speed and every hit that lands finds only light (he reappears aside); every enemy pod within # m is torn apart.': '~：# 秒內速度 # 倍，每一擊命中都只打中光影（他在旁邊重新出現）；# 米內所有敵方浮游砲被撕碎。',
   'Then a sword of light # m long: # to every enemy and every pod on the line.': '之後一把長 # 米的光之巨劍：直線上每個敵人受 # 傷害，浮游砲全部斬落。',
   'OVERWATCH': '監視射擊',

@@ -94,6 +94,7 @@ export const SLOT_ICON: Record<string, string> = {
   head: ic('M7 4h10l3 7l-3 8h-10l-3-8zM7 10v3h10v-3z'), gen: ic('M13 2l-8 12h6l-2 8l10-13h-6z'),
   legs: ic('M5 3h6l-1 9h-5zM4 13h7l1 8h-9zM13 3h6v9h-5zM13 13h7l1 8h-9z'), bp: ic('M6 3h12v12h-12zM7 16h4l-1 5h-2zM13 16h4l-1 5h-2z'),
 };
+SLOT_ICON.wm = SLOT_ICON.w2 ?? SLOT_ICON.w1; // the melee slot shows the weapon icon
 
 /** What is fitted and what the suit is, drawn over a Hangar picture: the gear that shows from outside (drones, barriers, tail blade) and what each generation adds. */
 export function suitOverlay(gen: number, bp: string, hl: string): string {

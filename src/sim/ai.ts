@@ -263,9 +263,9 @@ export function think(G: Battle, u: Unit) {
  * out follows from this (see `fire()` in battle.ts: one hand weapon kind at a time, switching takes a moment).
  */
 function aceMove(G: Battle, u: Unit, t: Unit) {
-  const hand = u.wp.slice(0, 2), gun = hand.filter(x => !x.w.melee && x.ammo > 0), blade = hand.find(x => x.w.melee);
+  const hand = u.wp.slice(0, u.hands), gun = hand.filter(x => !x.w.melee && x.ammo > 0), blade = hand.find(x => x.w.melee && x.w.id !== 'knife') ?? hand.find(x => x.w.melee);
   const lin = u.kind.split('-')[0], d = hyp(t.x - u.x, t.y - u.y) || 1, ux = (t.x - u.x) / d, uy = (t.y - u.y) / d;
-  const melee = !!blade && (lin === 'blade' || !gun.length || u.wp[0].w.melee || (lin !== 'marksman' && t.type === 'hero' && u.st.me > u.st.sh + 1));
+  const melee = !!blade && (lin === 'blade' || !gun.length || u.wp[0].w.melee || blade.w.id === 'gsw' || (lin !== 'marksman' && t.type === 'hero' && u.st.me > u.st.sh + 1));
   u.tfx = ux; u.tfy = uy;
   if (u.duelT > 0) { // breaking away after an exchange of blows: boost out to the side, then come again
     goTo(u, u.x + u.dax * 40, u.y + u.day * 40); return;

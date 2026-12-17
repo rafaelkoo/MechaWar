@@ -23,6 +23,8 @@ export function swarmRoster(lives: Life[]): SwarmAce[] {
   for (const l of rev) for (const a of l.aces ?? []) add({ key: `${l.id}:${a.name}`, name: a.name, rank: a.rank, lineage: a.lineage, gen: a.gen, stats: { ...a.stats }, parts: a.parts, human: a.human, hl: a.hl, lead: false, from: l.name });
   return out;
 }
+/** The parts a kept ace flies with in the swarm and the arena (standard weapons Mk II for lives kept before parts were). */
+export function aceParts(a: SwarmAce) { const c = newCampaign('Swarm', 0, 1), h = newHero(c, a.name, Math.max(4, a.rank), { ...a.stats }, a.lineage, '#fff', false); h.suit.gen = Math.max(1, Math.min(GEN_MAX, a.gen)); if (a.parts) h.suit.parts = { ...a.parts }; else Object.assign(h.suit.parts, { head: 2, gen: 2, legs: 2, w1t: 2, w2t: 2 }); if (!suitSpec(h.pilot, h.suit).ok) h.suit.parts.bp = ''; return h.suit.parts; }
 /** A kept ace as they flew: their suit's generation and parts (parts from before parts were kept: standard weapons, Mk II). */
 export function swarmHero(a: SwarmAce, i: number, bonded = false): HeroDef {
   const st = { ...a.stats };

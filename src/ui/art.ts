@@ -3,7 +3,10 @@
 const hangarFiles = import.meta.glob('../assets/hangar/*.{png,webp,jpg,jpeg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const gearFiles = import.meta.glob('../assets/gear/*.{png,webp,jpg,jpeg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const toMap = (files: Record<string, string>) => new Map(Object.entries(files).map(([p, u]) => [p.split('/').pop()!.replace(/\.\w+$/, '').toLowerCase(), u]));
-const hangars = toMap(hangarFiles), gear = toMap(gearFiles);
+const legendFiles = import.meta.glob('../assets/legends/*.{png,webp,jpg,jpeg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const hangars = toMap(hangarFiles), gear = toMap(gearFiles), legends = toMap(legendFiles);
+/** A legend's own render (`src/assets/legends/legend-<id>.jpg`), if there is one. */
+export const legendArt = (id: string) => firstOf(legends, `legend-${id}`, id);
 const firstOf = (m: Map<string, string>, ...names: string[]) => { for (const n of names) { const u = m.get(n.toLowerCase()); if (u) return u; } return null; };
 /** The Hangar picture of a frame: `<frame>-g<gen>` if there is one, else `<frame>`. */
 export const hangarArt = (lineage: string, gen: number) => firstOf(hangars, `${lineage}-g${gen}`, lineage);

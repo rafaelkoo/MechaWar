@@ -52,3 +52,39 @@ The glow colour in each line is the colour the item uses on the battle map, so t
 - Fin pods also close round the suit into a barrier when it is hit hard.
 - Burst drones are used up: one drone per explosion.
 - The MAP launcher fires a shell that bursts over a crowd; the satellite cannon makes the suit stand still while its wings charge, then fires one huge beam.
+
+
+## Legend renders (Legends' Arena, added 17 Dec, v0.0.033)
+
+Each legend gets its own full-body render of their suit. It shows as a 48 px thumbnail in the arena list and up to 260 px when a legend is opened.
+- **Commit at 512 × 512 JPG, quality about 85 (30–60 KB each)**, in `src/assets/legends/`, named **exactly** as in the table. Nothing else to change: the game picks them up by name; without one it shows the frame's Hangar render.
+- **Original designs only. These are tributes, not copies.** No V-shaped head crest, no twin-eye face with a mouth grille, no unicorn horn, no wings or colour schemes that copy a known suit, no lettering, no logos, no numbers on the armour. If a picture could be named as a real show's robot, it is wrong. Keep only the idea in the table (the role and the colour).
+- Shared style for these (paste at the end of every prompt): `Photorealistic 3D CG hard-surface render of an original humanoid war robot, full body, dynamic three-quarter pose, PBR armour with machined panel seams, dark hangar background (#0b0f14) with a soft rim light in the suit's colour, the whole robot in frame, no text, no logos, no UI, aspect ratio 1:1.`
+
+| File | Legend | Frame · Gen | Prompt subject |
+|---|---|---|---|
+| `legend-ghost.jpg` | Ren Asahi, the White Ghost | General · 2 | A clean, simple early-model robot in white and slate grey with a round single-lens visor, a plain beam rifle and a square shield; calm, upright stance. Rim light `#f8fafc`. |
+| `legend-mask.jpg` | Vale Corvin, the Crimson Mask | Raider · 2 | A lean, fast raider robot in deep crimson with long backswept thrusters and a narrow slit visor, leaning forward mid-boost with a heat axe low. Rim light `#f87171`. |
+| `legend-witch.jpg` | Sera Linde, the Fin Witch | Multi-lock · 4 | A slender robot in violet and black with a ring of narrow fin-shaped pods floating behind it like a halo, one arm raised to direct them. Rim light `#c084fc`. |
+| `legend-saint.jpg` | Ash Rayne, the Winged Saint | Multi-lock · 5 | A white and royal-blue robot with eight slim gun pods spread from its back in two fanned rows, rifle aimed, perfectly balanced in mid-air. Rim light `#60a5fa`. |
+| `legend-prophet.jpg` | Noa Celes, the Sword Prophet | Blade · 6 | A tall knightly robot in white and emerald with six sword-shaped pods arranged behind it like a folded shield, holding one long blade. Rim light `#34d399`. |
+| `legend-eye.jpg` | Dex Harlan, the Long Eye | Marksman · 4 | A green and dark-olive sniper robot kneeling with a very long rifle, a large telescopic sensor visor over one eye, small floating sensor drones nearby. Rim light `#4ade80`. |
+| `legend-wolf.jpg` | Grim Okada, the Wolf King | Blade · 6 | A hunched, feral grey and rust robot with clawed hands, exposed frame at the joints and a segmented tail blade curling behind it, low predatory crouch. Rim light `#fb923c`. |
+| `legend-wing.jpg` | Kei Mora, the Silent Wing | Marksman · 3 | A white and teal robot with a pair of broad folded wing binders, holding a huge two-handed beam cannon at the hip, glowing core in the chest. Rim light `#fde047`. |
+| `legend-moon.jpg` | Jun Arlo, the Moon Gate | General · 3 | A sturdy white and navy robot with a large mirrored reflector array open behind its shoulders, a long beam cannon swung over one shoulder, pale moonlight from above. Rim light `#93c5fd`. |
+| `legend-fist.jpg` | Bo Ryuen, the Burning Fist | Blade · 2 | A broad-shouldered martial-arts robot in orange and black, bare armoured fists, one hand glowing hot, in a deep fighting stance, a long cloth sash at the waist. Rim light `#f97316`. |
+| `legend-rider.jpg` | Lio Vance, the Wave Rider | Raider · 3 | A sleek sky-blue and white robot half-way through changing into a flying form, legs folding into a nose, a long rifle under one arm, speed lines of mist. Rim light `#38bdf8`. |
+| `legend-knight.jpg` | Ari Zala, the Crimson Knight | General · 4 | A red and charcoal knight-like robot with a round shield and a curved blade held ready to throw, cape-like armour skirts. Rim light `#ef4444`. |
+| `legend-psycho.jpg` | Kai Rowan, the Psycho Lord | General · 4 | A white and lime robot with faint glowing green lines running through gaps in its armour, fin pods on its back, one open hand raised as a soft green wave spreads out. Rim light `#a3e635`. |
+| `legend-beast.jpg` | Tor Banks, the Destroy Beast | Multi-lock · 5 | A white robot with its armour split open along every limb, magenta light glowing through the seams, a single blade-like crest folded back on its head (not a horn), poised to pounce. Rim light `#e879f9`. |
+| `legend-phantom.jpg` | Sin Asuka, the Phantom Wing | Blade · 5 | A dark-red and black robot with tall wing thrusters, leaving three fading after-images of itself to one side, a palm thrust forward. Rim light `#fb7185`. |
+| `legend-raiser.jpg` | Kaito Rhee, the Twin Drive | Blade · 5 | A white and steel-blue robot with a pair of spherical engine cores set side by side in its back, green light streaming from vents along its limbs, beam blade drawn, part of its body dissolving into light. Rim light `#4ade80`. |
+| `legend-mirror.jpg` | Rook Halden, the Golden Mirror | General · 4 | A stocky robot in polished mirror-gold armour reflecting the hangar lights, plain rifle and blade, a beam bending away off its chest plate. Rim light `#fbbf24`. |
+| `legend-moth.jpg` | Loran Cecil, the Night Moth | General · 1 | An old, plain off-white robot with a soft rounded body and a smooth round face plate, huge translucent silver moth wings of light opening behind it. Rim light `#e2e8f0`. |
+
+## Melee weapons added in v0.0.030 (nice to have)
+
+| File | Item | Prompt subject |
+|---|---|---|
+| `w-gsw.jpg` | Great sword (Gen 4, two hands) | A huge two-handed mecha great sword: a thick heavy slab blade with a serrated spine and a long armoured hilt, no glow, worn steel. |
+| `w-knife.jpg` | Combat knife | A mecha-scale combat knife: short wide blade, heat-treated edge with a faint orange `#fb923c` glow, grip with a hand guard. |

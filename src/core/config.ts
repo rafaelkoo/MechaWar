@@ -150,7 +150,9 @@ export const RESONANCE = { gen: 10, t: 8, rad: 60 };
  * `army`: the squads that fly with the aces, whatever the number of aces (like the film: a mass fleet around a few named machines). The AI sends `breaker` in once the core is open.
  */
 export const SWARM = { w: 1800, shipHp: 9000, openAt: 1200, need: 15, reach: 22, limit: 900, coreHp: 40000, coreArm: 6, coreR: 46, first: 8, every: 15, base: 10, grow: 3, perWave: 24, maxAlive: 50, rankEvery: 2, genEvery: 3, hp: 0.7, speed: 1.35,
-  army: { A: 6, M: 2, H: 3, S: 2, B: 1, T: 2 } as Record<string, number>, rank: 3, gen: 3 };
+  army: { A: 6, M: 2, H: 3, S: 2, B: 1, T: 2 } as Record<string, number>, rank: 3, gen: 3,
+  /** The swarm grows with the aces you bring: past `aces` aces, every wave and the most alive grow in step (up to `cntMax` times), beyond that each swarm suit gets tougher (by the square root of the rest), and the kills that open the core grow by (aces ÷ `aces`) to the power `openExp`. */
+  aces: 6, cntMax: 2, openExp: 0.75 };
 /**
  * Assimilation in the swarm battle. A swarm strike does only `dmg` of its damage to a unit (it takes over rather than destroys); one that lands adds `hit` (an ace) or `sqHit` (a squad) to the target's infection, unless a shield
  * that is still up faces it (a barrier faces every side). Once infected it spreads by `spread` a second. A unit of yours striking the swarm in melee
@@ -158,7 +160,8 @@ export const SWARM = { w: 1800, shipHp: 9000, openAt: 1200, need: 15, reach: 22,
  * An ace can cut away the infected parts: infection −`cut`, health −`cutHp` of the suit. From `selfAt` a unit can self-destruct: every enemy within
  * `blastR` m takes `blastDmg` five times. The AI cuts away at `aiCut` and self-destructs at `aiSelf` with the swarm within `blastR` m.
  */
-export const INFECT = { dmg: 0.35, hit: 6, sqHit: 3, spread: 0.5, melee: 0.8, purgeR: 45, purge: 3, cut: 60, cutHp: 0.25, selfAt: 50, blastR: 55, blastDmg: 500, aiCut: 55, aiSelf: 85 };
+/** `res`: an ace's suit above Gen 3 shakes infection off better: everything that adds to its infection is cut by `res` a generation above 3, down to `resMin` of it (Gen 8: half, Gen 10: 30%). */
+export const INFECT = { res: 0.1, resMin: 0.3, dmg: 0.35, hit: 6, sqHit: 3, spread: 0.5, melee: 0.8, purgeR: 45, purge: 3, cut: 60, cutHp: 0.25, selfAt: 50, blastR: 55, blastDmg: 500, aiCut: 55, aiSelf: 85 };
 /**
  * Sweep beam (Gen 10 only, the one weapon that clears the swarm by the hundred): every `cd` s a beam `width` m wide and `range` m long from the suit,
  * aimed where it crosses the most enemy suits; everything of the enemy in it is destroyed, friendly units in it lose `friend` of their health.

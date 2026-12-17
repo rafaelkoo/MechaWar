@@ -343,7 +343,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (G.cps.length) extra = ` · Objective ${Math.floor(G.score[0])} – ${Math.floor(G.score[1])} (first to ${RULES.capTarget})`;
     else if (G.type === 'hold') extra = ` · Hold for ${fmt(Math.max(0, G.holdT - G.t))}`;
     else if (G.type === 'scrap') extra = ` · Salvage banked ${G.banked.length} · piles left ${G.piles.filter(p => !p.taken).length} · ${fmt(Math.max(0, G.limit - G.t))} left`;
-    if (G.swarm) extra = ` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${SWARM.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
+    if (G.swarm) extra = ` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${G.swarm.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
     q('.stat').innerHTML = `<span class="bt-sys">LIVE</span><span class="acc">SHIP ${spct(s0)}%</span><span class="ship-bar"><i style="width:${spct(s0)}%;background:var(--acc)"></i></span><b>${fmt(G.t)}</b>${G.type === 'scrap' || G.swarm ? '' : `<span class="ship-bar"><i style="width:${spct(s1)}%;background:var(--bad)"></i></span><span class="bad">FOE ${spct(s1)}%</span>`}${extra ? `<span>${esc(extra.replace(/^ · /, ''))}</span>` : ''}`;
     const L = [...sel].filter(alive); let h = '';
     if (L.length === 1 && L[0].type === 'ship') {

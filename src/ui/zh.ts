@@ -111,6 +111,19 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  'Style: Shooter': '打法：射手',
+  'Style: Gunner': '打法：槍手',
+  'Style: Duelist': '打法：劍士',
+  'Style: Raider': '打法：突襲者',
+  'Style: Heavy': '打法：重裝',
+  'Style: Remote fighter': '打法：遙控戰',
+  'Parried': '格開',
+  'This ace keeps its distance; draws a blade only when a melee fighter closes in, and parries with it.': '這個王牌保持距離；只有近戰敵人貼身時才拔刀，並用刀格擋。',
+  'This ace circles at middle range and shoots.': '這個王牌在中距離繞圈射擊。',
+  'This ace closes in, trades blows, breaks away and comes again.': '這個王牌埋身對砍，推開後再衝上去。',
+  'This ace dashes in, strikes, and runs out to range again.': '這個王牌衝入一擊，再退回射程外。',
+  'This ace holds its ground and walks forward slowly, shield to the front.': '這個王牌守住陣地，舉盾慢慢推進。',
+  'This ace stays wide at lock-on range, keeping as many targets in reach as it can.': '這個王牌在鎖定射程外圍遊走，盡量把最多目標放在射程內。',
   '~ level #': '~第 # 級', 'Melee weapon: change part': '近戰武器：更換部件', '~ weapon: change part': '~武器：更換部件',
   'Melee weapon': '近戰武器', '~ + ~': '~ + ~', 'Two hands': '雙手', 'Cuts # suits a swing': '一劍斬中 # 部機', 'DMG # · RNG # · Two hands': '傷害 # · 射程 # · 雙手',
   '~: For # s he moves at #× speed and every hit that lands finds only light (he reappears aside); every enemy pod within # m is torn apart.': '~：# 秒內速度 # 倍，每一擊命中都只打中光影（他在旁邊重新出現）；# 米內所有敵方浮游砲被撕碎。',

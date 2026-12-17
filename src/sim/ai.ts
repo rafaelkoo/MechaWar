@@ -264,23 +264,32 @@ export function think(G: Battle, u: Unit) {
  */
 function aceMove(G: Battle, u: Unit, t: Unit) {
   const hand = u.wp.slice(0, u.hands), gun = hand.filter(x => !x.w.melee && x.ammo > 0), blade = hand.find(x => x.w.melee && x.w.id !== 'knife') ?? hand.find(x => x.w.melee);
-  const lin = u.kind.split('-')[0], d = hyp(t.x - u.x, t.y - u.y) || 1, ux = (t.x - u.x) / d, uy = (t.y - u.y) / d;
-  const melee = !!blade && (lin === 'blade' || !gun.length || u.wp[0].w.melee || blade.w.id === 'gsw' || (lin !== 'marksman' && t.type === 'hero' && u.st.me > u.st.sh + 1));
+  const d = hyp(t.x - u.x, t.y - u.y) || 1, ux = (t.x - u.x) / d, uy = (t.y - u.y) / d, st = u.style;
+  const melee = !!blade && (st === 'duelist' || !gun.length || (st === 'raider' && u.duelT <= 0 && u.meleeT >= 0));
   u.tfx = ux; u.tfy = uy;
-  if (u.duelT > 0) { // breaking away after an exchange of blows: boost out to the side, then come again
-    goTo(u, u.x + u.dax * 40, u.y + u.day * 40); return;
+  if (u.duelT > 0) { goTo(u, u.x + u.dax * (st === 'raider' ? 70 : 40), u.y + u.day * (st === 'raider' ? 70 : 40)); return; } // breaking away (a raider runs right out to range)
+  const longest = Math.max(...gun.map(x => x.w.rng), 40);
+  if (st === 'shooter') { // keep the distance: back away from whatever comes close, never walk in
+    const near = G.U.filter(e => e.side !== u.side && (e.type === 'hero' || e.type === 'sq') && targetable(e) && e.vis[u.side] && hyp(e.x - u.x, e.y - u.y) < longest * 0.55);
+    const R = clamp(longest * 0.85, 40, 220);
+    const caught = near.find(e => hyp(e.x - u.x, e.y - u.y) < 22 && (e.type === 'hero' ? e.hand === 'm' : e.role === 'melee'));
+    if (caught && u.hand === 'm') { goTo(u, u.x - ux * 4, u.y - uy * 4); return; } // caught by a blade: stand, knife up, give ground a step at a time
+    if (near.length) { let ax = 0, ay = 0; for (const e of near) { const k = 1 / (hyp(e.x - u.x, e.y - u.y) || 1); ax += (u.x - e.x) * k; ay += (u.y - e.y) * k; } const n = hyp(ax, ay) || 1; goTo(u, u.x + (ax / n) * 60, u.y + (ay / n) * 60); return; }
+    if (gun.some(x => x.w.still) && d <= R + 10) { u.tx = u.x; u.ty = u.y; return; } // set still to fire the rifle
+    if (d > R + 10) { goTo(u, t.x - ux * R, t.y - uy * R); return; }
+    goTo(u, u.x - uy * 12 * (u.orbit || 1), u.y + ux * 12 * (u.orbit || 1)); if (G.t > u.orbitT) { u.orbitT = G.t + 4; u.orbit = -(u.orbit || 1); } return; // edge sideways at range
   }
+  if (st === 'heavy') { const R = clamp(longest * 0.7, 30, 160); if (d > R) goTo(u, u.x + ux * 20, u.y + uy * 20); else { u.tx = u.x; u.ty = u.y; } return; } // holds, faces, walks in slowly
   if (melee) {
-    if (d < 16 + t.rad) { u.meleeT += 0.5; if (u.meleeT > 2.5) { u.meleeT = 0; u.duelT = 1.5; const s = u.id % 2 ? 1 : -1; u.dax = -ux * 0.5 + -uy * s; u.day = -uy * 0.5 + ux * s; } goTo(u, t.x - ux * 6, t.y - uy * 6); }
+    if (d < 16 + t.rad) { u.meleeT += 0.5; if (u.meleeT > (st === 'raider' ? 1 : 2.5)) { u.meleeT = 0; u.duelT = st === 'raider' ? 2.5 : 1.5; const s = u.id % 2 ? 1 : -1; u.dax = -ux * 0.6 + -uy * s; u.day = -uy * 0.6 + ux * s; } goTo(u, t.x - ux * 6, t.y - uy * 6); }
     else { u.meleeT = 0; const s = Math.sin(G.t * 1.7 + u.id) * 14; goTo(u, t.x - uy * s, t.y + ux * s); } // weave on the way in
     return;
   }
-  const R = clamp(Math.max(...gun.map(x => x.w.rng), 40) * (lin === 'marksman' ? 0.85 : 0.65), 30, 200);
-  if (lin === 'marksman' && d < 45) { goTo(u, u.x - ux * 50, u.y - uy * 50); return; } // too close: back off and keep shooting
-  if (gun.some(x => x.w.still)) { if (d > R + 10) goTo(u, t.x - ux * R, t.y - uy * R); else { u.tx = u.x; u.ty = u.y; } return; } // a sniper rifle needs the suit set still: pick a spot and fire from it
+  const R = clamp(longest * (st === 'caster' ? 0.85 : 0.65), 30, 200);
+  if (gun.some(x => x.w.still)) { if (d > R + 10) goTo(u, t.x - ux * R, t.y - uy * R); else { u.tx = u.x; u.ty = u.y; } return; }
   // circle at range: step round the target, now and then turning the other way; Awakened and above head for its back
   if (G.t > u.orbitT) { u.orbitT = G.t + 3 + (u.id % 3); u.orbit = G.rng.chance(0.35) ? -u.orbit : u.orbit || 1; }
-  let ang = Math.atan2(u.y - t.y, u.x - t.x) + u.orbit * 0.6;
+  let ang = Math.atan2(u.y - t.y, u.x - t.x) + u.orbit * (st === 'caster' ? 0.35 : 0.6);
   if (u.human >= 3 && t.type === 'hero') { const back = Math.atan2(-t.fy, -t.fx); const diff = Math.atan2(Math.sin(back - ang), Math.cos(back - ang)); ang += clamp(diff, -0.4, 0.4); }
   goTo(u, t.x + Math.cos(ang) * R, t.y + Math.sin(ang) * R);
 }

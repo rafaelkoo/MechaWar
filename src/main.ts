@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.027';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.028';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -10,6 +10,7 @@ import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COS
 import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { swarmRoster, swarmSetup } from './campaign/swarm';
+import { leadLevel } from './campaign/life';
 import { LEGENDS, LEGEND_BY, arenaSetup, bondsOf } from './campaign/legends';
 import { gearArt, hangarArt } from './ui/art';
 import { floorText } from './ui/floor';
@@ -36,7 +37,7 @@ const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh
 initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
 const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
-  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', arL: [] as string[], arA: [] as string[] };
+  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[] };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
 const btn = (a: string, v: string, label: string, cls = '', dis = false, title = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${cls}" ${dis ? 'disabled' : ''} ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
@@ -47,6 +48,8 @@ const tagT = (s: string, tip: string, cls = '') => `<span class="tag ${cls}"${ti
 const talentTag = (k: string, lv: number) => { const T = TALENTS[k]; return T ? tagT(T.max > 1 ? `${T.n} · Lv ${lv}` : T.n, `${T.n}\n${RARITY[T.r]}${T.max > 1 ? `, level ${lv} of ${T.max}` : ''}\n${T.d(lv)}`, T.r === 2 ? 'y' : T.r === 1 ? 'g' : '') : ''; };
 /** Finished lives are kept outside the campaign save, so the next campaign can follow on from them. */
 const LEGACY = 'mechawar.legacy';
+/** The kinds of human the main character can be made: Natural, and each one unlocked. */
+function typesOpen(): number[] { const u = loadMeta().up; return [0, 1, 2, 3, 4, 5].filter(i => !i || (u[`ty${i}`] ?? 0) > 0); }
 function legacy(): Life[] { try { const a = JSON.parse(localStorage.getItem(LEGACY) ?? '[]'); return Array.isArray(a) ? a.filter(x => x && x.name && x.talents) : []; } catch { return []; } }
 function keepLife(l: Life) { const all = legacy().filter(x => x.id !== l.id); all.push(l); try { localStorage.setItem(LEGACY, JSON.stringify(all.slice(-30))); } catch { /* not remembered */ } }
 /** Points and upgrades that last between runs, kept in the browser beside the finished lives. */
@@ -153,6 +156,7 @@ function menu(): string {
       <div class="lbl">Main character</div><p class="small dim">One pilot whose life the campaign follows. They start as a recruit in one of your squads and earn their way to Ace. They can be killed in any battle. If they are, someone close to them takes up the fight.</p>
       <p><input id="lname" maxlength="24" placeholder="${heir ? esc(S.heirName) : "Main character's name"}" value="${esc(S.lname)}" style="width:100%"></p>
       <div class="lbl">Starts as a pilot in</div><div class="row">${(['A', 'M', 'H', 'S', 'T'] as VarKey[]).map(v => btn('origin', v, `${VARIANTS[v].name} squad`, S.origin === v ? 'on' : '')).join('')}</div>
+      <div class="lbl">Kind of human</div>${heir ? `<p class="small">${HUMAN.names[heir.type ?? 0]}, like ${esc(heir.name)}: family keeps it.</p>` : `<div class="row">${HUMAN.names.map((n, i) => { const ok = typesOpen().includes(i); return btn('htype', String(i), n, S.htype === i && ok ? 'on' : '', !ok, ok ? '' : 'Unlock this type on the Upgrades screen first.'); }).join('')}</div><p class="small">${HUMAN.spec[typesOpen().includes(S.htype) ? S.htype : 0]}: ${HUMAN.lv[typesOpen().includes(S.htype) ? S.htype : 0][Math.min(2, loadMeta().up[`sp${typesOpen().includes(S.htype) ? S.htype : 0}`] ?? 0)]}</p>`}
       <div class="lbl">Nature</div><div class="row">${(Object.keys(NATURES) as Nature[]).map(k => btn('nature', k, NATURES[k].n, S.nature === k ? 'on' : '')).join('')}</div><p class="small">${NATURES[S.nature].d}</p>
       ${heir ? `<p class="small dim">Carries ${esc(heir.name)}'s name and successor machine (${LINEAGES[heir.suit?.lineage ?? 'general'].n}). Skill inheritance happens only if they fall in battle; past legends may also appear during the war to take them as a student.</p>` : ''}
       <div class="lbl">Talent</div><div class="row">${S.talents.map(k => btn('talent', k, TALENTS[k].n, S.talent === k ? 'on' : '')).join('')}${btn('reroll', '', 'Draw three others')}</div><p class="small">${TALENTS[S.talent].d(1)} ${TALENTS[S.talent].early ? 'Works from the first day.' : 'Works once they are an Ace.'}</p><p class="small dim">Three drawn out of ${TALENT_KEYS.length}. More are won as contract rewards, up to ${TALENT_CAP} at once.</p>
@@ -430,7 +434,7 @@ function lifePage(c: Campaign): string {
   const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
   const now = L.fell ? `Killed in week ${L.fell}` : h ? `${rankName(h)}, ${LINEAGES[h.suit.lineage].n} Gen ${h.suit.gen}` : sq ? `Pilot in ${esc(sq.name)} squad` : 'No longer with the army';
   return `<div class="lbl">Story of ${esc(L.name)}</div><h2>${lifeTitle(c)}</h2>${L.end ? `<p>${END_LINE[L.end.how]}</p>` : ''}
-    <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${(L.life ?? 1) > 1 ? sr('Line', `Life ${L.life}, after ${esc(L.heirOf ?? '')}`) : ''}${L.mentor ? sr('Teacher', esc(L.mentor.name)) : ''}${sr('Born as', ORIGINS[c.meta?.stat ?? 0])}${L.suit ? sr('Successor machine', `${LINEAGES[L.suit.lineage].n} frame, Gen ${L.suit.gen}, when they earn a suit`) : ''}${sr('Feeling', L.mood ? moodTag(c, L.mood.k) : 'Steady')}</div>
+    <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${(L.life ?? 1) > 1 ? sr('Line', `Life ${L.life}, after ${esc(L.heirOf ?? '')}`) : ''}${L.mentor ? sr('Teacher', esc(L.mentor.name)) : ''}${sr('Kind of human', `${HUMAN.names[L.type ?? 0]} · ${HUMAN.spec[L.type ?? 0]} level ${leadLevel(c)}`)}${L.suit ? sr('Successor machine', `${LINEAGES[L.suit.lineage].n} frame, Gen ${L.suit.gen}, when they earn a suit`) : ''}${sr('Feeling', L.mood ? moodTag(c, L.mood.k) : 'Steady')}</div>
     <div>${sr('Missions flown', N.missions)}${sr('Kills', N.kills)}${sr('Times shot down', N.downs)}</div></div>
     <div class="lbl">Talents ${held.length}/${TALENT_CAP}</div><p>${held.length ? held.map(([k, lv]) => talentTag(k, lv)).join(' ') : '<span class="small dim">None yet.</span>'}</p><p class="small dim">More are won as contract rewards. The same talent again raises its level.${h ? '' : ' Most start to work once they are an Ace.'}</p>
     ${L.end ? `<div class="row">${btn('nextlife', '', 'Start the next life', 'go', false, 'A new campaign. A successor inherits a version of the talents')}</div><p class="small dim">A successor takes up the fight in a new campaign and inherits a version of these talents.</p>` : ''}
@@ -656,13 +660,14 @@ function act(a: string, v: string) {
   else if (a === 'faction') S.faction = +v as Side;
   else if (a === 'origin') S.origin = v as VarKey;
   else if (a === 'nature') S.nature = v as Nature;
+  else if (a === 'htype') S.htype = +v;
   else if (a === 'talent') S.talent = v;
   else if (a === 'heir') S.heirOn = v === '1';
   else if (a === 'nextlife') { if (c) { settle(c); const l = lifeRecord(c); if (l) { keepLife(l); S.heir = l; S.heirOn = true; S.heirFor = ''; } if (c.lead?.end) c.lead.end.seen = true; save(c); } S.menu = 'new'; S.screen = 'menu'; }
   else if (a === 'reroll') S.talents = [];
   else if (a === 'easy' && S.screen === 'menu') S.easy = v === '1';
   else if (a === 'war') S.war = +v;
-  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
+  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'swarm') { S.c = null; swarmFight(); return; }
   else if (a === 'arl') { S.arL = S.arL.includes(v) ? S.arL.filter(x => x !== v) : S.arL.length < ARENA_MAX ? [...S.arL, v] : S.arL; S.arA = S.arA.slice(0, S.arL.length); }

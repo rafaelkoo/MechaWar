@@ -25,10 +25,23 @@ export const HUMAN = {
   names: ['Natural', 'Enhanced', 'Coordinator', 'Awakened', 'Innovator', 'True Innovator'],
   /** The Reaction a pilot needs for each type (Natural below the first). */ at: [11, 13, 15, 17, 20],
   dodge: ['Swerve', 'Forced turn', 'Reflex roll', 'Foresight', 'Read through', 'Quantum shift'],
-  how: ['moves out of the line in time, by plain skill', 'yanks the suit aside harder than a body should take', 'rolls clear on reflexes no ordinary pilot has', 'is already moving before the shot is fired', 'barely moves: they read where the shot will go and let it pass', 'fades out as a shot lands and appears somewhere else (once every 8 s a hit that lands misses)'],
+  how: ['moves out of the line in time, by plain skill', 'yanks the suit aside harder than a body should take', 'rolls clear on reflexes no ordinary pilot has', 'is already moving before the shot is fired', 'barely moves: they read where the shot will go and let it pass', 'fades out as a shot lands and appears somewhere else'],
+  /** Each type's specialty and what its three levels do (shown on the Upgrades screen and the new-campaign form). */
+  spec: ['Grit', 'Boosted', 'Focus burst', 'Sense', 'Quantum brainwaves', 'Quantum system'],
+  lv: [
+    ['Deed and level points +25%; a bad mood never lowers attack or defence.', 'Points +35%.', 'Points +50%, and once a battle a killing blow leaves them on 1 health.'],
+    ['Reaction +2; Focus is spent 30% faster; below 25% health they lose control (attack +3, defence −3).', 'Reaction +3; Focus 20% faster.', 'Reaction +4; Focus 10% faster; control kept (attack +3, defence −1).'],
+    ['Once a battle at 30% health: Focus full, attack +2 for 10 s.', '15 s, attack +2 and defence +2.', '20 s, twice a battle; weapons 30% faster and every hit jams the target\'s weapon 2 s.'],
+    ['Defence +2 against shots from beyond their sight; their pods hit 20% harder; +2 to shoot pods down.', 'Pods 35% harder; their own pods +2 harder to shoot down.', 'Once a battle at 30% health a psycho wave (140 m: thrown back, stunned 2 s, pods stopped 8 s), taking over the pods of any pilot there with lower Reaction.'],
+    ['Weak-point hits +15%; lock-on weapons −2 to hit them.', 'Weak-point hits +25%; friendly aces within 120 m defence +1.', 'Half damage from area weapons and legends\' moves.'],
+    ['Quantum shift every 8 s (a landing hit misses; they reappear 42 m aside).', 'Every 6 s; enemy weak-point chance halved.', 'Every 4 s; once a battle a field 120 m round where no enemy fires for 6 s.'],
+  ],
+  /** Upgrade prices: unlocking each type (Natural is open), and each specialty's levels 2 and 3 (level 1 comes with the type). */ unlock: [0, 8, 14, 22, 32, 45], specCost: [10, 16],
 };
 /** True Innovators: once every `cd` s a shot that would land finds nothing; the suit reappears `dist` m to the side. */
-export const QUANTUM = { cd: 8, dist: 42 };
+export const QUANTUM = { cd: [8, 6, 4], dist: 42 };
+/** Type specialties in numbers (see `HUMAN.lv`). */
+export const TYPE = { grit: [0.25, 0.35, 0.5], boostRe: [2, 3, 4], boostFocus: [1.3, 1.2, 1.1], wild: 0.25, burstAt: 0.3, burstT: [10, 15, 20], podDmg: [1.2, 1.35, 1.35], podMul: 2, weak: [0.15, 0.25, 0.25], innAura: 120, psyR: 140, fieldR: 120, fieldT: 6 };
 export const humanOf = (re: number) => HUMAN.at.filter(x => re >= x).length;
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 
@@ -67,6 +80,8 @@ export const WEAPONS: Record<string, Weapon> = {
   claw: w('claw', 'Rending claws', 38, 1.6, 1, 3, 5, Infinity, 2, 'melee', '#fca5a5', 6, 10, 9000, { melee: true }),
   knife: w('knife', 'Knife', 27, 1, 0, 2, 5, Infinity, 1, 'melee', '#e5e7eb', 2, 0, 500, { melee: true }),
 };
+for (const id of ['rifle', 'drone', 'bit', 'fin', 'volley', 'lbc']) WEAPONS[id].beam = true; // beams: a mirror armour can turn them back
+
 /**
  * Mothership parts, Mk 1 to 3, bought in the Factory. hull: health and armour. guns: close-defence guns (damage per shot, reach).
  * beam: the main cannon, a line `width` m wide and `range` m long every `cd` s, `dmg` to every suit in it (friendly suits in it take `friend` of that).

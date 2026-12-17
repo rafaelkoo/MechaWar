@@ -14,7 +14,7 @@ export interface Legend {
 }
 const S = (re: number, pi: number, sh: number, me: number, en: number): Stats => ({ re, pi, sh, me, en, co: 6 });
 /** The roster. Stats run past any of yours; suits are older; the move is what they are remembered for. */
-const HUMAN_OF: Record<string, number> = {'ghost': 3, 'mask': 3, 'witch': 3, 'saint': 2, 'prophet': 5, 'eye': 0, 'wolf': 1, 'wing': 1, 'moon': 3, 'fist': 0, 'rider': 3, 'knight': 2, 'psycho': 3, 'beast': 3, 'phantom': 2, 'moth': 0};
+const HUMAN_OF: Record<string, number> = {'ghost': 3, 'mask': 3, 'witch': 3, 'saint': 2, 'prophet': 5, 'eye': 0, 'wolf': 1, 'wing': 1, 'moon': 3, 'fist': 0, 'rider': 3, 'knight': 2, 'psycho': 3, 'beast': 3, 'phantom': 2, 'moth': 0, 'mirror': 0};
 export const LEGENDS: Legend[] = [
   { id: 'ghost', name: 'Ren Asahi', title: 'the White Ghost', tribute: 'the first war\'s boy prodigy in the white prototype', lineage: 'general', gen: 2, stats: S(22, 18, 20, 16, 18), w1: 'rifle', w2: 'saber', bp: 'shd', move: 'insight', call: 'Flash of insight', does: 'For 6 s nothing hits him, and every shot he fires finds a weak point.', col: '#f8fafc', cd: 20, first: 6, hp: 3.3 },
   { id: 'mask', name: 'Vale Corvin', title: 'the Crimson Mask', tribute: 'the masked rival in red, three times faster', lineage: 'raider', gen: 2, stats: S(20, 22, 17, 19, 17), w1: 'mg', w2: 'axe', bp: 'thr', move: 'comet', call: 'Crimson streak', does: 'For 5 s he moves at 2.4× speed and kicks the first enemy he reaches: two weak-point blows and 2 s stunned.', col: '#f87171', cd: 16, first: 5, hp: 4.0 },
@@ -31,6 +31,7 @@ export const LEGENDS: Legend[] = [
   { id: 'psycho', name: 'Kai Rowan', title: 'the Psycho Lord', tribute: 'the veteran of the last duel with a psycho-reactive frame', lineage: 'general', gen: 4, stats: S(23, 19, 20, 18, 20), w1: 'rifle', w2: 'saber', bp: 'fin', move: 'psywave', call: 'Psycho wave', does: 'A wave 140 m round: 110 to every enemy, thrown back 60 m, stunned 2 s, their remote pods held back for 8 s.', col: '#a3e635', cd: 18, first: 8, hp: 1.5 },
   { id: 'beast', name: 'Tor Banks', title: 'the Destroy Beast', tribute: 'the unicorn-horned suit that turns into a beast', lineage: 'multilock', gen: 5, stats: S(21, 21, 20, 19, 19), w1: 'rifle', w2: 'saber', bp: 'bit', move: 'beast', call: 'Beast mode', does: 'For 10 s: attack +3, defence +2, 1.4× speed, and every enemy remote pod within 260 m is held back.', col: '#e879f9', cd: 26, first: 6, hp: 1.4 },
   { id: 'phantom', name: 'Sin Asuka', title: 'the Phantom Wing', tribute: 'the destiny-bound pilot who leaves after-images', lineage: 'blade', gen: 5, stats: S(20, 21, 16, 20, 18), w1: 'saber', w2: 'rifle', bp: 'thr', move: 'phantom', call: 'Phantom dance', does: 'For 4 s nothing hits him; then he appears beside the nearest enemy and strikes with his palm (2.6× a blow).', col: '#fb7185', cd: 16, first: 6, hp: 1.3 },
+  { id: 'mirror', name: 'Rook Halden', title: 'the Golden Mirror', tribute: 'the never-say-die natural pilot in a gold mirror-armoured suit', lineage: 'general', gen: 4, stats: S(19, 19, 20, 17, 21), w1: 'rifle', w2: 'saber', bp: 'thr', move: 'mirror', call: 'Mirror armour', does: 'Half the beams fired at him are turned back at the shooter; for 6 s every one is. Solid shells and blades get through.', col: '#fbbf24', cd: 20, first: 6, hp: 3.4 },
   { id: 'moth', name: 'Loran Cecil', title: 'the Night Moth', tribute: 'the gentle pilot whose old suit hides wings that end civilisations', lineage: 'general', gen: 1, stats: S(21, 20, 18, 18, 23), w1: 'rifle', w2: 'saber', bp: 'thr', move: 'moth', call: 'Night-moth wings', does: 'Silver wings 150 m round for 6 s: every enemy caught cannot fire, its pods are held back, and it burns 45 a second.', col: '#e2e8f0', cd: 30, first: 10, hp: 4.8 },
 ];
 for (const l of LEGENDS) l.human = HUMAN_OF[l.id];
@@ -59,7 +60,7 @@ export function legendHero(l: Legend, i: number, ids: string[]): HeroDef {
   h.set.ai = true; h.set.pursuit = 'always';
   const spec: LegendSpec = { id: l.id, move: l.move, call: l.call, col: l.col, cd: l.cd, first: l.first, hp: l.hp, att: 0, def: 0, rof: 1, spd: 1, cdm: 1 };
   for (const b of bondsOf(ids)) if (b.a === l.id || b.b === l.id) { spec.att += b.att; spec.def += b.def; spec.rof *= b.rof; spec.spd *= b.spd; spec.cdm *= b.cdm; }
-  return { ...heroDef(h), ref: `leg${i}`, over: 20, legend: spec, aggr: 2, flee: false, human: l.human };
+  return { ...heroDef(h), ref: `leg${i}`, over: 20, legend: spec, aggr: 2, flee: false, human: l.human, hl: 3 };
 }
 /** A fight: the legends picked against the same number of History Aces. */
 export function arenaSetup(lives: Life[], legendIds: string[], aceKeys: string[], seed: number): { setup: BattleSetup; aces: SwarmAce[] } {

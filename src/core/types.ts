@@ -14,6 +14,7 @@ export interface Weapon {
   id: string; n: string; dmg: number; rof: number; att: number; prec: number; rng: number; min?: number;
   ammo: number; heat: number; method: Method; melee?: boolean; blast?: number; still?: boolean; ap?: number;
   salvo?: number; indirect?: boolean; lock?: boolean; focus?: number;
+  /** A beam weapon (a mirror armour can turn it back), and a weapon that hits an area (an Innovator at the top of their specialty takes half from it). */ beam?: boolean; area?: boolean;
   /** Remote weapons: how many pods fly out. Each pod fires from where it is, so its hits come from the side or behind and pass a front shield. */ pods?: number;
   /** Every so many seconds all pods fire one heavy volley at a single target. */ volley?: number;
   /** A hit holds the target in place for this many seconds. */ snare?: number;
@@ -28,6 +29,7 @@ export interface Profile {
   weak: number; hits: number; battles: number; lowHp: number; heroKills: number; lock?: number;
 }
 export interface Pilot {
+  /** What kind of human the pilot is (index into `HUMAN.names`), the level of the type's specialty, and a Natural's spare share of extra points. */ human?: number; hl?: number; gritAcc?: number;
   id: string; name: string; rank: number; path: 'ace' | 'elite' | null; xp: number; killXP: number; survXP: number;
   stats: Stats; points: number; traits: string[]; profile: Profile; scars: Scar[];
   triumphs: Partial<Record<Method, number>>; triumphCount: number; injured: number; kills: number; earned: number; grow: Stats;
@@ -68,14 +70,15 @@ export interface Mission {
 }
 /** A finished life, as it is kept for the lives that follow: in the campaign while a run lasts, and outside it between runs. `aces` are the aces who flew with them at the end. */
 export interface Life {
+  /** The main character's kind of human (a successor keeps it). */ type?: number;
   id: string; name: string; title: string; how: string; week: number; nature: string; talents: Record<string, number>; story: { w: number; t: string }[]; kills: number; missions: number; life: number; commander: string;
-  suit?: { lineage: Lineage; gen: number }; aces?: { name: string; rank: number; lineage: Lineage; gen: number; stats: Stats; learned?: string; parts?: SuitParts }[];
+  suit?: { lineage: Lineage; gen: number }; aces?: { name: string; rank: number; lineage: Lineage; gen: number; stats: Stats; learned?: string; parts?: SuitParts; human?: number; hl?: number }[];
   /** The main character as a pilot when the life ended (alive, or at the moment they were killed), for the swarm battle. */
   pilot?: PilotSnap;
   /** If this life became a past character's student during their run. */
   mentor?: { id: string; name: string; co: number };
 }
-export interface PilotSnap { rank: number; stats: Stats; lineage: Lineage; gen: number; parts: SuitParts }
+export interface PilotSnap { rank: number; stats: Stats; lineage: Lineage; gen: number; parts: SuitParts; human?: number; hl?: number }
 /** A choice waiting for the player at the base: a talent for the main character, a wingmate lesson, or an old legend offering to become their teacher. */
 export type Pick =
   | { kind: 'talent'; keys: string[]; tier: number }
@@ -91,6 +94,7 @@ export interface WeekLog { week: number; lines: string[]; net: number }
  * (`lost` is the week that friend died), `story` is their life as the campaign wrote it, `end` is set when it is over.
  */
 export interface Lead {
+  /** The main character's kind of human, picked when they were made (index into `HUMAN.names`). */ type?: number;
   id: string; name: string; since: number; fell?: number; squad?: string; nature?: string; talent?: string;
   /** Talents held, by level (1 to 3). `talent` is the single talent of saves from before talents could be gathered. `life` counts the lives of this line, `heirOf` names the one before. */
   talents?: Record<string, number>; life?: number; heirOf?: string;
@@ -146,7 +150,7 @@ export interface LegendSpec {
 }
 export interface HeroDef {
   /** A legend of the Legends' Arena. */ legend?: LegendSpec;
-  /** What kind of human the pilot is (an index into `HUMAN.names`); by Reaction when not set. */ human?: number;
+  /** What kind of human the pilot is (an index into `HUMAN.names`); by Reaction when not set. `hl`: the level of their type's specialty (1 to 3). */ human?: number; hl?: number;
   /** How far above the usual stat limit (10, Legend 14 for yours) this pilot can grow: Beyond the limit. */ over?: number;
   ref: string; name: string; rank: number; stats: Stats; spec: HeroSpec; traits: string[]; adapted: Method[]; grudge: string[]; fear: string[];
   tri: Partial<Record<Method, number>>; ai: boolean; aggr: number; pursuit: Pursuit; rival: boolean; held: boolean; col: string; aura: boolean; look: string;

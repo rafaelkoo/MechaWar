@@ -1,5 +1,5 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
-import { CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
+import { TYPE, CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
@@ -15,6 +15,8 @@ const bountyOf = (rec: Rec) => sum(rec.kills.map((n, cls) => n * ECON.bounty[cls
 const VAR_LINEAGE: Record<VarKey, Lineage> = { A: 'multilock', M: 'blade', H: 'fortress', S: 'marksman', B: 'fortress', T: 'general' };
 
 /** Which suit lineage fits how this pilot has actually been fighting. */
+/** A Natural's grit: a share more of every stat point, the spare part carried over. */
+export function grit(p: Pilot, n: number): number { if ((p.human ?? -1) !== 0) return 0; p.gritAcc = (p.gritAcc ?? 0) + n * TYPE.grit[Math.max(1, Math.min(3, p.hl ?? 1)) - 1]; const g = Math.floor(p.gritAcc + 1e-9); p.gritAcc -= g; return g; }
 export function lineageOf(p: Profile): Lineage {
   const d = p.dmg, tot = d.melee + d.rifle + d.sniper + d.artillery;
   if (p.battles < 1 || tot < 200) return 'general';
@@ -44,7 +46,7 @@ function rankUp(p: Pilot, lines: string[], auto: boolean, battleRank: number, up
   while (p.rank < 5 && (p.rank < battleRank || p.xp >= RANK_XP[p.rank + 1])) {
     const field = p.rank < battleRank; p.rank++;
     if (!field) { const ks = allocate(p.grow, RANK_POINTS[p.rank] - 1, HERO_KEYS, p.stats, lim(), ['re', 'sh']); put(ks); got.push(...ks); }
-    if (auto) { const ks = allocate(p.grow, 1, HERO_KEYS, p.stats, lim(), ['re', 'sh']); put(ks); } else p.points++;
+    if (auto) { const ks = allocate(p.grow, 1, HERO_KEYS, p.stats, lim(), ['re', 'sh']); put(ks); } else p.points += 1 + grit(p, 1);
     if (p.rank === 4) p.path = p.killXP / Math.max(1, p.killXP + p.survXP) >= 0.6 ? 'ace' : 'elite';
     const name = p.rank === 4 ? (p.path === 'elite' ? 'Elite' : 'Ace') : RANK_NAMES[p.rank];
     let extra = '';
@@ -192,7 +194,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = hurt;
       rankUp(p, pilots, false, u.rank, u.ups, c.meta?.cap ?? 0, true); line.lv1 = p.rank; line.ups = [...u.ups];
       const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[0] - (u.kia ? 1 : 0));
-      if (ft.length) { const n = award(p, ft) + (ft.some(f => f[0] === 'brink') ? giftOf(c, h, 'survivor') : 0) + giftOf(c, h, 'hunter') * u.rec.heroKills.length; p.points += n; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
+      if (ft.length) { const n = award(p, ft) + (ft.some(f => f[0] === 'brink') ? giftOf(c, h, 'survivor') : 0) + giftOf(c, h, 'hunter') * u.rec.heroKills.length; const g = grit(p, n); p.points += n + g; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
       const value = suitSpec(p, h.suit).value;
       if (u.kia) {
         // A dead ace is not replaced: the custom suit is lost with its pilot and the Headquarters place is free again. Aces only come from squads (or, later, recruiting).

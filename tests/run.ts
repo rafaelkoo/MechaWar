@@ -6,7 +6,8 @@ import { createBattle, result, step } from '../src/sim/battle';
 import { LEGENDS, arenaSetup, bondsOf } from '../src/campaign/legends';
 import { RUN_PTS } from '../src/campaign/meta';
 import { genTerrain } from '../src/sim/terrain';
-import { heroDef, newCampaign, newHero, recordEffects } from '../src/campaign/state';
+import { heroDef, newCampaign, newHero, newPilot, recordEffects } from '../src/campaign/state';
+import { grit } from '../src/campaign/postbattle';
 
 function skirmish(seed: number, verbose = false, smart: [boolean, boolean] = [true, true], aces = true) {
   const c = newCampaign('Test', 0, seed, true), r = new RNG(seed);
@@ -572,7 +573,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
 /* ---------- the main character's life: from squad pilot to Ace, friends, what a loss does to each nature, and how the story ends ---------- */
 {
   const stats = { re: 7, pi: 6, sh: 8, me: 4, en: 6, co: 3 };
-  const mk = (nature: 'fire' | 'ice' | 'heart', talent: string) => { const c = newCampaign('Life', 0, 5151); newLead(c, 'Setsuna Vale', 'S', nature, talent); c.hq = 4; genBoard(c); return c; };
+  const mk = (nature: 'fire' | 'ice' | 'heart', talent: string) => { const c = newCampaign('Life', 0, 5151); newLead(c, 'Setsuna Vale', 'S', nature, talent, undefined, 2); c.hq = 4; genBoard(c); return c; };
   const fly = (c: Campaign, heroes: string[], edit?: (r: BattleResult) => void, out: BattleResult['outcome'] = 'win', mm?: Mission) => {
     const m = mm ?? c.board.find(x => x.type !== 'scrap')!, setup = buildSetup(c, m, { squads: c.squads.map(s => s.id), heroes }); setup.fx = false; setup.skipDeploy = true;
     const r = result(createBattle(setup)); r.outcome = out; for (const u of r.units) u.rec.part = true; edit?.(r); return applyResult(c, m, r);
@@ -599,6 +600,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   fly(c, [me.id, mate.id], r => { Object.assign(r.units.find(u => u.ref === mate.id)!, { kia: true, destroyed: true }); r.duels.push({ win: foe.id, lose: mate.id, method: 'rifle', kind: 'destroyed' }); r.shipLost = [true, false]; }, 'lose');
   if (!lines(c).includes('Their friend Lena Holt was killed by Vex Kessler') || !lines(c).includes('They flew the next sorties in a rage') || !lines(c).includes('The mothership was destroyed under them') || c.lead!.mood?.k !== 'rage' || !c.lead!.bonds![mate.id].lost) throw new Error(`a friend's death and a lost ship should be written down and felt: ${lines(c).slice(-5)}`);
   if (!me.pilot.scars.some(s => s.k === 'grudge' && s.vs === foe.id)) throw new Error('a hot-blooded main character should hold a grudge against the ace who killed their friend');
+  c.lead!.type = 2; // a Natural (the default type) is never pulled down by a mood
   const m1 = c.board.find(x => x.type !== 'scrap')!, raged = buildSetup(c, m1, { squads: [], heroes: [me.id] }).armies[0].heroes[0], calm = heroDef(me);
   if (raged.spec.attMod !== calm.spec.attMod + 2 || raged.spec.defMod !== calm.spec.defMod - 1 ) throw new Error('rage should be carried into the next battle as +2 attack and -1 defence');
   // the feeling passes after two missions flown
@@ -1141,4 +1143,19 @@ import { SQ_GEN_MAX, SQUAD_RANK_XP as SRX, WAR as WR } from '../src/core/config'
   const b = arenaSetup(lives, ['ghost', 'mask'], ['A0:lead', 'A0:Arena Wing'], 7).setup, leg = b.armies[1].heroes[0].legend!;
   if (leg.att !== 2 || leg.def !== 1) throw new Error('a bond should reach the legends in it');
   console.log(`arena: ${used} of ${LEGENDS.length} legends used their move; legends won ${legWins} of ${LEGENDS.length} one-on-one against a Gen 10 ace with 18 in every stat`);
+}
+
+/* ---------- kinds of human: picked for the main character, random for others, specialties in battle ---------- */
+{
+  const c = newCampaign('Types', 0, 9100, false, { ty3: 1, sp3: 2 }); newLead(c, 'Ama Rho', 'A', 'ice', 'eye', undefined, 3);
+  if (c.lead!.type !== 3) throw new Error('the main character should be the type picked');
+  const others = Array.from({ length: 60 }, (_, i) => newPilot(c, `P${i}`, 1, { re: 5, pi: 5, sh: 5, me: 5, en: 5, co: 3 }).human ?? 0);
+  if (Math.max(...others) > 4 || !others.includes(4)) throw new Error(`other pilots: up to one type above the main character, now and then: ${Math.max(...others)}`);
+  const nat = newPilot(c, 'Nat', 4, { re: 5, pi: 5, sh: 5, me: 5, en: 5, co: 3 }); nat.human = 0; nat.hl = 1; let got = 0; for (let i = 0; i < 8; i++) got += grit(nat, 1);
+  if (got !== 2) throw new Error(`a Natural's grit: 8 points should bring 2 more, got ${got}`);
+  const lives = [{ id: 'T0', name: 'Type Lead', title: 'x', how: 'won', week: 1, nature: 'ice', talents: {}, story: [], kills: 0, missions: 0, life: 1, commander: 'C', pilot: { rank: 5, stats: { re: 12, pi: 18, sh: 12, me: 12, en: 12, co: 6 }, lineage: 'multilock', gen: 10, parts: { head: 3, gen: 3, legs: 3, bp: 'drn', w1: 'rifle', w1t: 3, w2: 'saber', w2t: 3 }, human: 3, hl: 3 }, aces: [] }] as unknown as Life[];
+  const { setup } = arenaSetup(lives, ['beast'], ['T0:lead'], 9); setup.fx = false; setup.skipDeploy = true; setup.cmdAI = [true, true];
+  const G = createBattle(setup); let k = 0, took = false; while (!G.over && k++ < 16 * 300) { step(G); took ||= G.msgs.some(m => m.s.includes('took over')); }
+  if (!took) throw new Error('the Destroy Beast should take over pods');
+  console.log(`types: main character picked, others up to one above (${others.filter(x => x === 4).length} of 60 one above), Natural grit 8 → 10 points, pods taken over in the arena`);
 }

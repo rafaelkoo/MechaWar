@@ -8,7 +8,7 @@ import { heroDef, newCampaign, newHero, startShip, suitSpec } from './state';
 import { typicalGains } from '../core/levels';
 import { SQUAD_RANK_XP } from '../core/config';
 
-export interface SwarmAce { id?: string; key: string; name: string; rank: number; lineage: PilotSnap['lineage']; gen: number; stats: Stats; parts?: PilotSnap['parts']; lead: boolean; from: string; mentor?: { id: string; name: string } }
+export interface SwarmAce { human?: number; hl?: number; id?: string; key: string; name: string; rank: number; lineage: PilotSnap['lineage']; gen: number; stats: Stats; parts?: PilotSnap['parts']; lead: boolean; from: string; mentor?: { id: string; name: string } }
 /** A pilot of a life recorded before stats were kept: an ordinary ace for their rank. */
 const plain = (rank: number): Stats => (rank >= 5 ? { re: 9, pi: 9, sh: 9, me: 9, en: 9, co: 5 } : { re: 7, pi: 7, sh: 7, me: 7, en: 7, co: 4 });
 /** Every ace kept in the finished lives, each once (by name), main characters first, the latest life first. */
@@ -18,9 +18,9 @@ export function swarmRoster(lives: Life[]): SwarmAce[] {
   const rev = [...lives].reverse();
   for (const l of rev) {
     const p = l.pilot, s = p ?? (l.suit ? { lineage: l.suit.lineage, gen: l.suit.gen } : null);
-    if (s) add({ id: l.id, key: `${l.id}:lead`, name: l.name, rank: p?.rank ?? 4, lineage: s.lineage, gen: s.gen, stats: p ? { ...p.stats } : plain(4), parts: p?.parts, lead: true, from: l.name, mentor: l.mentor ? { id: l.mentor.id, name: l.mentor.name } : undefined });
+    if (s) add({ id: l.id, key: `${l.id}:lead`, name: l.name, rank: p?.rank ?? 4, lineage: s.lineage, gen: s.gen, stats: p ? { ...p.stats } : plain(4), parts: p?.parts, human: p?.human, hl: p?.hl, lead: true, from: l.name, mentor: l.mentor ? { id: l.mentor.id, name: l.mentor.name } : undefined });
   }
-  for (const l of rev) for (const a of l.aces ?? []) add({ key: `${l.id}:${a.name}`, name: a.name, rank: a.rank, lineage: a.lineage, gen: a.gen, stats: { ...a.stats }, parts: a.parts, lead: false, from: l.name });
+  for (const l of rev) for (const a of l.aces ?? []) add({ key: `${l.id}:${a.name}`, name: a.name, rank: a.rank, lineage: a.lineage, gen: a.gen, stats: { ...a.stats }, parts: a.parts, human: a.human, hl: a.hl, lead: false, from: l.name });
   return out;
 }
 /** A kept ace as they flew: their suit's generation and parts (parts from before parts were kept: standard weapons, Mk II). */
@@ -32,7 +32,7 @@ export function swarmHero(a: SwarmAce, i: number, bonded = false): HeroDef {
   if (a.parts) h.suit.parts = { ...a.parts }; else Object.assign(h.suit.parts, { head: 2, gen: 2, legs: 2, w1t: 2, w2t: 2 });
   if (!suitSpec(h.pilot, h.suit).ok) h.suit.parts.bp = ''; // a pack that no longer fits is left behind
   h.set.ai = true; h.set.pursuit = 'judge';
-  return { ...heroDef(h), ref: `ace${i}` };
+  return { ...heroDef(h), ref: `ace${i}`, human: a.human, hl: a.hl };
 }
 /** The swarm battle. `breaker` is the ace the AI sends into the core: the latest main character, or the first ace. */
 export function swarmSetup(lives: Life[], seed: number, meta: Record<string, number> = {}): { setup: BattleSetup; aces: SwarmAce[] } {

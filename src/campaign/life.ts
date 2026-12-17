@@ -181,26 +181,28 @@ export function acceptMentor(c: Campaign, lifeId: string, name: string, co: numb
 export function lifeRecord(c: Campaign): Life | undefined {
   const L = fullLead(c); if (!L) return undefined;
   const h = leadHero(c), suit = h ? { lineage: h.suit.lineage, gen: h.suit.gen } : L.last;
-  return { id: `${c.seed}:${L.life ?? 1}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? (L.fell ? 'died' : 'left'), week: L.end?.week ?? L.fell ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name, suit,
+  return { type: L.type ?? 0,  id: `${c.seed}:${L.life ?? 1}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? (L.fell ? 'died' : 'left'), week: L.end?.week ?? L.fell ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name, suit,
     mentor: L.mentor ? { ...L.mentor } : undefined,
-    aces: c.heroes.map(q => ({ name: q.pilot.name, rank: q.pilot.rank, lineage: q.suit.lineage, gen: q.suit.gen, stats: { ...q.pilot.stats }, learned: q.learned, parts: { ...q.suit.parts } })),
-    pilot: h ? { rank: h.pilot.rank, stats: { ...h.pilot.stats }, lineage: h.suit.lineage, gen: h.suit.gen, parts: { ...h.suit.parts } } : L.lastPilot };
+    aces: c.heroes.map(q => ({ name: q.pilot.name, rank: q.pilot.rank, lineage: q.suit.lineage, gen: q.suit.gen, stats: { ...q.pilot.stats }, learned: q.learned, parts: { ...q.suit.parts }, human: q.pilot.human, hl: q.pilot.hl })),
+    pilot: h ? { rank: h.pilot.rank, stats: { ...h.pilot.stats }, lineage: h.suit.lineage, gen: h.suit.gen, parts: { ...h.suit.parts }, human: h.pilot.human, hl: h.pilot.hl } : L.lastPilot };
 }
 
 /** A new campaign's main character: an ordinary pilot in one of the starting squads. `talent` is the one they start with, or the set a successor inherits. */
-export function newLead(c: Campaign, name: string, variant: VarKey, nature: Nature, talent: string | Record<string, number>, heir?: { name: string; life: number; suit?: Lead['suit'] }) {
+export function newLead(c: Campaign, name: string, variant: VarKey, nature: Nature, talent: string | Record<string, number>, heir?: { name: string; life: number; suit?: Lead['suit'] }, type = 0) {
   const s = c.squads.find(q => q.variant === variant) ?? c.squads[0];
-  c.lead = { id: '', name: name.trim().slice(0, 24) || 'Rookie', since: c.week, squad: s.id, nature, talents: {}, bonds: {}, story: [], n: blank(), life: heir ? heir.life + 1 : 1, heirOf: heir?.name, suit: heir?.suit };
+  c.lead = { type, id: '', name: name.trim().slice(0, 24) || 'Rookie', since: c.week, squad: s.id, nature, talents: {}, bonds: {}, story: [], n: blank(), life: heir ? heir.life + 1 : 1, heirOf: heir?.name, suit: heir?.suit };
   const start = typeof talent === 'string' ? [TALENTS[talent] ? talent : TALENT_KEYS[0]] : Object.keys(talent).filter(k => TALENTS[k]);
   for (const k of start) gainTalent(c, k, true);
   if (heir) tell(c, `Took up the fight after ${heir.name}`);
   tell(c, `Joined ${s.name} squad as a recruit pilot`);
 }
 /** What the main character brings into a battle as attack and defence: the feeling they carry and what their talents add. `aces` are the aces flying this mission. */
+/** The main character's specialty level: 1 with the type, plus what was bought between runs. */
+export const leadLevel = (c: Campaign) => Math.min(3, 1 + (c.meta?.[`sp${c.lead?.type ?? 0}`] ?? 0));
 export function leadMods(c: Campaign, aces: string[] = []): { att: number; def: number } {
   const L = c.lead; if (!L) return { att: 0, def: 0 };
   let att = 0, def = 0; const m = L.mood;
-  if (m && !(gift(c, 'iron') && (m.k === 'grief' || m.k === 'shaken'))) { const f = moodOf(c, m.k); att += f.att; def += f.def; } // an Iron heart is not slowed by grief
+  if (m && !(gift(c, 'iron') && (m.k === 'grief' || m.k === 'shaken'))) { const f = moodOf(c, m.k); att += (L.type ?? 0) === 0 ? Math.max(0, f.att) : f.att; def += (L.type ?? 0) === 0 ? Math.max(0, f.def) : f.def; } // a Natural is never pulled down by a mood // an Iron heart is not slowed by grief
   if (gift(c, 'glass')) { att += gift(c, 'glass'); def -= 1; }
   if (gift(c, 'blaze')) att += gift(c, 'blaze') + 1;
   const others = aces.filter(id => id !== L.id);
@@ -318,7 +320,7 @@ export function succeed(c: Campaign): Lead | undefined {
   const first = pilotName(r).split(' ')[0], sur = old.name.split(' ').slice(1).join(' '), name = family && sur ? `${first} ${sur}` : pilotName(r);
   (c.past ??= []).push(lifeRecord(c)!);
   const gifts = inherit(old.talents!, r);
-  c.lead = { id: '', name, since: c.week, squad: s.id, nature: r.pick(Object.keys(NATURES)), talents: {}, bonds: {}, story: [], n: blank(), life: (old.life ?? 1) + 1, heirOf: old.name, suit: old.last };
+  c.lead = { type: old.type ?? 0, id: '', name, since: c.week, squad: s.id, nature: r.pick(Object.keys(NATURES)), talents: {}, bonds: {}, story: [], n: blank(), life: (old.life ?? 1) + 1, heirOf: old.name, suit: old.last };
   for (const k of Object.keys(gifts)) gainTalent(c, k, true);
   c.picks = (c.picks ?? []).filter(p => p.kind !== 'teach'); // what the dead could have taught went with them
   s.starXP = Math.max(s.starXP ?? 0, 0);
@@ -328,6 +330,7 @@ export function succeed(c: Campaign): Lead | undefined {
 /** A squad pilot's promotion: the main character gets their suit, and what their talent promised. */
 export function leadPromoted(c: Campaign, h: Hero) {
   const L = fullLead(c)!; L.id = h.id; delete L.squad;
+  h.pilot.human = L.type ?? 0; h.pilot.hl = leadLevel(c);
   for (const [k, lv] of Object.entries(L.talents!)) train(c, h, k, 0, lv); // what their talents promised for the day they got a suit
   const born = c.meta?.stat ?? 0, cap = statCap(h.pilot, c); // bought between runs: every stat higher from the first day in a suit
   if (born) for (const k of Object.keys(h.pilot.stats) as (keyof Hero['pilot']['stats'])[]) h.pilot.stats[k] = Math.min(Math.max(cap, h.pilot.stats[k]), h.pilot.stats[k] + born);

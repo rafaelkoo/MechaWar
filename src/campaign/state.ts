@@ -12,8 +12,15 @@ export function roll<T>(c: Campaign, fn: (r: RNG) => T): T { const r = new RNG(c
 export const nid = (c: Campaign, p: string) => `${p}${++c.nid}`;
 export const pilotName = (r: RNG) => `${r.pick(FIRST)} ${r.pick(LAST)}`;
 const profile = (): Profile => ({ dmg: { melee: 0, rifle: 0, sniper: 0, artillery: 0 }, flank: 0, total: 0, dodged: 0, shotAt: 0, taken: 0, weak: 0, hits: 0, battles: 0, lowHp: 0, heroKills: 0 });
+/** A new pilot's kind of human: at random, up to the main character's type, now and then one above it. */
+export function rollHuman(c: Campaign, id: string): number {
+  const L = Math.max(0, Math.min(5, c.lead?.type ?? 0)); let h = 2166136261; for (const ch of id + c.seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const r = (h >>> 0) / 4294967296, r2 = ((h >>> 8) & 0xffff) / 65536;
+  return L < 5 && r < 0.2 ? L + 1 : Math.floor(r2 * (L + 1));
+}
 export function newPilot(c: Campaign, name: string, rank: number, stats: Stats): Pilot {
-  return { id: nid(c, 'p'), name, rank, path: rank >= 4 ? 'ace' : null, xp: RANK_XP[rank], killXP: 0, survXP: 0, stats: { ...stats }, points: 0, traits: [], profile: profile(), scars: [], triumphs: {}, triumphCount: 0, injured: 0, kills: 0, earned: 0, grow: newGrow() };
+  const id = nid(c, 'p');
+  return { human: rollHuman(c, id), hl: 1, id, name, rank, path: rank >= 4 ? 'ace' : null, xp: RANK_XP[rank], killXP: 0, survXP: 0, stats: { ...stats }, points: 0, traits: [], profile: profile(), scars: [], triumphs: {}, triumphCount: 0, injured: 0, kills: 0, earned: 0, grow: newGrow() };
 }
 export const DEFAULT_WEAPONS: Record<Lineage, [string, string]> = { general: ['rifle', 'saber'], blade: ['saber', 'mg'], marksman: ['snp', 'saber'], raider: ['rifle', 'saber'], fortress: ['gat', 'bazooka'], multilock: ['mlr', 'saber'] };
 export function newSuit(lineage: Lineage, gen: number, owner: string, col: string): Suit {
@@ -110,7 +117,7 @@ export function recordEffects(c: Campaign) {
 export function heroDef(h: Hero): HeroDef {
   const p = h.pilot, sc = (k: string) => p.scars.filter(s => s.k === k);
   return { ref: h.id, name: p.name, rank: p.rank, stats: p.stats, spec: suitSpec(p, h.suit), traits: p.traits, adapted: sc('adapted').map(s => s.method as Method), grudge: sc('grudge').map(s => s.vs!), fear: sc('fear').map(s => s.vs!),
-    tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct, xp: p.xp, grow: p.grow, look: `${h.suit.lineage}-g${h.suit.gen}` };
+    tri: p.triumphs, ai: h.set.ai, aggr: h.set.aggr, pursuit: h.set.pursuit, rival: h.rival, held: h.set.held, col: h.suit.col, aura: p.path === 'elite', hpPct: h.suit.hpPct, xp: p.xp, grow: p.grow, look: `${h.suit.lineage}-g${h.suit.gen}`, human: p.human, hl: p.hl };
 }
 /** How many targets this pilot's lock-on weapons work on at once in this suit: half the pilot's Reaction rounded up, plus the Multi-lock frame's own bonus. 0 when no lock-on weapon is fitted. */
 export function suitLocks(p: Pilot, s: Suit): number {

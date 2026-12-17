@@ -1,6 +1,6 @@
 // Upgrades bought between runs. They are kept outside the campaign save, paid for with the points a finished run earns,
 // and copied into each new campaign as `Campaign.meta` so a run plays the same from its own save.
-import { WAR, SQUAD_RANK_NAMES } from '../core/config';
+import { HUMAN, WAR, SQUAD_RANK_NAMES } from '../core/config';
 import type { Campaign } from '../core/types';
 
 export interface MetaDef {
@@ -31,7 +31,13 @@ export const META: Record<string, MetaDef> = {
   sqgen: { n: 'Mass-production line', cost: [12, 20, 30], needWar: [1, 3, 5], d: l => `Squad suits can be researched up to Gen ${3 + l}.${SQ_NEW[3 + l] ? ' ' + SQ_NEW[3 + l] : ''}` },
   sqlv: { n: 'Veteran cadre', cost: [8, 14, 22], d: l => `Squads can reach level ${5 + l} (${SQUAD_RANK_NAMES[5 + l]}), and each squad stat can go up to ${9 + l}.` },
   forge: { n: 'Machine generation', cost: [6, 10, 16, 24, 34, 46, 60, 76, 94], needWar: [0, 0, 0, 0, 1, 2, 3, 4, 5], d: l => `Custom suits are built as Gen ${l + 1}, and every new ace's Piloting is ${l} higher.${GEN_NEW[l + 1] ? ' ' + GEN_NEW[l + 1] : ''}` },
-  stat: { n: 'Bloodline', cost: [4, 6, 8, 10, 12], d: l => `${ORIGINS[l]}: the main character's six stats are ${l} higher when they become an Ace.` },
+  stat: { n: 'Training regime', cost: [4, 6, 8, 10, 12], d: l => `The main character's six stats are ${l} higher when they become an Ace.` },
+  ty1: { n: 'Type: Enhanced', cost: [HUMAN.unlock[1]], d: () => 'The main character can be made an Enhanced. ' + HUMAN.lv[1][0] },
+  ty2: { n: 'Type: Coordinator', cost: [HUMAN.unlock[2]], d: () => 'The main character can be made a Coordinator. ' + HUMAN.lv[2][0] },
+  ty3: { n: 'Type: Awakened', cost: [HUMAN.unlock[3]], d: () => 'The main character can be made an Awakened. ' + HUMAN.lv[3][0] },
+  ty4: { n: 'Type: Innovator', cost: [HUMAN.unlock[4]], d: () => 'The main character can be made an Innovator. ' + HUMAN.lv[4][0] },
+  ty5: { n: 'Type: True Innovator', cost: [HUMAN.unlock[5]], needWar: [4], needUp: { k: 'ty4', lv: [1] }, d: () => 'The main character can be made a True Innovator. ' + HUMAN.lv[5][0] },
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map(i => [`sp${i}`, { n: `${HUMAN.names[i]} specialty: ${HUMAN.spec[i]}`, cost: [...HUMAN.specCost], ...(i ? { needUp: { k: `ty${i}`, lv: [1, 1] } } : {}), d: (l: number) => `Level ${l + 1}: ${HUMAN.lv[i][l]}` } as MetaDef])),
   cap: { n: 'Beyond the limit', cost: [6, 8, 10, 12], d: l => `Your pilots' stats can go ${l} above the usual limit.` },
   yard: { n: 'Shipyard', cost: [8, 16], d: l => `Every mothership part starts at Mk ${'I'.repeat(Math.min(3, l + 1))}.` },
   evade: { n: 'Untouchable', cost: [8, 12, 16], d: l => `Squads cannot hit the main character while their Focus is above ${Math.round(EVADE[l] * 100)}%. Enemy aces still can.` },

@@ -118,7 +118,7 @@ export const ZH: Record<string, string> = {
   'Style: Heavy': '打法：重裝',
   'Style: Remote fighter': '打法：遙控戰',
   'Parried': '格開',
-  'This ace keeps its distance; draws a blade only when a melee fighter closes in, and parries with it.': '這個王牌保持距離；只有近戰敵人貼身時才拔刀，並用刀格擋。',
+  'This ace keeps its distance and backs away from a blade, still shooting; only a quicker blade catches it, and then it parries with its knife.': '這個王牌保持距離，近戰敵人逼近時邊後退邊射擊；只有比它快的近戰機才追得上，被追上便用小刀格擋。',
   'This ace circles at middle range and shoots.': '這個王牌在中距離繞圈射擊。',
   'This ace closes in, trades blows, breaks away and comes again.': '這個王牌埋身對砍，推開後再衝上去。',
   'This ace dashes in, strikes, and runs out to range again.': '這個王牌衝入一擊，再退回射程外。',

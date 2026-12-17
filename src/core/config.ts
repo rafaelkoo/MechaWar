@@ -111,6 +111,8 @@ export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr
 /** What can go in the melee slot. */
 export const HERO_MELEE = ['knife', 'saber', 'axe', 'claw', 'gsw'];
 /** Seconds to put one hand weapon away and draw another; a two-handed blade takes longer. */
+/** A shooter kites a blade: it boosts away facing it, guns firing, from `near` metres, and draws the knife only within the blade's reach + `caught`. A blade pilot boosts after a target that runs. */
+export const KITE = { near: 60, caught: 4, step: 70 };
 export const HANDS = { swap: 0.6, heavy: 1.2 };
 export const SHIP = {
   hp: 3000, arm: 12, slots: 4, heavyFireUnits: 3, heavyFireWindow: 5, rest: 20, hardRest: 40, slotBlock: 30, restHeal: 0.3, resupply: 55,

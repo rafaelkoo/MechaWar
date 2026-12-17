@@ -7,6 +7,9 @@ import { chaseScore, commander, manual, think } from './ai';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, TOUGH_HP, VAR_GROW, allocate, newGrow, squadStats, typicalGains } from '../core/levels';
 
 export type UType = 'sq' | 'hero' | 'ship' | 'turret';
+/** An ace's way of fighting. */
+export type Style = 'shooter' | 'gunner' | 'duelist' | 'raider' | 'heavy' | 'caster';
+export const STYLES: Record<Style, string> = { shooter: 'keeps its distance; draws a blade only when a melee fighter closes in, and parries with it', gunner: 'circles at middle range and shoots', duelist: 'closes in, trades blows, breaks away and comes again', raider: 'dashes in, strikes, and runs out to range again', heavy: 'holds its ground and walks forward slowly, shield to the front', caster: 'stays wide at lock-on range, keeping as many targets in reach as it can' };
 export interface SuitRT { hp: number; max: number; x: number; y: number; dead: boolean }
 export interface WInst { w: Weapon; ammo: number; max: number; carry: number; dmg: number; att: number; prec: number; /** Time to the next volley (volley pods). */ volT?: number }
 /** One remote pod: where it is now and the target it is working on. */
@@ -19,7 +22,8 @@ export interface Unit {
   /** A legend of the Legends' Arena: their move's state (time left, cooldown, the target it is on, a counter and who it has struck). */ leg: (LegendSpec & { cdT: number; t: number; tgt: Unit | null; k: number; fac: number; hit: number[]; done: boolean }) | null;
   /** What kind of human the pilot is (index into `HUMAN.names`), and the wait before a True Innovator can shift again. */ human: number; qT: number;
   /** The level of the type's specialty, and what it has spent this battle: grit, focus bursts (time left, uses), psycho wave, quantum field; the next shot at a pod. */ hl: number; gritUsed: boolean;
-  /** An ace's hands: which kind of hand weapon is out ('r' gun, 'm' blade), the time left switching; and its duel moves (breaking away, time in melee, circling). */ hand: 'r' | 't' | 'm'; handT: number; /** How many weapons are in the hands (the rest are on the backpack), and which of them are out now. */ hands: number; inHand: WInst[]; duelT: number; meleeT: number; dax: number; day: number; orbit: number; orbitT: number; burstT: number; burstN: number; psyUsed: boolean; fieldUsed: boolean; podShotT: number;
+  /** An ace's hands: which kind of hand weapon is out ('r' gun, 'm' blade), the time left switching; and its duel moves (breaking away, time in melee, circling). */ hand: 'r' | 't' | 'm'; handT: number; /** How many weapons are in the hands (the rest are on the backpack), and which of them are out now. */ hands: number; inHand: WInst[];
+  /** How this ace fights, from its frame, its weapons and the pilot's Shooting against Melee (see `STYLES`). */ style: Style; duelT: number; meleeT: number; dax: number; day: number; orbit: number; orbitT: number; burstT: number; burstN: number; psyUsed: boolean; fieldUsed: boolean; podShotT: number;
   /** Remote pods held back for this long (a psycho wave, a beast's field). */ podOffT: number;
   id: number; side: Side; type: UType; name: string; role: string; ref: string; kind: string; sqRank: number; /** A squad's highest level and stat limit. */ sqMax: number; sqCap: number; /** A pilot's stat limit above the usual (Beyond the limit). */ over: number;
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
@@ -98,7 +102,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, pods: [], fin: false, finT: 0, finCd: 0, snT: 0, wide: null, wideCd: 0, wideN: 0, satT: 0, satAng: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
-    leg: null, human: 0, qT: 0, hl: 1, hand: 'r', handT: 0, hands: 2, inHand: [], duelT: 0, meleeT: 0, dax: 0, day: 0, orbit: 1, orbitT: 0, gritUsed: false, burstT: 0, burstN: 0, psyUsed: false, fieldUsed: false, podShotT: 1, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
+    leg: null, human: 0, qT: 0, hl: 1, hand: 'r', handT: 0, hands: 2, inHand: [], style: 'gunner', duelT: 0, meleeT: 0, dax: 0, day: 0, orbit: 1, orbitT: 0, gritUsed: false, burstT: 0, burstN: 0, psyUsed: false, fieldUsed: false, podShotT: 1, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
 }
@@ -126,6 +130,8 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
     rival: d.rival, over: d.over ?? 0, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
   u.hands = sp.hands ?? 2;
+  { const lin = d.look.split('-')[0], H = sp.weapons.slice(0, u.hands).map(w => WEAPONS[w.id]), gun = H.some(w => !w.melee), big = H.some(w => w.id === 'gsw'), long = H.some(w => !w.melee && w.rng >= 100);
+    u.style = lin === 'fortress' ? 'heavy' : lin === 'multilock' ? 'caster' : lin === 'raider' ? 'raider' : lin === 'blade' || big || !gun || H[0]?.melee || st.me >= st.sh + 2 ? 'duelist' : lin === 'marksman' || long || st.sh >= st.me + 2 ? 'shooter' : 'gunner'; }
   u.gen = sp.sgen ?? u.gen; u.human = d.human ?? humanOf(d.stats.re); u.hl = clamp(d.hl ?? 1, 1, 3);
   if (u.human === 1) u.st.re += TYPE.boostRe[u.hl - 1]; // Enhanced: reflexes pushed past the body
   if (d.legend) { const L = d.legend; u.leg = { ...L, cdT: L.first, t: 0, tgt: null, k: 0, fac: 1, hit: [], done: false }; u.max = u.max0 = Math.round(u.max * L.hp); u.hp = Math.max(1, u.max * d.hpPct); u.speed *= L.spd; u.boost *= L.spd; }
@@ -411,6 +417,9 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     if (G.fx) { fx(G, { k: 'trail', x: t.x, y: t.y, x2: src.x, y2: src.y, ttl: 0.4, col: '#fde047' }); fx(G, { k: 'block', x: t.x, y: t.y, x2: src.x, y2: src.y, r: t.id, s: 'Reflected', col: '#fde047', ttl: 0.4 }); }
     if (targetable(a) && a.type !== 'ship') shoot(G, t, x, a, { refl: true }); return false;
   }
+  if (w.melee && t.type === 'hero' && t.hand === 'm' && t.handT <= 0 && a.side !== t.side && G.rng.next() < curve((t.st.me - a.st.me) / 2 + 2) * PARRY) { // a blade in hand turns a blow aside
+    if (G.fx) fx(G, { k: 'block', x: t.x, y: t.y, x2: a.x, y2: a.y, r: t.id, s: 'Parried', col: '#fde68a', ttl: 0.4 }); return false;
+  }
   const raising = t.leg?.move === 'raiser' && t.leg.t > 0; // the twin drive at full burst: every hit finds only light
   if (t.type === 'hero' && ((t.human >= 5 && t.qT <= 0) || raising) && t.side !== a.side && targetable(t)) { // a True Innovator is not where the shot lands
     if (!raising) t.qT = QUANTUM.cd[t.hl - 1]; const dx = t.x - src.x, dy = t.y - src.y, d = hyp(dx, dy) || 1, side = G.rng.chance(0.5) ? 1 : -1;
@@ -648,7 +657,9 @@ function pickHands(G: Battle, a: Unit, t: Unit, ed: number) {
   const blade = blades.sort((p, q) => q.w.dmg * q.dmg * q.w.rof * (q.w.cleave && t.type === 'sq' ? q.w.cleave : 1) - p.w.dmg * p.dmg * p.w.rof * (p.w.cleave && t.type === 'sq' ? p.w.cleave : 1))[0];
   const one = guns.filter(x => !x.w.two && inRange(G, a, x, t, ed)), two = guns.filter(x => x.w.two && inRange(G, a, x, t, ed)).sort((p, q) => q.w.rng - p.w.rng)[0];
   let want: Unit['hand'], set: WInst[];
-  if (blade && ed <= blade.w.rng + 6) { want = 'm'; set = [blade]; }
+  const threat = t.type === 'sq' ? t.role === 'melee' : t.hand === 'm' || t.style === 'duelist' || t.style === 'raider';
+  const reach = blade ? blade.w.rng + (a.style === 'shooter' && threat ? 22 : a.hand === 'm' ? 12 : 6) : 0; // a shooter caught by a blade keeps the knife up rather than juggling
+  if (blade && ed <= reach && (a.style !== 'shooter' || threat || !guns.length)) { want = 'm'; set = [blade]; }
   else if (two && (!one.length || ed > two.w.rng * 0.55 || t.arm >= 8 || t.type === 'ship')) { want = 't'; set = [two]; }
   else { want = 'r'; set = (one.length ? one : guns.filter(x => !x.w.two)).slice(0, 2); }
   const same = a.inHand.length === set.length && set.every(x => a.inHand.includes(x));
@@ -1301,6 +1312,8 @@ function typeTick(G: Battle, h: Unit) {
 /* ---------- legends (the Legends' Arena) ---------- */
 /** How long an arena fight runs before the side with more strength left takes it. */
 export const LEG_LIMIT = 300;
+/** Most a blade in hand turns aside (against an equal blade about 30%, against a far better one about 10%). */
+export const PARRY = 0.4;
 /** Share of the damage that reaches a legend. */
 export const LEG_TAKE = 0.45;
 /** Each legend beyond the first raises that share by this much: together they cover each other, so each one is made easier to bring down. */

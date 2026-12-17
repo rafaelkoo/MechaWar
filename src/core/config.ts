@@ -24,9 +24,11 @@ export const curve = (gap: number): number => Math.min(0.99, Math.max(0.01, 1 / 
 export const HUMAN = {
   names: ['Natural', 'Enhanced', 'Coordinator', 'Awakened', 'Innovator', 'True Innovator'],
   /** The Reaction a pilot needs for each type (Natural below the first). */ at: [11, 13, 15, 17, 20],
-  dodge: ['Swerve', 'Forced turn', 'Reflex roll', 'Foresight', 'Read through', 'Read through'],
-  how: ['moves out of the line in time, by plain skill', 'yanks the suit aside harder than a body should take', 'rolls clear on reflexes no ordinary pilot has', 'is already moving before the shot is fired', 'barely moves: they read where the shot will go and let it pass', 'barely moves: they read where the shot will go and let it pass'],
+  dodge: ['Swerve', 'Forced turn', 'Reflex roll', 'Foresight', 'Read through', 'Quantum shift'],
+  how: ['moves out of the line in time, by plain skill', 'yanks the suit aside harder than a body should take', 'rolls clear on reflexes no ordinary pilot has', 'is already moving before the shot is fired', 'barely moves: they read where the shot will go and let it pass', 'fades out as a shot lands and appears somewhere else (once every 8 s a hit that lands misses)'],
 };
+/** True Innovators: once every `cd` s a shot that would land finds nothing; the suit reappears `dist` m to the side. */
+export const QUANTUM = { cd: 8, dist: 42 };
 export const humanOf = (re: number) => HUMAN.at.filter(x => re >= x).length;
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 

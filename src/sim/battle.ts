@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, HUMAN, humanOf, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, HUMAN, humanOf, QUANTUM, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, LegendSpec, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -14,10 +14,10 @@ export interface Pod { x: number; y: number; t: Unit | null; w: string; gone?: b
 export interface Pile { x: number; y: number; loot: Loot; taken: boolean; by: number; prog: number; glint: boolean }
 export interface CP { x: number; y: number; owner: -1 | 0 | 1; prog: number }
 export interface Prompt { hero: Unit; target: Unit; chase: boolean; reason: string; t: number }
-export interface Fx { k: 'shot' | 'slash' | 'boom' | 'mark' | 'txt' | 'trail' | 'ring' | 'call' | 'spark' | 'num' | 'dodge' | 'block'; x: number; y: number; x2: number; y2: number; r: number; s: string; col: string; ttl: number; max: number }
+export interface Fx { k: 'shot' | 'slash' | 'boom' | 'mark' | 'txt' | 'trail' | 'ring' | 'call' | 'spark' | 'num' | 'dodge' | 'block' | 'quantum'; x: number; y: number; x2: number; y2: number; r: number; s: string; col: string; ttl: number; max: number }
 export interface Unit {
   /** A legend of the Legends' Arena: their move's state (time left, cooldown, the target it is on, a counter and who it has struck). */ leg: (LegendSpec & { cdT: number; t: number; tgt: Unit | null; k: number; fac: number; hit: number[]; done: boolean }) | null;
-  /** What kind of human the pilot is (index into `HUMAN.names`). */ human: number;
+  /** What kind of human the pilot is (index into `HUMAN.names`), and the wait before a True Innovator can shift again. */ human: number; qT: number;
   /** Remote pods held back for this long (a psycho wave, a beast's field). */ podOffT: number;
   id: number; side: Side; type: UType; name: string; role: string; ref: string; kind: string; sqRank: number; /** A squad's highest level and stat limit. */ sqMax: number; sqCap: number; /** A pilot's stat limit above the usual (Beyond the limit). */ over: number;
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
@@ -96,7 +96,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, pods: [], fin: false, finT: 0, finCd: 0, snT: 0, wide: null, wideCd: 0, wideN: 0, satT: 0, satAng: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
-    leg: null, human: 0, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
+    leg: null, human: 0, qT: 0, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
 }
@@ -392,6 +392,12 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     }
     if (w.blast) { applyDamage(G, t, Math.max(base * 0.05, base * (t.type === 'hero' ? 0.25 : 0.5) - t.arm), a, w, true); splash(G, a, x, t, t.x + G.rng.range(-8, 8), t.y + G.rng.range(-8, 8), base); }
     return false;
+  }
+  if (t.type === 'hero' && t.human >= 5 && t.qT <= 0 && t.side !== a.side && targetable(t)) { // a True Innovator is not where the shot lands
+    t.qT = QUANTUM.cd; const dx = t.x - src.x, dy = t.y - src.y, d = hyp(dx, dy) || 1, side = G.rng.chance(0.5) ? 1 : -1;
+    const nx = clamp(t.x + (-dy / d) * side * QUANTUM.dist, 8, W - 8), ny = clamp(t.y + (dx / d) * side * QUANTUM.dist, 8, H - 8);
+    if (G.fx) fx(G, { k: 'quantum', x: t.x, y: t.y, x2: nx, y2: ny, r: t.id, s: HUMAN.dodge[5], col: '#86efac', ttl: 0.7 });
+    t.x = t.tx = t.ax = nx; t.y = t.ty = t.ay = ny; t.rec.dodged++; return false;
   }
   if (G.swarm && w.melee) { // assimilation: the swarm gets in by touch, and touching it is how you catch it
     if (a.sw && t.side !== a.side && (t.type === 'sq' || t.type === 'hero') && !t.sw) { const guarded = t.shield && t.shieldHp > 0 && (t.shieldAll || flankOf(a, t) === 0); if (!guarded) t.inf = Math.min(100, t.inf + (t.type === 'hero' ? INFECT.hit * infRes(t) : INFECT.sqHit)); }
@@ -893,7 +899,7 @@ function heroTick(G: Battle, h: Unit) {
   if (h.finCd > 0) h.finCd -= DT; if (h.wideCd > 0) h.wideCd -= DT;
   if (h.fin) finTick(G, h);
   if (h.satT > 0 && (h.satT -= DT) <= 0) { h.satT = 0; satFire(G, h); }
-  if (h.podOffT > 0) h.podOffT -= DT;
+  if (h.podOffT > 0) h.podOffT -= DT; if (h.qT > 0) h.qT -= DT;
   if (h.leg) legendTick(G, h);
   if (h.pods.length) podTick(G, h);
   if (h.odCd > 0) h.odCd -= DT; if (h.odX > 0) h.odX -= DT; if (h.awT > 0) h.awT -= DT;

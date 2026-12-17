@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, KITE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, LegendSpec, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -9,7 +9,7 @@ import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKe
 export type UType = 'sq' | 'hero' | 'ship' | 'turret';
 /** An ace's way of fighting. */
 export type Style = 'shooter' | 'gunner' | 'duelist' | 'raider' | 'heavy' | 'caster';
-export const STYLES: Record<Style, string> = { shooter: 'keeps its distance; draws a blade only when a melee fighter closes in, and parries with it', gunner: 'circles at middle range and shoots', duelist: 'closes in, trades blows, breaks away and comes again', raider: 'dashes in, strikes, and runs out to range again', heavy: 'holds its ground and walks forward slowly, shield to the front', caster: 'stays wide at lock-on range, keeping as many targets in reach as it can' };
+export const STYLES: Record<Style, string> = { shooter: 'keeps its distance and backs away from a blade, still shooting; only a quicker blade catches it, and then it parries with its knife', gunner: 'circles at middle range and shoots', duelist: 'closes in, trades blows, breaks away and comes again', raider: 'dashes in, strikes, and runs out to range again', heavy: 'holds its ground and walks forward slowly, shield to the front', caster: 'stays wide at lock-on range, keeping as many targets in reach as it can' };
 export interface SuitRT { hp: number; max: number; x: number; y: number; dead: boolean }
 export interface WInst { w: Weapon; ammo: number; max: number; carry: number; dmg: number; att: number; prec: number; /** Time to the next volley (volley pods). */ volT?: number }
 /** One remote pod: where it is now and the target it is working on. */
@@ -23,7 +23,7 @@ export interface Unit {
   /** What kind of human the pilot is (index into `HUMAN.names`), and the wait before a True Innovator can shift again. */ human: number; qT: number;
   /** The level of the type's specialty, and what it has spent this battle: grit, focus bursts (time left, uses), psycho wave, quantum field; the next shot at a pod. */ hl: number; gritUsed: boolean;
   /** An ace's hands: which kind of hand weapon is out ('r' gun, 'm' blade), the time left switching; and its duel moves (breaking away, time in melee, circling). */ hand: 'r' | 't' | 'm'; handT: number; /** How many weapons are in the hands (the rest are on the backpack), and which of them are out now. */ hands: number; inHand: WInst[];
-  /** How this ace fights, from its frame, its weapons and the pilot's Shooting against Melee (see `STYLES`). */ style: Style; duelT: number; meleeT: number; dax: number; day: number; orbit: number; orbitT: number; burstT: number; burstN: number; psyUsed: boolean; fieldUsed: boolean; podShotT: number;
+  /** How this ace fights, from its frame, its weapons and the pilot's Shooting against Melee (see `STYLES`). */ style: Style; /** Seconds left of a kite (shooter backing off a blade) or a rush (blade boosting after a fleeing target). */ kiteT: number; rushT: number; duelT: number; meleeT: number; dax: number; day: number; orbit: number; orbitT: number; burstT: number; burstN: number; psyUsed: boolean; fieldUsed: boolean; podShotT: number;
   /** Remote pods held back for this long (a psycho wave, a beast's field). */ podOffT: number;
   id: number; side: Side; type: UType; name: string; role: string; ref: string; kind: string; sqRank: number; /** A squad's highest level and stat limit. */ sqMax: number; sqCap: number; /** A pilot's stat limit above the usual (Beyond the limit). */ over: number;
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
@@ -102,7 +102,7 @@ function base(G: Battle, side: Side, type: UType, name: string, x: number, y: nu
     ai: true, aggr: 1, pursuit: 'judge', resup: false, withdraw: false, pulled: false, lockB: 0, locked: [], lockT: -9, shieldHp: 0, shieldMax: 0, shieldAll: false, guard: null, guardT: 0, guardCd: 0, gen: 1, xp0: 0, max0: 1, suitHp: 0, grow: newGrow(), ups: [], spot: null, firedT: 0, jamT: 0, jamCd: 3, jamN: 0, underT: 99, flankT: 0, flankL: 0, headT: 0, backT: 0, slowT: 0, stunT: 0, aiT: G.rng.next() * 0.5, scanT: 0,
     engaged: false, auraOn: false, fearOn: false, awake: true, sight: 80, repair: 0, shield: false, elite: false, aura: 0, rival: false, col: '',
     ability: null, abLvl: 0, abCd: 0, abOn: false, abT: 0, lim: false, limT: 0, limX: 0, limCd: 0, swp: false, swpCd: 0, pods: [], fin: false, finT: 0, finCd: 0, snT: 0, wide: null, wideCd: 0, wideN: 0, satT: 0, satAng: 0, slots: 0, beam: null, bmCd: 0, shipLv: undefined, sw: false, inf: 0, od: false, odT: 0, odX: 0, odCd: 0, nl: false, aw: false, awT: 0, awUsed: false, rs: false, rsT: 0, rsUsed: false, silT: 0, passT: 0, passCd: 0, px: 0, py: 0, passHit: [], passN: 0, passHitN: 0, grudge: [], fear: [], adapted: [], tri: {}, traits: [], shots: 0, counterT: 0, lastM: 'rifle',
-    leg: null, human: 0, qT: 0, hl: 1, hand: 'r', handT: 0, hands: 2, inHand: [], style: 'gunner', duelT: 0, meleeT: 0, dax: 0, day: 0, orbit: 1, orbitT: 0, gritUsed: false, burstT: 0, burstN: 0, psyUsed: false, fieldUsed: false, podShotT: 1, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
+    leg: null, human: 0, qT: 0, hl: 1, hand: 'r', handT: 0, hands: 2, inHand: [], style: 'gunner', kiteT: 0, rushT: 0, duelT: 0, meleeT: 0, dax: 0, day: 0, orbit: 1, orbitT: 0, gritUsed: false, burstT: 0, burstN: 0, psyUsed: false, fieldUsed: false, podShotT: 1, podOffT: 0, load: [], cap: 0, pile: null, lastHit: new Map(), att: new Map(), vis: [side === 0, side === 1, side === 2], rec: newRec(), canT: 2,
   };
   G.U.push(u); G.byId.set(u.id, u); return u;
 }
@@ -658,7 +658,7 @@ function pickHands(G: Battle, a: Unit, t: Unit, ed: number) {
   const one = guns.filter(x => !x.w.two && inRange(G, a, x, t, ed)), two = guns.filter(x => x.w.two && inRange(G, a, x, t, ed)).sort((p, q) => q.w.rng - p.w.rng)[0];
   let want: Unit['hand'], set: WInst[];
   const threat = t.type === 'sq' ? t.role === 'melee' : t.hand === 'm' || t.style === 'duelist' || t.style === 'raider';
-  const reach = blade ? blade.w.rng + (a.style === 'shooter' && threat ? 22 : a.hand === 'm' ? 12 : 6) : 0; // a shooter caught by a blade keeps the knife up rather than juggling
+  const reach = blade ? blade.w.rng + (a.style === 'shooter' && threat ? KITE.caught : a.hand === 'm' ? 12 : 6) : 0; // a shooter keeps its guns while it can stay ahead; the knife comes up only once the blade is on it
   if (blade && ed <= reach && (a.style !== 'shooter' || threat || !guns.length)) { want = 'm'; set = [blade]; }
   else if (two && (!one.length || ed > two.w.rng * 0.55 || t.arm >= 8 || t.type === 'ship')) { want = 't'; set = [two]; }
   else { want = 'r'; set = (one.length ? one : guns.filter(x => !x.w.two)).slice(0, 2); }
@@ -795,7 +795,8 @@ function move(G: Battle, u: Unit) {
       tx = home.x; ty = home.y; u.burnT -= DT;
       if (isDying) { sp *= 1.25; } else { faceTarget = u.target && targetable(u.target) ? u.target : visEnemies(G, u.side).find(e => effD(u, e) <= maxRange(u)) ?? null; }
     } else if (u.chase) { tx = u.chase.t.x; ty = u.chase.t.y; }
-    if (((hyp(tx - u.x, ty - u.y) > (guarding ? 10 : 40) && !home) || (home && isDying) || u.chase) && !u.hot) {
+    if (!home && u.kiteT > 0 && u.target && targetable(u.target)) faceTarget = u.target; // backing off with the guns still on the blade
+    if (((hyp(tx - u.x, ty - u.y) > (guarding ? 10 : 40) && !home) || (home && isDying) || u.chase || ((u.kiteT > 0 || u.rushT > 0) && !home && hyp(tx - u.x, ty - u.y) > 3)) && !u.hot) {
       sp = u.boost * (home ? (u.burnT > 0 ? 1.7 : 1.25) : 1); boost = true;
     }
     if (u.abOn && u.ability === 'transform') { sp = u.boost * 2; boost = false; }
@@ -1084,7 +1085,7 @@ function jam(G: Battle, u: Unit) {
 function upkeep(G: Battle, u: Unit) {
   if (u.type === 'ship') return;
   u.underT += DT;
-  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT', 'jamT', 'silT', 'snT'] as const) if (u[k] > 0) u[k] -= DT;
+  for (const k of ['firedT', 'headT', 'backT', 'slowT', 'stunT', 'jamT', 'silT', 'snT', 'kiteT', 'rushT'] as const) if (u[k] > 0) u[k] -= DT;
   if (u.type === 'turret') { if (!u.awake && alive(u)) u.awake = G.U.some(o => o.side === 0 && targetable(o) && d2(o, u) < 90); return; }
   if (u.type === 'hero') heroTick(G, u);
   if (!targetable(u)) return;

@@ -1,5 +1,5 @@
 // Unit AI. The same code drives the enemy and any of the player's cards set to AI.
-import { COUNTER, H, RULES, SHIP, W, clamp, RESONANCE, SWEEP, MAP, SAT } from '../core/config';
+import { COUNTER, H, KITE, RULES, SHIP, W, clamp, RESONANCE, SWEEP, MAP, SAT } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
 import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, useMap, useSat, visEnemies } from './battle';
@@ -272,9 +272,16 @@ function aceMove(G: Battle, u: Unit, t: Unit) {
   if (st === 'shooter') { // keep the distance: back away from whatever comes close, never walk in
     const near = G.U.filter(e => e.side !== u.side && (e.type === 'hero' || e.type === 'sq') && targetable(e) && e.vis[u.side] && hyp(e.x - u.x, e.y - u.y) < longest * 0.55);
     const R = clamp(longest * 0.85, 40, 220);
-    const caught = near.find(e => hyp(e.x - u.x, e.y - u.y) < 22 && (e.type === 'hero' ? e.hand === 'm' : e.role === 'melee'));
-    if (caught && u.hand === 'm') { goTo(u, u.x - ux * 4, u.y - uy * 4); return; } // caught by a blade: stand, knife up, give ground a step at a time
-    if (near.length) { let ax = 0, ay = 0; for (const e of near) { const k = 1 / (hyp(e.x - u.x, e.y - u.y) || 1); ax += (u.x - e.x) * k; ay += (u.y - e.y) * k; } const n = hyp(ax, ay) || 1; goTo(u, u.x + (ax / n) * 60, u.y + (ay / n) * 60); return; }
+    // a blade coming for it: boost straight off it, facing it with the guns, and swing round walls and edges. Whoever is quicker decides it.
+    const blades = near.filter(e => hyp(e.x - u.x, e.y - u.y) < KITE.near && (e.type === 'hero' ? e.hand === 'm' || e.style === 'duelist' || e.style === 'raider' : e.role === 'melee'));
+    const flee = blades.length ? blades : near;
+    if (flee.length) {
+      let ax = 0, ay = 0; for (const e of flee) { const k = 1 / (hyp(e.x - u.x, e.y - u.y) || 1); ax += (u.x - e.x) * k; ay += (u.y - e.y) * k; }
+      const n = hyp(ax, ay) || 1, a0 = Math.atan2(ay / n, ax / n); let best = a0, room = -1;
+      for (const da of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) { const a = a0 + da * (u.orbit || 1), px = u.x + Math.cos(a) * KITE.step, py = u.y + Math.sin(a) * KITE.step; const r = Math.min(px, W - px, py, H - py) - Math.abs(da) * 12; if (r > room) { room = r; best = a; } if (r > 30) break; }
+      if (blades.length) { u.kiteT = 0.6; if (t !== blades[0] && hyp(blades[0].x - u.x, blades[0].y - u.y) < 30) u.target = blades[0]; }
+      goTo(u, u.x + Math.cos(best) * KITE.step, u.y + Math.sin(best) * KITE.step); return;
+    }
     if (gun.some(x => x.w.still) && d <= R + 10) { u.tx = u.x; u.ty = u.y; return; } // set still to fire the rifle
     if (d > R + 10) { goTo(u, t.x - ux * R, t.y - uy * R); return; }
     goTo(u, u.x - uy * 12 * (u.orbit || 1), u.y + ux * 12 * (u.orbit || 1)); if (G.t > u.orbitT) { u.orbitT = G.t + 4; u.orbit = -(u.orbit || 1); } return; // edge sideways at range
@@ -282,7 +289,7 @@ function aceMove(G: Battle, u: Unit, t: Unit) {
   if (st === 'heavy') { const R = clamp(longest * 0.7, 30, 160); if (d > R) goTo(u, u.x + ux * 20, u.y + uy * 20); else { u.tx = u.x; u.ty = u.y; } return; } // holds, faces, walks in slowly
   if (melee) {
     if (d < 16 + t.rad) { u.meleeT += 0.5; if (u.meleeT > (st === 'raider' ? 1 : 2.5)) { u.meleeT = 0; u.duelT = st === 'raider' ? 2.5 : 1.5; const s = u.id % 2 ? 1 : -1; u.dax = -ux * 0.6 + -uy * s; u.day = -uy * 0.6 + ux * s; } goTo(u, t.x - ux * 6, t.y - uy * 6); }
-    else { u.meleeT = 0; const s = Math.sin(G.t * 1.7 + u.id) * 14; goTo(u, t.x - uy * s, t.y + ux * s); } // weave on the way in
+    else { u.meleeT = 0; const run = t.type === 'hero' && t.moving && d < 90; if (run) u.rushT = 0.6; const s = run ? 0 : Math.sin(G.t * 1.7 + u.id) * 14; goTo(u, t.x - uy * s, t.y + ux * s); } // weave on the way in; straight after a target that runs, at full boost
     return;
   }
   const R = clamp(longest * (st === 'caster' ? 0.85 : 0.65), 30, 200);

@@ -2,17 +2,17 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.032';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.033';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
-import { swarmRoster, swarmSetup } from './campaign/swarm';
+import { aceParts, swarmRoster, swarmSetup } from './campaign/swarm';
 import { leadLevel } from './campaign/life';
-import { LEGENDS, LEGEND_BY, arenaSetup, bondsOf } from './campaign/legends';
-import { gearArt, hangarArt } from './ui/art';
+import { BONDS, LEGENDS, LEGEND_BY, LEG_STAT, arenaSetup, bondsOf } from './campaign/legends';
+import { gearArt, hangarArt, legendArt } from './ui/art';
 import { floorText } from './ui/floor';
 import { RUN_PTS, runSoFar, SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
@@ -37,7 +37,7 @@ const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh
 initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
 const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
-  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[] };
+  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[], arOpen: '' };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
 const btn = (a: string, v: string, label: string, cls = '', dis = false, title = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${cls}" ${dis ? 'disabled' : ''} ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
@@ -189,14 +189,27 @@ function menu(): string {
     const aces = swarmRoster(legacy()), won = beaten(), n = S.arL.length, bonds = bondsOf(S.arL);
     S.arA = S.arA.filter(k => aces.some(a => a.key === k));
     const why = !aces.length ? 'No aces kept yet. Finish a run first: its main characters and the aces with them fight here.' : !n ? 'Pick at least one legend.' : S.arA.length !== n ? `Pick ${n} of your aces: as many as the legends.` : '';
-    d = `<div class="lbl">Legends' Arena</div><p>Legends of every war, each in an older suit than yours, and each still more than a match for one of your best. Pick up to ${ARENA_MAX} legends, then as many of your History Aces. Aces only: no squads, no ships.</p>
-      <p class="small">Every pilot is a kind of human (by Reaction: Natural, Enhanced, Coordinator, Awakened, Innovator), and you can see it in how they get out of the way of a shot. A legend reads how a suit moves (only half its mobility counts against them), cannot be silenced, takes only part of each blow (more of it when several fight together), and has a signature move. Some fight better beside an old friend or rival. Win when every legend is down; lose when every ace of yours is. After ${LEG_LIMIT / 60} minutes the side with more strength left takes it. Your aces cannot die here.</p>
+    const kitRow = (lab: string, id: string, t = 0) => { const u = gearArt(id); return `<div class="kit">${u ? `<img src="${u}" alt="">` : '<i></i>'}<span><small>${lab}</small>${id ? (WEAPONS[id]?.n ?? BACKPACKS[id]?.n ?? id) + (t > 1 ? ' Mk ' + 'I'.repeat(t) : '') : 'None'}</span></div>`; };
+    const kit = (p: { w1: string; w1t?: number; w2: string; w2t?: number; wm?: string; wmt?: number; bp: string }) => `<div class="lbl">Weapons and equipment</div><div class="kits">${kitRow('Main weapon', p.w1, p.w1t)}${kitRow('Second weapon', p.w2, p.w2t)}${kitRow('Melee weapon', p.wm || 'knife', p.wmt ?? 1)}${kitRow('Backpack', p.bp)}</div>`;
+    const bars = (st: Stats) => `<div class="pstats">${(['re', 'pi', 'sh', 'me', 'en'] as const).map(k => `<div${tipAttr(STAT_TIP[k])}><span>${STAT_NAMES[k]}</span><i><b style="width:${Math.min(100, (st[k] / 24) * 100)}%"></b></i><em>${Math.floor(st[k])}</em></div>`).join('')}</div>`;
+    const pic = (u: string | null, big = false) => u ? `<img class="${big ? 'pkart' : 'pkth'}" src="${u}" alt="">` : `<span class="${big ? 'pkart' : 'pkth'} none"></span>`;
+    const row = (key: string, sel: string, on: boolean, full: boolean, fullWhy: string, thumb: string | null, head: string, sub: string, body: () => string) => {
+      const open = S.arOpen === key;
+      return `<div class="pk${on ? ' on' : ''}${open ? ' open' : ''}"><button class="pk-main" data-a="aro" data-v="${esc(key)}" aria-expanded="${open}">${pic(thumb)}<span class="pk-t">${head}<small>${sub}</small></span><span class="pk-chev" aria-hidden="true">${open ? '▾' : '▸'}</span></button>${sel === 'arl' || sel === 'ara' ? btn(sel, key.slice(2), on ? 'Picked' : 'Pick', 'pk-sel' + (on ? ' on' : ''), full, full ? fullWhy : '') : ''}${open ? `<div class="pk-body">${body()}</div>` : ''}</div>`;
+    };
+    d = `<div class="lbl">Legends' Arena</div><p>Pick up to ${ARENA_MAX} legends, then as many of your History Aces. Aces only. Tap a name for the pilot, the suit and its kit.</p>
+      <details class="rules"><summary>How the arena works</summary><p class="small">Legends of every war, each in an older suit than yours, and each still more than a match for one of your best. Every pilot is a kind of human (by Reaction: Natural, Enhanced, Coordinator, Awakened, Innovator), and you can see it in how they get out of the way of a shot. A legend reads how a suit moves (only half its mobility counts against them), cannot be silenced, takes only part of each blow (more of it when several fight together), and has a signature move. Some fight better beside an old friend or rival. Win when every legend is down; lose when every ace of yours is. After ${LEG_LIMIT / 60} minutes the side with more strength left takes it. Your aces cannot die here.</p></details>
       <div class="lbl">Legends · ${n}/${ARENA_MAX} picked</div>
-      ${LEGENDS.map(l => { const on = S.arL.includes(l.id), full = !on && n >= ARENA_MAX; return `<div class="sr arow"><span><b>${esc(l.name)}</b>, ${l.title}${won[l.id] ? ' <b class="good">✓ beaten</b>' : ''}<br><small class="dim">${LINEAGES[l.lineage].n} Gen ${l.gen} · ${HUMAN.names[l.human ?? 0]} · ${l.call}: ${l.does}</small></span>${btn('arl', l.id, on ? 'Picked' : 'Pick', on ? 'on' : '', full, full ? `You can pick ${ARENA_MAX} at most.` : '')}</div>`; }).join('')}
-      ${bonds.length ? `<div class="lbl">Bonds</div>${bonds.map(b => `<div class="sr"><span>${b.name}: ${esc(LEGEND_BY[b.a].name)} and ${esc(LEGEND_BY[b.b].name)}</span><b>${b.does}</b></div>`).join('')}` : '<p class="small dim">Some legends fight better together: pick a pair to see their bond.</p>'}
+      ${LEGENDS.map(l => { const on = S.arL.includes(l.id), full = !on && n >= ARENA_MAX, st = { ...l.stats }; for (const k of ['re', 'pi', 'sh', 'me', 'en'] as const) st[k] += LEG_STAT;
+        const mine = BONDS.filter(b => b.a === l.id || b.b === l.id);
+        return row('l:' + l.id, 'arl', on, full, `You can pick ${ARENA_MAX} at most.`, legendArt(l.id) ?? hangarArt(l.lineage, l.gen), `<b>${esc(l.name)}</b> ${l.title}${won[l.id] ? ' <b class="good">✓</b>' : ''}`, `${LINEAGES[l.lineage].n} Gen ${l.gen} · ${HUMAN.names[l.human ?? 0]}`,
+          () => `<div class="pk-top">${pic(legendArt(l.id) ?? hangarArt(l.lineage, l.gen), true)}<div><div class="lbl">Signature move</div><p><b>${l.call}</b><br><span class="small">${l.does}</span></p><p class="small dim">Tribute to ${l.tribute}.${won[l.id] ? ' Beaten.' : ''}</p></div></div>${bars(st)}${kit({ w1: l.w1, w1t: 3, w2: l.w2, w2t: 3, bp: l.bp })}${mine.length ? `<div class="lbl">Bonds</div>${mine.map(b => `<div class="sr"><span>${b.name}: with ${esc(LEGEND_BY[b.a === l.id ? b.b : b.a].name)}</span><b>${b.does}</b></div>`).join('')}` : ''}`); }).join('')}
+      ${bonds.length ? `<div class="lbl">Bonds in play</div>${bonds.map(b => `<div class="sr"><span>${b.name}: ${esc(LEGEND_BY[b.a].name)} and ${esc(LEGEND_BY[b.b].name)}</span><b>${b.does}</b></div>`).join('')}` : ''}
       <div class="lbl">Your History Aces · ${S.arA.length}/${n || '–'} picked</div>
-      ${aces.length ? aces.map(a => { const on = S.arA.includes(a.key), full = !on && S.arA.length >= n; return `<div class="sr arow"><span>${esc(a.name)} <small class="dim">${a.lead ? 'Main character' : 'Ace'} · ${LINEAGES[a.lineage].n} Gen ${a.gen} · ${HUMAN.names[humanOf(a.stats.re)]}</small></span>${btn('ara', a.key, on ? 'Picked' : 'Pick', on ? 'on' : '', full, full ? (n ? `${n} picked already: as many as the legends.` : 'Pick a legend first.') : '')}</div>`; }).join('') : '<p class="small dim">No aces kept yet. Finish a run first: its main characters and the aces with them fight here.</p>'}
-      <div class="row">${btn('arena', '', 'Fight', 'go', !!why, why)}</div>${why ? `<p class="small dim">${why}</p>` : ''}`;
+      ${aces.length ? aces.map(a => { const on = S.arA.includes(a.key), full = !on && S.arA.length >= n, L = LINEAGES[a.lineage];
+        return row('a:' + a.key, 'ara', on, full, n ? `${n} picked already: as many as the legends.` : 'Pick a legend first.', hangarArt(a.lineage, a.gen), `<b>${esc(a.name)}</b> ${a.lead ? 'Main character' : 'Ace'}`, `${L.n} Gen ${a.gen} · ${HUMAN.names[a.human ?? humanOf(a.stats.re)]}`,
+          () => `<div class="pk-top">${pic(hangarArt(a.lineage, a.gen), true)}<div><div class="lbl">Record</div><p class="small">${RANK_NAMES[a.rank] ?? ''}${a.lead ? ' · Main character' : ''}<br>From the run of ${esc(a.from)}${a.mentor ? `<br>Taught by ${esc(a.mentor.name)}` : ''}</p></div></div>${bars(a.stats)}${kit(aceParts(a))}`); }).join('') : '<p class="small dim">No aces kept yet. Finish a run first: its main characters and the aces with them fight here.</p>'}
+      <div class="arbar"><span>${n} legend${n === 1 ? '' : 's'} against ${S.arA.length} ace${S.arA.length === 1 ? '' : 's'}</span>${btn('arena', '', 'Fight', 'go', !!why, why)}</div>${why ? `<p class="small dim">${why}</p>` : ''}`;
   }
   else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div>`;
   else d = `<div class="lbl">Move a save</div><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea><div class="row">${btn('import', '', 'Load this save', 'go')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a save code')}</div>`}`;
@@ -670,6 +683,7 @@ function act(a: string, v: string) {
   else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'swarm') { S.c = null; swarmFight(); return; }
+  else if (a === 'aro') { S.arOpen = S.arOpen === v ? '' : v; }
   else if (a === 'arl') { S.arL = S.arL.includes(v) ? S.arL.filter(x => x !== v) : S.arL.length < ARENA_MAX ? [...S.arL, v] : S.arL; S.arA = S.arA.slice(0, S.arL.length); }
   else if (a === 'ara') { S.arA = S.arA.includes(v) ? S.arA.filter(x => x !== v) : S.arA.length < S.arL.length ? [...S.arA, v] : S.arA; }
   else if (a === 'arena') { S.c = null; arenaFight(); return; }

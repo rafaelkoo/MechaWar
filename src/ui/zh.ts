@@ -105,6 +105,8 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  'Aces in suits above Gen # shake infection off better: it reaches a Gen # suit at half the rate, a Gen # suit at #%.': '第 # 代以上機體的王牌較能抵抗感染：第 # 代機體受感染的速度減半，第 # 代只有 #%。',
+  'The swarm grows with the aces you bring: up to # aces it is as it was; with more, each wave is larger, and past # aces each swarm suit is also tougher.': '群體會隨出擊王牌數量變強：# 名王牌或以下維持原樣；再多的話每波群體更多，超過 # 名王牌後每部群體機亦會更耐打。',
   // ---- more battle messages and statuses
   '~ destroyed!': '~被摧毀！', '~ is below half strength': '~戰力不足一半', 'fled the field': '逃離戰場', rallied: '重整旗鼓', '@ withdrew from the battle': '@ 撤出戰鬥', '@ landed hard': '@ 硬著陸', 'suit damaged, longer rest': '機體受損，需要較長時間休息',
   '@ crashed on the deck': '@ 在甲板墜毀', 'suit out of the battle': '機體退出戰鬥', 'suit out of the battle, pilot hurt': '機體退出戰鬥，機師受傷',

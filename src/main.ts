@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.023';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.024';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -172,7 +172,9 @@ function menu(): string {
     const aces = swarmRoster(legacy()), best = swarmBest();
     d = `<div class="lbl">The Swarm</div><p>Every ace your runs have kept flies again, in the suit they had then, with ${Object.values(SWARM.army).reduce((a, b) => a + b, 0)} veteran Gen ${SWARM.gen} squads. Against them, a core that cannot be destroyed and swarm units that never stop coming.</p>
       <p class="small">The swarm does not destroy, it takes over: every touch adds to a unit's infection, and at 100% the unit fights for the swarm. Shields facing the swarm keep it out, support squads clean it, an ace can cut away the infected parts, and from ${INFECT.selfAt}% a unit can self-destruct and take the swarm around it down. Only Gen 10 suits carry a weapon that clears the swarm by the hundred.</p>
-      <p class="small">Hold the line until ${SWARM.openAt} swarm suits are destroyed and the core opens. Then keep one ace at the core for ${SWARM.need} seconds. You lose if the mothership falls, the army is gone, or ${SWARM.limit / 60} minutes pass.</p>
+      <p class="small">Aces in suits above Gen 3 shake infection off better: it reaches a Gen 8 suit at half the rate, a Gen 10 suit at 30%.</p>
+      <p class="small">The swarm grows with the aces you bring: up to ${SWARM.aces} aces it is as it was; with more, each wave is larger, and past ${Math.round(SWARM.aces * SWARM.cntMax)} aces each swarm suit is also tougher.</p>
+      <p class="small">Hold the line until ${swarmOpen(aces.length)} swarm suits are destroyed and the core opens. Then keep one ace at the core for ${SWARM.need} seconds. You lose if the mothership falls, the army is gone, or ${SWARM.limit / 60} minutes pass.</p>
       <div class="sr"><span>Aces who will fly</span><b>${aces.length}</b></div>${best ? `<div class="sr"><span>Best</span><b>${best.won ? `Core reached in ${fmtT(best.t)}` : `${best.wave} waves held`}</b></div>` : ''}
       ${aces.length ? `<div class="lbl">Who flies</div>${aces.slice(0, 24).map(a => `<div class="sr"><span>${esc(a.name)}${a.mentor ? ` <small class="dim">(${esc(a.mentor.name)}'s student)</small>` : ''}</span><b>${a.lead ? 'Main character' : 'Ace'} · ${LINEAGES[a.lineage].n} Gen ${a.gen}</b></div>`).join('')}${aces.length > 24 ? `<p class="small dim">And ${aces.length - 24} more.</p>` : ''}` : ''}
       <div class="row">${btn('swarm', '', 'Fight', 'go', !aces.length, aces.length ? '' : 'No aces kept yet. Finish a run first: its main characters and the aces with them are kept for this battle.')}</div>${aces.length ? '' : '<p class="small dim">No aces kept yet. Finish a run first: its main characters and the aces with them are kept for this battle.</p>'}
@@ -577,6 +579,8 @@ function fight(c: Campaign, m: Mission) {
 }
 /** The best swarm battle so far, kept in the browser. */
 const SWARMKEY = 'mechawar.swarm';
+/** How many swarm suits open the core when `n` aces fly (same rule as the battle). */
+const swarmOpen = (n: number) => Math.round(SWARM.openAt * Math.max(1, n / SWARM.aces) ** SWARM.openExp / 100) * 100;
 type SwarmBest = { won: boolean; t: number; wave: number };
 function swarmBest(): SwarmBest | null { try { const b = JSON.parse(localStorage.getItem(SWARMKEY) ?? 'null'); return b && typeof b.t === 'number' ? b : null; } catch { return null; } }
 const fmtT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -584,7 +588,7 @@ function swarmFight() {
   const seed = (Math.random() * 2 ** 31) | 0, { setup, aces } = swarmSetup(legacy(), seed, loadMeta().up); if (!aces.length) return;
   const G = createBattle(setup);
   S.screen = 'battle'; root.innerHTML = '';
-  S.unmount = mountBattle(root, G, { title: 'The Swarm', objective: `Destroy ${SWARM.openAt} swarm suits to open the core, then keep an ace there for ${SWARM.need} seconds.`, colors: [FACTIONS[0], { col: '#cbd5e1', dark: '#475569' }], canRetreat: true, onEnd: res => {
+  S.unmount = mountBattle(root, G, { title: 'The Swarm', objective: `Destroy ${G.swarm!.openAt} swarm suits to open the core, then keep an ace there for ${SWARM.need} seconds.`, colors: [FACTIONS[0], { col: '#cbd5e1', dark: '#475569' }], canRetreat: true, onEnd: res => {
     S.unmount?.(); S.unmount = null; const sw = G.swarm!, won = res.outcome === 'win', prev = swarmBest();
     const better = !prev || (won && (!prev.won || G.t < prev.t)) || (!won && !prev.won && sw.wave > prev.wave);
     if (better) try { localStorage.setItem(SWARMKEY, JSON.stringify({ won, t: Math.round(G.t), wave: sw.wave })); } catch { /* not remembered */ }

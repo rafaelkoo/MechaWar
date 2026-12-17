@@ -252,9 +252,38 @@ export function think(G: Battle, u: Unit) {
   if (st === 'fallback' && home && effD(u, t) <= R && hyp(u.x - ax, u.y - ay) > 40) { walk(u, ax, ay); const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d; return; }
   const busy = t.fireT && t.fireT !== u && t.fireT.side === u.side;
   if (smart && u.role === 'melee' && busy && effD(u, t) > 25 && (t.type === 'sq' || t.type === 'hero')) goTo(u, t.x - t.fx * (t.rad + u.rad + 2), t.y - t.fy * (t.rad + u.rad + 2)); // come in from behind while it is shooting at someone else
+  else if (u.type === 'hero' && (t.type === 'hero' || t.type === 'sq')) aceMove(G, u, t);
   else engage(G, u, t, wantRange(u));
 }
 
+/**
+ * How an ace fights another unit, the way mobile suits do: never standing still. At range it circles the target and shoots
+ * (Awakened and above work round to the target's back); a pilot built for the blade boosts straight in, trades a few blows,
+ * then breaks away and comes again; a marksman keeps its distance and backs off when something closes. Which hand weapon is
+ * out follows from this (see `fire()` in battle.ts: one hand weapon kind at a time, switching takes a moment).
+ */
+function aceMove(G: Battle, u: Unit, t: Unit) {
+  const hand = u.wp.slice(0, 2), gun = hand.filter(x => !x.w.melee && x.ammo > 0), blade = hand.find(x => x.w.melee);
+  const lin = u.kind.split('-')[0], d = hyp(t.x - u.x, t.y - u.y) || 1, ux = (t.x - u.x) / d, uy = (t.y - u.y) / d;
+  const melee = !!blade && (lin === 'blade' || !gun.length || u.wp[0].w.melee || (lin !== 'marksman' && t.type === 'hero' && u.st.me > u.st.sh + 1));
+  u.tfx = ux; u.tfy = uy;
+  if (u.duelT > 0) { // breaking away after an exchange of blows: boost out to the side, then come again
+    goTo(u, u.x + u.dax * 40, u.y + u.day * 40); return;
+  }
+  if (melee) {
+    if (d < 16 + t.rad) { u.meleeT += 0.5; if (u.meleeT > 2.5) { u.meleeT = 0; u.duelT = 1.5; const s = u.id % 2 ? 1 : -1; u.dax = -ux * 0.5 + -uy * s; u.day = -uy * 0.5 + ux * s; } goTo(u, t.x - ux * 6, t.y - uy * 6); }
+    else { u.meleeT = 0; const s = Math.sin(G.t * 1.7 + u.id) * 14; goTo(u, t.x - uy * s, t.y + ux * s); } // weave on the way in
+    return;
+  }
+  const R = clamp(Math.max(...gun.map(x => x.w.rng), 40) * (lin === 'marksman' ? 0.85 : 0.65), 30, 200);
+  if (lin === 'marksman' && d < 45) { goTo(u, u.x - ux * 50, u.y - uy * 50); return; } // too close: back off and keep shooting
+  if (gun.some(x => x.w.still)) { if (d > R + 10) goTo(u, t.x - ux * R, t.y - uy * R); else { u.tx = u.x; u.ty = u.y; } return; } // a sniper rifle needs the suit set still: pick a spot and fire from it
+  // circle at range: step round the target, now and then turning the other way; Awakened and above head for its back
+  if (G.t > u.orbitT) { u.orbitT = G.t + 3 + (u.id % 3); u.orbit = G.rng.chance(0.35) ? -u.orbit : u.orbit || 1; }
+  let ang = Math.atan2(u.y - t.y, u.x - t.x) + u.orbit * 0.6;
+  if (u.human >= 3 && t.type === 'hero') { const back = Math.atan2(-t.fy, -t.fx); const diff = Math.atan2(Math.sin(back - ang), Math.cos(back - ang)); ang += clamp(diff, -0.4, 0.4); }
+  goTo(u, t.x + Math.cos(ang) * R, t.y + Math.sin(ang) * R);
+}
 /** Which capture point a unit works on: the middle one for three units in five, one flank point for the rest. The flank is the one nearer the army when the plan is made. Once both are held and quiet, the flank group goes for the third. */
 function capPoint(G: Battle, u: Unit) {
   const s = u.side, pts = [...G.cps].sort((a, b) => a.y - b.y); if (pts.length < 3) return G.cps[u.id % G.cps.length];

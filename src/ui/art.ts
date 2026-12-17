@@ -7,5 +7,13 @@ const hangars = toMap(hangarFiles), gear = toMap(gearFiles);
 const firstOf = (m: Map<string, string>, ...names: string[]) => { for (const n of names) { const u = m.get(n.toLowerCase()); if (u) return u; } return null; };
 /** The Hangar picture of a frame: `<frame>-g<gen>` if there is one, else `<frame>`. */
 export const hangarArt = (lineage: string, gen: number) => firstOf(hangars, `${lineage}-g${gen}`, lineage);
-/** The picture of a backpack (`thr`, `mis`, …) or a shop item id (`bp_thr`). */
-export const gearArt = (id: string) => { if (!id) return null; const w = /^w_([a-z]+)_\d$/.exec(id) ?? /^([a-z]+):\d$/.exec(id); return w ? firstOf(gear, `w-${w[1]}`, w[1]) : firstOf(gear, `bp-${id.replace(/^bp_/, '')}`); };
+/** The picture of a backpack (`thr`, `mis`), weapon (`rifle`, `mlr`, `w_snp_2`), or part (`head`, `gen2`, `legs3`). */
+export const gearArt = (id: string) => {
+  if (!id) return null;
+  const clean = id.replace(/:\d+$/, '').toLowerCase();
+  const w = clean.match(/^w_([a-z]+?)(?:_\d+)?$/);
+  if (w) return firstOf(gear, `w-${w[1]}`, w[1]);
+  const pt = clean.match(/^(head|gen|legs)\d*$/);
+  if (pt) return firstOf(gear, `part-${pt[1]}`);
+  return firstOf(gear, `bp-${clean.replace(/^bp_/, '')}`, `w-${clean}`, `part-${clean}`);
+};

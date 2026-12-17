@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.020';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.021';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -311,17 +311,18 @@ function hangar(c: Campaign): string {
     const d = PARTS.legs[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Mobility +${d.mob} · Speed ×${d.spd}` };
   };
   const now = (s: Slot) => (s === 'w1' ? `${su.parts.w1}:${su.parts.w1t}` : s === 'w2' ? (su.parts.w2 ? `${su.parts.w2}:${su.parts.w2t}` : '') : s === 'bp' ? su.parts.bp || '' : String(su.parts[s]));
+  const slotPic = (s: Slot, v: string) => (!v ? null : s === 'w1' || s === 'w2' || s === 'bp' ? gearArt(v) : gearArt(s));
   const pills = (i: { wt: number; en: number }) => `<span class="pills">${i.wt ? `<i>WT ${i.wt}</i>` : ''}${i.en ? `<i>EN ${i.en}</i>` : ''}</span>`;
   const slot = (s: Slot, label: string) => {
-    const i = info(s, now(s)), open = S.slot === s;
-    let r = `<button class="slot ${open ? 'sel' : ''}" data-a="slot" data-v="${s}" aria-expanded="${open}" title="${label}: change part"><span class="ico">${SLOT_ICON[s]}</span><span class="nm">${esc(i.n)}</span>${pills(i)}</button>`;
-    if (open) r += `<div class="opts">${partOptions(c, x, s).map(o => { const q = info(s, o.v), on = o.v === now(s); const th = s === 'bp' || s === 'w1' || s === 'w2' ? gearArt(o.v) : null; return `<button class="opt ${on ? 'cur' : ''}" data-a="setpart" data-v="${x.id}|${s}|${o.v}">${th ? `<img class="thumb" src="${th}" alt="">` : ''}<span>${esc(o.label)}${on ? ' — fitted' : ''}${q.x ? `<small>${esc(q.x)}</small>` : ''}</span>${pills(q)}</button>`; }).join('')}</div>`;
+    const cur = now(s), i = info(s, cur), open = S.slot === s, spPic = slotPic(s, cur);
+    let r = `<button class="slot ${open ? 'sel' : ''}" data-a="slot" data-v="${s}" aria-expanded="${open}" title="${label}: change part"><span class="ico">${spPic ? `<img src="${spPic}" alt="">` : SLOT_ICON[s]}</span><span class="nm">${esc(i.n)}</span>${pills(i)}</button>`;
+    if (open) r += `<div class="opts">${partOptions(c, x, s).map(o => { const q = info(s, o.v), on = o.v === cur, th = slotPic(s, o.v); return `<button class="opt ${on ? 'cur' : ''}" data-a="setpart" data-v="${x.id}|${s}|${o.v}">${th ? `<img class="thumb" src="${th}" alt="">` : ''}<span>${esc(o.label)}${on ? ' — fitted' : ''}${q.x ? `<small>${esc(q.x)}</small>` : ''}</span>${pills(q)}</button>`; }).join('')}</div>`;
     return r;
   };
   const sr = (k: string, v: string | number, cls = '', tip = '') => `<div class="sr"><span${tip ? tipAttr(tip) : ''}>${k}</span><b class="${cls}">${v}</b></div>`;
   const gbar = (k: string, v: number, max: number) => seg(k, `${v} / ${max}`, v, max, v > max ? 'bad' : 'gold');
   const pic = sprite(`portrait-${su.lineage}-g${su.gen}`, `portrait-${su.lineage}`, 'portrait'), art = hangarArt(su.lineage, su.gen);
-  const card = (s: Slot, label: string) => { const i = info(s, now(s)), bpPic = s === 'bp' ? gearArt(su.parts.bp || '') : null; return `<div class="gcard ${S.slot === s ? 'sel' : ''} ${now(s) ? '' : 'empty'}"><span class="gi">${bpPic ? `<img src="${bpPic}" alt="">` : SLOT_ICON[s]}</span><span><small>${label}</small><b>${esc(i.n)}</b></span></div>`; };
+  const card = (s: Slot, label: string) => { const cur = now(s), i = info(s, cur), gPic = slotPic(s, cur); return `<div class="gcard ${S.slot === s ? 'sel' : ''} ${cur ? '' : 'empty'}"><span class="gi">${gPic ? `<img src="${gPic}" alt="">` : SLOT_ICON[s]}</span><span><small>${label}</small><b>${esc(i.n)}</b></span></div>`; };
   const gearStrip = `<div class="gearstrip">${card('w1', 'Main weapon')}${card('w2', 'Second weapon')}${card('bp', 'Backpack')}${card('head', 'Head')}${card('gen', 'Generator')}${card('legs', 'Legs')}</div>`;
   let work = '';
   if (su.tunedFor !== p.id) work += btn('retune', x.id, `Retune — ${money(RETUNE_COST)}`, '', false, 'Tuned for another pilot: −2 attack, −2 defence');

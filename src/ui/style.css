@@ -144,7 +144,8 @@ textarea{width:100%;min-height:60px;font:11px/1.3 ui-monospace,monospace}
 .ms{display:grid;grid-template-columns:minmax(250px,310px) minmax(220px,1fr) minmax(260px,330px);gap:14px;align-items:start}
 .slot{display:grid;grid-template-columns:46px 1fr;gap:1px 10px;align-items:center;width:100%;text-align:left;padding:5px 9px 5px 6px;margin-bottom:3px;min-height:52px;background:color-mix(in srgb,var(--acc) 8%,var(--sheet));border-left:3px solid var(--line)}
 .slot:hover:not(.sel){background:color-mix(in srgb,var(--acc) 17%,var(--sheet))}
-.slot .ico{grid-row:1/3;width:46px;height:40px;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);color:var(--acc-text)}
+.slot .ico{grid-row:1/3;width:46px;height:40px;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);color:var(--acc-text);overflow:hidden}
+.slot .ico img{width:100%;height:100%;object-fit:cover;display:block}
 .slot.sel .ico{border-color:var(--sel);color:var(--sel)}
 .slot .nm{font:600 13.5px var(--f-ui);letter-spacing:.03em;align-self:end}.slot .pills{align-self:start}
 .pills{display:flex;gap:5px;flex:none}.pills i{font:500 11px var(--f-ui);font-style:normal;letter-spacing:.04em;padding:0 8px;border-radius:9px;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--dim)}

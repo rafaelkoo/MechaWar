@@ -85,6 +85,7 @@ export interface PilotSnap { rank: number; stats: Stats; lineage: Lineage; gen: 
 export type Pick =
   | { kind: 'talent'; keys: string[]; tier: number }
   | { kind: 'teach'; hero: string; keys: string[] }
+  | { kind: 'prisoner'; hero: Hero; week: number }
   | { kind: 'mentor'; lifeId: string; name: string; title: string; co: number; maxLv: number; keys: { k: string; lv: number }[] };
 export interface ShopItem { id: string; price: number }
 /** An offer waiting for the player: a squad's best pilot earned a promotion, or (`join`) someone from the other side asks to fly for you. */
@@ -95,7 +96,7 @@ export interface WeekLog { week: number; lines: string[]; net: number }
  * `nature` decides what a loss does to them, `mood` is the feeling they carry into the next missions, `bonds` counts the missions flown with each friend
  * (`lost` is the week that friend died), `story` is their life as the campaign wrote it, `end` is set when it is over.
  */
-export interface Lead {
+export interface Lead { /** How they fight now, worked out from their story after every battle; `path` once the one big turn has happened. */ intent?: 'disable' | 'kill' | 'any'; path?: 'disable' | 'kill';
   /** The main character's kind of human, picked when they were made (index into `HUMAN.names`). */ type?: number;
   id: string; name: string; since: number; fell?: number; squad?: string; nature?: string; talent?: string;
   /** Talents held, by level (1 to 3). `talent` is the single talent of saves from before talents could be gathered. `life` counts the lives of this line, `heirOf` names the one before. */
@@ -168,6 +169,7 @@ export interface HeroDef {
   flee?: boolean;
   /** What the main character's talents do in a battle (shares: 0.1 = 10%). */
   tal?: Tal;
+  /** Where this pilot aims a weak-point hit, from their story: limbs and head only, the cockpit, or wherever. And whether they would rather blow themselves up than surrender. */ intent?: 'disable' | 'kill' | 'any'; fanatic?: boolean;
   /** Added to the roll that decides whether a pilot gets out of a destroyed suit alive (the main character in the last story contract). */
   fate?: number;
 }
@@ -178,6 +180,7 @@ export interface Rec {
 }
 export interface UnitResult {
   ref: string; side: Side; type: 'sq' | 'hero'; name: string; suits: number; hpPct: number; destroyed: boolean; kia: boolean; ejected: boolean;
+  /** Gave up with nothing left to fight with, or blew itself up. Parts broken (aces). */ surr?: boolean; blew?: boolean; broke?: string[];
   crashed: boolean; injured: boolean; fled: boolean; eliteKia: boolean; rec: Rec; maxHp: number; lastM: Method; kind: string; withdrew: boolean; pulled?: boolean; gone?: boolean; morale?: number; gen?: number; downBy?: Side; rank: number; ups: (keyof Stats)[]; grow: Stats;
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }

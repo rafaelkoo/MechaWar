@@ -1238,3 +1238,25 @@ import { WRES as WRS } from '../src/core/config';
   if (c.shop.some(s => s.id.startsWith('w_gsw')) !== (genCeil(c) >= 4)) throw new Error('a great sword is only on sale once Gen 4 is open');
   console.log(`weapon research: ${parts} parts picked up; Mk II at ${WRS.mk2} parts and Mk III at ${WRS.mk3} put them on sale every week`);
 }
+
+// Part damage: a pilot who disables breaks arms and legs and makes enemies give up; one who kills leaves no one to surrender.
+{
+  const c = newCampaign('Parts', 0, 777, false);
+  const go = (intent: 'disable' | 'kill', fan: boolean) => {
+    const h = newHero(c, 'Ace', 5, { re: 16, pi: 14, sh: 18, me: 14, en: 14, co: 6 }, 'general', '#fff', false); h.suit.gen = 5; Object.assign(h.suit.parts, { head: 3, gen: 3, legs: 3, w1: 'rifle', w1t: 3, w2: 'mg', w2t: 2 });
+    const t = newHero(c, 'Foe', 5, { re: 12, pi: 12, sh: 12, me: 12, en: 12, co: 6 }, 'general', '#f00', false); t.suit.gen = 5; Object.assign(t.suit.parts, { head: 3, gen: 3, legs: 3, w1: 'rifle', w1t: 3, w2: 'mg', w2t: 2 });
+    const sq = [0, 1].map(i => ({ ref: 'e' + i, name: 'S' + i, variant: 'A', suits: 5, rank: 1, ai: true, aggr: 1, elite: null, gains: [], xp: 0, gen: 1 }) as any);
+    let surr = 0, blew = 0, broke = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const G = createBattle({ seed, terrain: genTerrain(seed, false), type: 'assault', armies: [{ ship: false, squads: [], heroes: [{ ...heroDef(h), ai: true, x: 300, y: 300, intent }] }, { ship: false, squads: sq, heroes: [{ ...heroDef(t), ai: true, x: 420, y: 300, fanatic: fan }] }], fx: false, arena: true, skipDeploy: true, cmdAI: [true, true] });
+      for (let k = 0; k < 120 * 60 && !G.over; k++) step(G);
+      const e = G.U.filter(u => u.side === 1 && (u.type === 'hero' || u.type === 'sq')); surr += e.filter(u => u.surr).length; blew += e.filter(u => u.blew).length; broke += e.find(u => u.type === 'hero')!.broke.size;
+    }
+    return { surr, blew, broke };
+  };
+  const dis = go('disable', false), kil = go('kill', false), fan = go('disable', true);
+  if (!dis.surr || !dis.broke) throw new Error(`a disabling pilot should break parts and make enemies surrender: ${JSON.stringify(dis)}`);
+  if (kil.surr || kil.broke) throw new Error(`a pilot who goes for the kill should leave nobody to surrender: ${JSON.stringify(kil)}`);
+  if (!fan.blew) throw new Error(`a fanatical enemy ace with nothing left should blow itself up: ${JSON.stringify(fan)}`);
+  console.log(`part damage: disabling broke ${dis.broke} parts and took ${dis.surr} surrenders in 4 battles; killing took none; fanatics blew up ${fan.blew} times`);
+}

@@ -116,6 +116,19 @@ export function fixHands(c: Campaign): void {
     if (isTwo(cur(h, 'w1')) && isTwo(cur(h, 'w2'))) { const k = key('w2', cur(h, 'w2')); if (k) give(c, k); put(h, 'w2', ''); }
   }
 }
+/** A surrendered enemy ace: talk them into joining (they fly their own suit for you), let them go, or hand them over. Mercy only for what you choose, not for the surrender. */
+export function prisoner(c: Campaign, idx: number, how: 'join' | 'free' | 'hand'): string {
+  const p = c.picks?.[idx]; if (!p || p.kind !== 'prisoner') return 'No prisoner to decide on';
+  const h = p.hero, R = (c.record ??= { blood: 0, mercy: 0, met: 0, hunted: 0 }), name = h.pilot.name;
+  c.picks!.splice(idx, 1);
+  if (how === 'join') { h.third = false; delete h.avenges; h.suit.col = FACTION_COLS[c.faction] ?? h.suit.col; h.suit.repair = 0; h.pilot.injured = 0; h.history.push(`Week ${c.week}: surrendered and joined your army`); c.heroes.push(h); R.mercy += 3; tell(c, `Talked ${name} into joining after they surrendered`); }
+  else {
+    for (const [w, t] of [[h.suit.parts.w1, h.suit.parts.w1t], [h.suit.parts.w2, h.suit.parts.w2t]] as [string, number][]) if (w && t > 1) give(c, `w_${w}_${t}`); // their weapons stay with you
+    if (how === 'free') { R.mercy += 2; h.pilot.injured = 3; h.history.push(`Week ${c.week}: surrendered and was let go`); c.rivals.push(h); tell(c, `Let ${name} go after they surrendered`); }
+    else tell(c, `Handed ${name} over after they surrendered`);
+  }
+  return '';
+}
 /** Gen 8+: draw the suit's traits again, for money, once a week (once after each mission). */
 export function rollTraits(c: Campaign, h: Hero): string {
   const n = traitCount(h.suit.gen); if (!n) return 'Only Gen 8 and later suits have traits of their own';

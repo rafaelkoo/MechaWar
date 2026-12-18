@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.039';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.040';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -174,11 +174,11 @@ function menu(): string {
         if (ty) { // one row per kind of human: unlock it, then the same row levels its specialty
           const i = +ty[1], have = i === 0 || (m.up[k] ?? 0) > 0, sp = `sp${i}`, SD = META[sp], sl = m.up[sp] ?? 0, spTop = sl >= SD.cost.length;
           const head = `<b>${HUMAN.names[i]}</b> <small class="dim">${have ? `${HUMAN.spec[i]} · level ${sl + 1} of ${SD.cost.length + 1}` : 'Locked'}</small>`;
-          if (!have) { const D = META[k], x = buy(k, `Unlock for ${D.cost[0]}`, D.cost[0]); return `<div class="lrow"><span>${head}<br><span class="small">${D.d(1)}</span>${x.lock ? `<br><span class="small warn">${x.lock}</span>` : ''}</span><span>${x.b}</span></div>`; }
-          const x = spTop ? null : buy(sp, `Level ${sl + 2} for ${SD.cost[sl]}`, SD.cost[sl]);
+          if (!have) { const D = META[k], x = buy(k, `${D.cost[0]} pts`, D.cost[0]); return `<div class="lrow"><span>${head}<br><span class="small">${D.d(1)}</span>${x.lock ? `<br><span class="small warn">${x.lock}</span>` : ''}</span><span>${x.b}</span></div>`; }
+          const x = spTop ? null : buy(sp, `${SD.cost[sl]} pts`, SD.cost[sl]);
           return `<div class="lrow"><span>${head}<br><span class="small">${i === 0 ? 'Every main character can be a Natural. ' : 'Unlocked. '}Now: ${HUMAN.lv[i][sl]}</span>${spTop ? '' : `<br><span class="small dim">Next: ${HUMAN.lv[i][sl + 1]}</span>`}</span><span>${spTop ? tag('Highest level', 'g') : x!.b}</span></div>`;
         }
-        const D = META[k], lv = m.up[k] ?? 0, top = lv >= D.cost.length, x = top ? null : buy(k, `Buy for ${D.cost[lv]}`, D.cost[lv]); return `<div class="lrow"><span><b>${D.n}</b> <small class="dim">Level ${lv} of ${D.cost.length}</small><br><span class="small">${top ? D.d(lv) : `Next: ${D.d(lv + 1)}`}</span>${x?.lock ? `<br><span class="small warn">${x.lock}</span>` : ''}</span><span>${top ? tag('Highest level', 'g') : x!.b}</span></div>`; }).join('')}
+        const D = META[k], lv = m.up[k] ?? 0, top = lv >= D.cost.length, x = top ? null : buy(k, `${D.cost[lv]} pts`, D.cost[lv]); return `<div class="lrow"><span><b>${D.n}</b> <small class="dim">Level ${lv} of ${D.cost.length}</small><br><span class="small">${top ? D.d(lv) : `Next: ${D.d(lv + 1)}`}</span>${x?.lock ? `<br><span class="small warn">${x.lock}</span>` : ''}</span><span>${top ? tag('Highest level', 'g') : x!.b}</span></div>`; }).join('')}
       <div class="lbl">War level</div><div class="sr"><span>Highest level open</span><b>${m.war ?? 0} of ${WAR.max}</b></div><p class="small dim">${(m.war ?? 0) >= WAR.max ? 'Every war level is open.' : `Win the final battle at level ${m.war ?? 0} to open level ${(m.war ?? 0) + 1}.`} Each level gives the enemy more aces, in later suits with better gear, and pays ${Math.round(WAR.pts * 100)}% more points. You choose the level when you start a campaign.</p>
       <div class="lbl">Past lives ${past.length}</div>${past.length ? past.slice().reverse().slice(0, 8).map(l => `<div class="sr"><span>${esc(l.name)} · ${l.title}</span><b>${(l.aces ?? []).length} aces</b></div>`).join('') : '<p class="small dim">None yet.</p>'}
       <p class="small dim">Every main character and the aces who flew with them at the end are kept here, for the endless mode that is still to be built.</p>`;

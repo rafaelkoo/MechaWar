@@ -431,3 +431,6 @@ img.thumb{width:28px;height:28px;object-fit:cover;border-radius:3px;vertical-ali
 .fold{margin:10px 0 6px}.fold>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:var(--acc-text);font:600 13px var(--f-ui);letter-spacing:.04em}
 .fold>summary::-webkit-details-marker{display:none}.fold>summary::before{content:'▸';width:12px}.fold[open]>summary::before{content:'▾'}
 .fold>summary::after{content:'';flex:1;height:1px;background:var(--line)}.fold>summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* Upgrades: every buy button is the same size and shows only its price */
+.lrow>span>button[data-a=buymeta]{min-width:96px;justify-content:center;text-align:center}

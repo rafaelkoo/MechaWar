@@ -2,10 +2,10 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.049';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.050';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
-import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
+import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { prisoner, fixHands, handTied, rollTraits, restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, FUSED, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
@@ -472,6 +472,11 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 const moodTag = (c: Campaign, k: string) => { const m = moodOf(c, k); return m ? tagT(m.n, `${m.n}\nAttack ${signed(m.att)}, defence ${signed(m.def)} in the next missions they fly.`, m.att < 0 || (m.att === 0 && m.def < 0) ? 'r' : 'g') : ''; };
 const END_LINE = { died: 'Killed in action on the last line.', won: 'The war is won, and they lived to see it.', lost: 'The war is lost, and they lived to see it.' };
 /** The main character's life so far: who they are, who they are close to, what they feel, and everything the campaign has written about them. */
+/** Fight reviews, newest first: one fold per battle, the moments inside. */
+function fightList(fs: Fight[] | undefined): string {
+  if (!fs?.length) return '';
+  return `<div class="lbl">Review the fight ${fs.length}</div>${[...fs].reverse().map(f => `<details class="fold"><summary><span>Week ${f.w}</span> · <span>${esc(f.m)}</span></summary>${f.lines.map(t => `<p class="small">${esc(t)}</p>`).join('')}${f.style ? `<p class="small dim">${esc(f.style)}</p>` : ''}</details>`).join('')}`;
+}
 function lifePage(c: Campaign): string {
   const L = fullLead(c)!, h = leadHero(c), sq = leadSquad(c), N = L.n!, nat = NATURES[(L.nature ?? 'ice') as Nature], held = Object.entries(L.talents ?? {});
   const friends = Object.values(L.bonds!).filter(b => b.n >= FRIEND).sort((a, b) => b.n - a.n);
@@ -483,6 +488,7 @@ function lifePage(c: Campaign): string {
     <div class="lbl">Talents ${held.length}/${TALENT_CAP}</div><p>${held.length ? held.map(([k, lv]) => talentTag(k, lv)).join(' ') : '<span class="small dim">None yet.</span>'}</p><p class="small dim">More are won as contract rewards. The same talent again raises its level.${h ? '' : ' Most start to work once they are an Ace.'}</p>
     ${fusionBox(c)}
     ${L.end ? `<div class="row">${btn('nextlife', '', 'Start the next life', 'go', false, 'A new campaign. A successor inherits a version of the talents')}</div><p class="small dim">A successor takes up the fight in a new campaign and inherits a version of these talents.</p>` : ''}
+    ${fightList(L.fights)}
     ${c.past?.length ? `<div class="lbl">Before them in this war</div>${c.past.map(l => `<div class="sr"><span>${esc(l.name)} · ${l.title}</span><b>killed in week ${l.week}</b></div>`).join('')}` : ''}
     <div class="lbl">Friends</div>${friends.length ? `<p>${friends.map(b => tag(`${b.name} · ${b.n} missions${b.lost ? ` · killed in week ${b.lost}` : ''}`, b.lost ? 'r' : 'g')).join(' ')}</p>` : `<p class="small dim">${gift(c, 'loner') ? 'A lone wolf makes no friends.' : `Nobody yet. Flying ${FRIEND} missions with the same ace, or under the same commander, makes a friend.`}</p>`}
     <div class="lbl">Their story</div>${L.story!.length ? `<ul class="small">${L.story!.map(e => `<li><span>Week ${e.w}:</span> <span>${esc(e.t)}</span></li>`).join('')}</ul>` : '<p class="small dim">Nothing written yet.</p>'}`;

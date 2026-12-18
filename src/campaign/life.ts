@@ -2,7 +2,7 @@
 // and the story the campaign writes about them. English is the source text; the screen translates it.
 // Nothing here is random: the same battle always writes the same lines.
 import { ECON, LINEAGES, RNG } from '../core/config';
-import type { BattleResult, Campaign, Hero, Lead, Life, Mission, Squad, Tal, VarKey } from '../core/types';
+import type { BattleResult, Campaign, Fight, Hero, Lead, Life, Mission, Squad, Tal, VarKey } from '../core/types';
 export type { Life } from '../core/types';
 import { pilotName, recordEffects, statCap } from './state';
 import { fits, leanOf, pickLine } from '../story/deck';
@@ -262,7 +262,7 @@ export function lifeRecord(c: Campaign): Life | undefined {
   const L = fullLead(c); if (!L) return undefined;
   const h = leadHero(c), suit = h ? { lineage: h.suit.lineage, gen: h.suit.gen } : L.last;
   return { type: L.type ?? 0,  id: `${c.seed}:${L.life ?? 1}:${L.name}`, name: L.name, title: lifeTitle(c), how: L.end?.how ?? (L.fell ? 'died' : 'left'), week: L.end?.week ?? L.fell ?? c.week, nature: L.nature ?? 'ice', talents: { ...L.talents }, story: [...L.story!], kills: L.n!.kills, missions: L.n!.missions, life: L.life ?? 1, commander: c.name, suit,
-    mentor: L.mentor ? { ...L.mentor } : undefined,
+    mentor: L.mentor ? { ...L.mentor } : undefined, fights: L.fights ? [...L.fights] : undefined,
     aces: c.heroes.map(q => ({ name: q.pilot.name, rank: q.pilot.rank, lineage: q.suit.lineage, gen: q.suit.gen, stats: { ...q.pilot.stats }, learned: q.learned, parts: { ...q.suit.parts }, human: q.pilot.human, hl: q.pilot.hl })),
     pilot: h ? { rank: h.pilot.rank, stats: { ...h.pilot.stats }, lineage: h.suit.lineage, gen: h.suit.gen, parts: { ...h.suit.parts }, human: h.pilot.human, hl: h.pilot.hl } : L.lastPilot };
 }
@@ -344,6 +344,24 @@ export function takePath(c: Campaign, idx: number, path: 'disable' | 'kill'): st
 export function pathLines(c: Campaign, who = ''): Record<'disable' | 'kill', string> {
   const L = c.lead, nat = L?.nature ?? 'ice', one = (path: string) => (fitsLine('turn.choice', { path, nature: nat }) ?? '').replace(/\{name\}/g, L?.name ?? '').replace(/\{teammate\}/g, who || 'them');
   return { disable: one('disarm'), kill: one('kill') };
+}
+/** The fight review: the main character's moments in this battle, told from the script, and how they fight. */
+export function fightReview(c: Campaign, m: Mission, res: BattleResult): Fight | undefined {
+  const L = fullLead(c); if (!L || !res.hl?.length) return undefined;
+  const r = new RNG((m.seed ^ 0xf167) | 0), used: string[] = [], h = leadHero(c), sq = leadSquad(c);
+  const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  const lines: string[] = [];
+  for (const x of res.hl) {
+    const p = pickLine(c, 'fight.scene', { event: x.ev }, { name: L.name, time: mmss(x.t), enemy: x.enemy, weapon: x.weapon, teammate: x.mate, squad: sq?.name }, r, { mark: false, avoid: used });
+    if (p) { lines.push(p.text); used.push(p.id); }
+  }
+  if (!lines.length) return undefined;
+  const lin = h?.suit.lineage, w = res.hl.find(x => x.weapon)?.weapon;
+  const style = lin === 'marksman' ? 'sniping' : lin === 'multilock' ? 'multilock' : lin === 'blade' || lin === 'raider' ? 'melee' : h?.suit.parts.bp === 'shd' || h?.suit.parts.bp === 'grd' ? 'guard' : sq?.variant === 'M' ? 'melee' : sq?.variant === 'S' ? 'sniping' : '';
+  const st = style && w ? pickLine(c, 'fight.style', { style }, { name: L.name, weapon: w }, r, { mark: false }) : null;
+  const f: Fight = { w: c.week, m: m.name, lines, style: st?.text, weapon: w };
+  (L.fights ??= []).push(f); if (L.fights.length > 30) L.fights.shift();
+  return f;
 }
 /** After a battle: if where they aim has changed, the story says so. */
 export function intentTurn(c: Campaign) {
@@ -487,7 +505,7 @@ export function succeed(c: Campaign): Lead | undefined {
   for (const k of Object.keys(gifts)) gainTalent(c, k, true);
   c.picks = (c.picks ?? []).filter(p => p.kind !== 'teach'); // what the dead could have taught went with them
   s.starXP = Math.max(s.starXP ?? 0, 0);
-  tell(c, `Took up the fight after ${old.name}`); tell(c, `${old.name} was their ${rel}`); tell(c, `Joined ${s.name} squad as a recruit pilot`); voice(c, 'life.successor', { friend: old.name, squad: s.name });
+  tell(c, `Took up the fight after ${old.name}`); tell(c, `${old.name} was their ${rel}`); tell(c, `Joined ${s.name} squad as a recruit pilot`); voice(c, 'life.successor', { friend: old.name, squad: s.name }); voice(c, 'life.nextgenfight', { friend: old.name, squad: s.name, frame: old.last ? LINEAGES[old.last.lineage].n : undefined, weapon: old.fights?.[old.fights.length - 1]?.weapon });
   return c.lead;
 }
 /** A squad pilot's promotion: the main character gets their suit, and what their talent promised. */

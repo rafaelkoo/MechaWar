@@ -113,6 +113,8 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  "Review the fight": '戰況回顧',
+  "Review the fight #": '戰況回顧 #',
   "Before the battle": '開戰之前',
   "The Fuse-Cutter": '斷引者',
   "The Cockpit Ghost": '穿艙幽靈',

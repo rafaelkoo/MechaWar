@@ -162,7 +162,7 @@ export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
   const fl = Math.max(1, Math.min(3, 1 + Math.floor(m.diff / 3))); // the enemy's mothership: better parts on harder contracts, a main cannon from 4 stars
   const foe: ArmyDef = { ship: m.type !== 'scrap', shipSpec: shipSpecOf({ hull: fl, guns: fl, beam: m.diff >= 4 ? fl - 1 : 0, engine: 1, hangar: 1 }), squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third, ...foeMind(h) })) };
-  const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],
+  const s: BattleSetup = { star: c.lead && !c.lead.fell && !c.lead.end ? c.lead.id || c.lead.squad : undefined, seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],
     stance: [m.type === 'scrap' ? 'objective' : c.order && c.order !== 'mission' ? c.order : m.type === 'capture' ? 'objective' : m.type === 'hold' ? 'hold' : 'advance', 'advance'] };
   if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];
   if (m.type === 'scrap') {

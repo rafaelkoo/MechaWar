@@ -1335,3 +1335,19 @@ import { WRES as WRS } from '../src/core/config';
   const lines = (c2.lead!.story ?? []).map(x => x.t).join(' | '); if (!lines.includes('Corvin Hale')) throw new Error(`the villain should enter the story: ${lines}`);
   console.log(`villain: a mirror after two clashes at contract 3; a zealot by contract 5; in the final battle; "${finalTalk(c2).slice(0, 60)}…"`);
 }
+
+// ---------- the fight review: the main character's moments are written down ----------
+{
+  const { fightReview } = await import('../src/campaign/life');
+  let got = 0, lines = 0, sample = '';
+  for (const seed of [11, 12, 13, 14]) {
+    const c = newCampaign('Review', 0, seed); genBoard(c); newLead(c, 'Lena Andrew', 'M', 'fire', 'quick');
+    const pick = c.board.find(m => m.type !== 'scrap')!;
+    const setup = buildSetup(c, pick, { squads: c.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const q of setup.armies[0].squads) q.ai = true;
+    const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+    const res = result(G), f = fightReview(c, pick, res);
+    if (res.hl?.length) { got++; if (!f || !f.lines.length || f.lines.some(l => /\{\w+\}/.test(l))) throw new Error(`moments should become a review: ${JSON.stringify(res.hl)} ${JSON.stringify(f)}`); lines += f.lines.length; sample ||= f.lines[0]; }
+  }
+  if (!got) throw new Error('a melee squad with the main character in it should have a moment in 4 battles');
+  console.log(`fight review: ${got} of 4 battles reviewed, ${lines} moments; "${sample.slice(0, 70)}…"`);
+}

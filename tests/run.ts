@@ -1370,3 +1370,21 @@ import { WRES as WRS } from '../src/core/config';
   const p = objProgress(a.G); if (p.need !== 30 || typeof p.done !== 'number') throw new Error('quota progress should count suits you destroyed');
   console.log(`three-way: the armies traded ${a.cross} hits apart and none in a coalition; quota ${p.done}/${p.need} after a minute`);
 }
+
+// ---------- the Arbiters: three aces, no squads, a main intervention and side missions, balance and hostility ----------
+{
+  const { arbStart, arbAfter, branch, ARB } = await import('../src/campaign/arbiter');
+  const c = newCampaign('Arb', 0, 4040); arbStart(c, 'Lena Andrew', 'ice', 'quick', 0, undefined, (cc, k) => gainTalent(cc, k, true)); genBoard(c);
+  if (c.squads.length || c.heroes.length !== ARB.aces || c.lead?.id !== c.heroes[0].id) throw new Error('the Arbiters start with three aces, the main character one of them, and no squads');
+  const main = c.board.find(m => m.arbMain), sides = c.board.filter(m => m.arbT === 'A' || m.arbT === 'B');
+  if (!main?.three || sides.length !== 2 || !c.board.some(m => !m.arbMain && m.three)) throw new Error(`board: one intervention, a strike on each bloc, a sabotage: ${JSON.stringify(c.board.map(m => [m.arbT, !!m.three, m.arbMain]))}`);
+  const s = buildSetup(c, main, { squads: [], heroes: c.heroes.map(h => h.id) });
+  if (!s.third || !s.obj || s.armies[0].squads.length) throw new Error('an intervention is a three-way battle with an objective');
+  const side = sides.find(m => m.arbT === 'A')!, money: [string, number][] = [], lines: string[] = [], f0 = c.funds;
+  arbAfter(c, side, { outcome: 'win', why: '', t: 60, units: [], duels: [], banked: [], score: [0, 0], shipLost: [false, false] } as unknown as BattleResult, money, lines);
+  if (c.arb!.balance !== ARB.swing || c.funds !== f0 + ARB.stipend) throw new Error('hitting the first bloc should tip the balance towards the second, and the backers pay');
+  c.arb!.hostility = ARB.coalAt; if (branch(c) !== 'coalition') throw new Error('high hostility ends in a coalition');
+  c.arb!.hostility = 0; c.arb!.balance = 40; if (branch(c) !== 'hegemony') throw new Error('a lopsided balance ends in hegemony');
+  c.arb!.balance = 10; if (branch(c) !== 'ceasefire') throw new Error('an even balance ends in a ceasefire');
+  console.log(`arbiters: three aces, ${c.board.length} contracts on the board, balance and hostility pick the ending`);
+}

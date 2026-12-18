@@ -64,6 +64,8 @@ export interface Mission {
   squads: EnemySquadPlan[]; rivals: string[]; hunt?: string; story?: number;
   /** Why this battle happens, from the story script (filled in, English), and its line id. */
   reason?: string; reasonId?: string;
+  /** Arbiters: a three-way battle (objective, coalition, the second army), the bloc it hits, whether it is the main-story intervention, and the final battle's ending. */
+  three?: { obj: { k: 'quota' | 'flagship' | 'pacify' | 'clear'; n?: number; target?: Side }; coalition: boolean; squads: EnemySquadPlan[] }; arbT?: 'A' | 'B' | 'both' | 'coalition' | 'superpower'; arbMain?: boolean; arbEnd?: 'ceasefire' | 'hegemony' | 'coalition';
   /** Third-force aces expected to break into this battle. */
   third?: string[];
   piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
@@ -133,6 +135,8 @@ export interface Campaign {
   lead?: Lead;
   /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
   record?: { blood: number; mercy: number; met: number; hunted: number };
+  /** The Arbiters (the playable third side): world balance (+ = the second bloc ahead), hostility towards you, main-story interventions won. */
+  arb?: { balance: number; hostility: number; main: number };
   /** The story script's state: the war's premise, the line ids used this run, those seen in the last runs, the sides' names. */
   story?: { premise: string; used: string[]; seen: string[]; ours?: string; foe?: string; villain?: string; open?: string;
     /** The main villain once locked (story/villain.ts): which rival, what kind, clashes since, how it ended. `clash` counts battles each enemy ace shared with the main character. */

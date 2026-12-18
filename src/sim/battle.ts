@@ -65,7 +65,7 @@ export interface BattleSetup {
 }
 export interface Objective { k: 'quota' | 'flagship' | 'pacify' | 'clear'; n?: number; target?: Side }
 export interface Battle {
-  /** A three-way battle and what wins it. */ threeWay?: boolean; obj?: Objective;
+  /** A three-way battle and what wins it; `pac` the enemy units disarmed so far. */ threeWay?: boolean; obj?: Objective; pac?: Set<number>;
   /** The main character's big moments in this battle (seconds, kind, who and what), for the fight review. */ hl: HL[];
   /** A disabled enemy that blew itself up and hit one of your units: the moment of the main character's one big turn. */ turn?: { by: string; enemy: string; hit: string };
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
@@ -103,7 +103,7 @@ export function maxRange(u: Unit): number { let m = 0; for (const x of u.wp) if 
 export function msg(G: Battle, s: string) { G.msgs.push({ s, t: G.t }); if (G.msgs.length > 40) G.msgs.shift(); }
 function fx(G: Battle, f: Partial<Fx> & { k: Fx['k']; ttl: number }) { if (G.fx && G.FX.length < 800) G.FX.push({ x: 0, y: 0, x2: 0, y2: 0, r: 0, s: '', col: '#fff', max: f.ttl, ...f }); }
 const newRec = (): Rec => ({ kills: [0, 0, 0, 0, 0, 0], killXP: 0, assistXP: 0, taken: 0, dmg: { melee: 0, rifle: 0, sniper: 0, artillery: 0 }, flank: 0, total: 0, hits: 0, weak: 0, dodged: 0, shotAt: 0, minHp: 1, lost: 0, heroKills: [], part: false });
-const sideName = (G: Battle, s: Side) => (s === 0 ? 'Your' : s === 1 ? 'Enemy' : 'Third-force');
+const sideName = (G: Battle, s: Side) => (s === 0 ? 'Your' : s === 1 ? 'Enemy' : G.threeWay ? 'Second enemy' : 'Third-force');
 const SIDES: Side[] = [0, 1, 2];
 
 /* ---------- building units ---------- */
@@ -195,7 +195,7 @@ export function createBattle(s: BattleSetup): Battle {
   COAL = !!s.coalition;
   if (s.third) { // three-way: the two armies share the far end, one high and one low, close enough to fight each other; you come in from your end
     G.threeWay = true; G.obj = s.obj ?? { k: 'clear' }; G.cmdAI[2] = true; G.stance[2] = 'advance';
-    const a0 = s.armies[0]; if (a0.ship) mkShip(G, 0, a0.shipSpec); placeArmy(G, 0, a0);
+    const a0 = s.armies[0]; if (a0.ship) mkShip(G, 0, a0.shipSpec); placeArmy(G, 0, { ...a0, heroes: a0.heroes.map((h, i) => ({ ...h, x: h.x ?? W * 0.42, y: h.y ?? clamp(H / 2 + (i % 2 ? 1 : -1) * (40 + Math.floor(i / 2) * 50), 30, H - 30) })) }); // your aces launch close to where the armies meet
     for (const [side, a, cy] of [[1, s.armies[1], H * 0.27], [2, s.third, H * 0.73]] as [Side, ArmyDef, number][]) { if (a.ship) mkShip(G, side, a.shipSpec, cy); placeArmy(G, side, a, false, cy, 6); }
   } else for (const side of [0, 1] as const) {
     const a = s.armies[side];
@@ -1333,7 +1333,7 @@ export function objProgress(G: Battle): { done: number; need: number; why: strin
   const o = G.obj ?? { k: 'clear' };
   if (o.k === 'quota') { const need = o.n ?? 12, done = G.U.filter(u => u.side === 0).reduce((n, u) => n + u.rec.kills.reduce((a, b) => a + b, 0), 0); return { done, need, why: `you destroyed ${need} enemy suits`, text: `Enemy suits destroyed ${Math.min(done, need)}/${need}` }; }
   if (o.k === 'flagship') { const t = o.target ?? 1, sh = G.U.find(u => u.type === 'ship' && u.side === t); const done = !sh || sh.hp <= 0 ? 1 : 0; return { done, need: 1, why: 'the target mothership went down', text: `Target mothership ${sh ? Math.max(0, Math.round((sh.hp / sh.max) * 100)) : 0}%` }; }
-  if (o.k === 'pacify') { const need = o.n ?? 4, done = G.U.filter(u => u.side !== 0 && (u.surr || (u.type === 'hero' && u.broke.size >= 2) || (u.type === 'sq' && alive(u) && u.suits.filter(q => !q.dead).every(q => q.arm)))).length; return { done, need, why: `you disarmed ${need} enemy units`, text: `Enemy units disarmed ${Math.min(done, need)}/${need}` }; }
+  if (o.k === 'pacify') { const need = o.n ?? 4, P = (G.pac ??= new Set()); for (const u of G.U) if (u.side !== 0 && (u.surr || (u.type === 'hero' && u.broke.size >= 1) || (u.type === 'sq' && u.suits.some(q => q.arm)))) P.add(u.id); const done = P.size; /* a unit disarmed once counts, even if it is destroyed later */ return { done, need, why: `you disarmed ${need} enemy units`, text: `Enemy units disarmed ${Math.min(done, need)}/${need}` }; }
   const left = G.U.filter(u => u.side !== 0 && (u.type === 'sq' ? alive(u) && !u.routing : u.type === 'hero' && !u.dead && !u.gone)).length;
   return { done: left ? 0 : 1, need: 1, why: 'you cleared the field', text: `Enemy units left ${left}` };
 }
@@ -1351,7 +1351,7 @@ function checkEnd(G: Battle) {
     if (!hasForce(G, 0)) return end(G, 'lose', 'all your units were destroyed or routed');
     const p = objProgress(G);
     if (p.done >= p.need) return end(G, 'win', p.why);
-    if (!hasForce(G, 1) && !hasForce(G, 2)) return end(G, 'draw', 'the armies were gone before the objective was met');
+    if (!hasForce(G, 1) && !hasForce(G, 2) && G.obj?.k !== 'flagship') return end(G, 'draw', 'the armies were gone before the objective was met'); // a mothership can still be sunk with its army gone
     if (G.t >= G.limit) end(G, 'draw', 'time ran out before the objective was met');
     return;
   }

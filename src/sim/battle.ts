@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, KITE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, KITE, BLADE, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, LegendSpec, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, Tal, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -13,7 +13,8 @@ export const STYLES: Record<Style, string> = { shooter: 'keeps its distance and 
 export interface SuitRT { hp: number; max: number; x: number; y: number; dead: boolean }
 export interface WInst { w: Weapon; ammo: number; max: number; carry: number; dmg: number; att: number; prec: number; /** Time to the next volley (volley pods). */ volT?: number }
 /** One remote pod: where it is now and the target it is working on. */
-export interface Pod { x: number; y: number; t: Unit | null; w: string; gone?: boolean; /** Hits it takes before it is shot down. */ hp: number }
+export interface Pod { x: number; y: number; t: Unit | null; w: string; gone?: boolean; /** Hits it takes before it is shot down. */ hp: number;
+  /** Blade pods: the angle of the current pass, which side of the target it is heading for, strikes owed to the target, and the heading it is flying (for drawing). */ pa?: number; ps?: number; owe?: number; dir?: number }
 export interface Pile { x: number; y: number; loot: Loot; taken: boolean; by: number; prog: number; glint: boolean }
 export interface CP { x: number; y: number; owner: -1 | 0 | 1; prog: number }
 export interface Prompt { hero: Unit; target: Unit; chase: boolean; reason: string; t: number }
@@ -540,12 +541,15 @@ function fireLock(G: Battle, a: Unit, x: WInst) {
   }
   for (let i = 0; i < n; i++) {
     const t = ts[i]; if (!targetable(t)) continue;
-    const p = mine.find(q => q.t === t) ?? mine[i % mine.length];
+    const p = BLADE_POD.has(w.id) ? [...mine].sort((q, r) => (q.t === t ? 0 : 1) - (r.t === t ? 0 : 1) || (q.owe ?? 0) - (r.owe ?? 0))[0] : mine.find(q => q.t === t) ?? mine[i % mine.length]; // blades share the blows out
     if (w.spend) { if (x.ammo <= 0) break; x.ammo--; p.gone = true; }
+    if (BLADE_POD.has(w.id)) { p.t = t; p.owe = Math.min(4, (p.owe ?? 0) + 1); continue; } // the blow lands when the blade passes through
     shoot(G, a, x, t, { from: p });
   }
 }
 /** How far from its target a pod works: blades close in, guns stand off. */
+/** Blade pods (blade drones, sword pods) slash through their target in passes instead of shooting from beside it. */
+export const BLADE_POD = new Set(['fang', 'sword']);
 const podReach = (w: Weapon) => (w.id === 'fang' || w.id === 'sword' || w.id === 'burst' ? 9 : w.id === 'wire' ? 14 : 34);
 /**
  * Pods fly: round the suit while it has nothing locked, and out to their targets while it does, where they spread round the target's sides and back.
@@ -557,18 +561,32 @@ function podTick(G: Battle, h: Unit) {
   for (const x of h.wp) if (x.volT && x.volT > 0) x.volT -= DT;
   for (const [wid, ps] of byW) {
     const w = WEAPONS[wid], ts = busy ? h.locked.filter(t => targetable(t) && d2(t, h) <= w.rng + 20) : [];
+    if (BLADE_POD.has(wid) && h.podOffT <= 0) for (const p of ps) if ((p.owe ?? 0) > 0 && p.t && targetable(p.t) && d2(p.t, h) <= w.rng + 60 && !ts.includes(p.t)) ts.push(p.t); // a blade with a blow to deliver goes, whatever the suit is doing
     ps.forEach((p, i) => {
       let gx: number, gy: number;
+      if (ts.length && BLADE_POD.has(wid)) { // slash through the target, swing wide, come back from another angle
+        const t = (p.t && ts.includes(p.t) ? p.t : ts[i % ts.length]); p.t = t;
+        if (p.pa === undefined) { p.pa = Math.atan2(p.y - t.y, p.x - t.x); p.ps = -1; }
+        const R = (16 + (i % 3) * 3) * (p.ps === 1 ? 1.4 : 1); gx = t.x + Math.cos(p.pa) * R * p.ps!; gy = t.y + Math.sin(p.pa) * R * p.ps!;
+        const tx = gx - p.x, ty = gy - p.y, dd = hyp(tx, ty), sp = Math.min(dd, (BLADE.speed + (i % 2) * 40) * DT);
+        if (dd > 0.01) { p.x += (tx / dd) * sp; p.y += (ty / dd) * sp; p.dir = Math.atan2(ty, tx); }
+        if ((p.owe ?? 0) > 0 && hyp(p.x - t.x, p.y - t.y) < BLADE.hit && targetable(t)) { // passing through: the blows it owes land now
+          const x = h.wp.find(q => q.w.id === wid); if (x) while ((p.owe ?? 0) > 0) { p.owe!--; shoot(G, h, x, t, { from: p }); }
+          if (G.fx) fx(G, { k: 'trail', x: p.x - Math.cos(p.dir ?? 0) * 14, y: p.y - Math.sin(p.dir ?? 0) * 14, x2: p.x + Math.cos(p.dir ?? 0) * 10, y2: p.y + Math.sin(p.dir ?? 0) * 10, ttl: 0.25, col: w.col });
+        }
+        if (dd < 2.5) { if (p.ps === 1) p.ps = -1; else { p.ps = 1; p.pa += (i % 2 ? 1 : -1) * (BLADE.turn + Math.sin(G.t + i) * 0.4); } } // lined up: slash through; out the far side: swing round to a new angle
+        return;
+      }
       if (ts.length) {
         const t = ts[i % ts.length], k = Math.floor(i / ts.length), per = Math.ceil(ps.length / ts.length);
         const face = Math.atan2(t.fy, t.fx), ang = face + Math.PI * (0.55 + (0.9 * (k + 0.5)) / per) * (i % 2 ? 1 : -1) + Math.sin(G.t * 1.3 + i) * 0.25; // sides and back, never straight in front
         p.t = t; gx = t.x + Math.cos(ang) * podReach(w); gy = t.y + Math.sin(ang) * podReach(w);
       } else {
         const r = h.finT > 0 ? 8 : 15 + (i % 2) * 5, ang = G.t * (h.finT > 0 ? 3 : 1.6) + (i * 2 * Math.PI) / ps.length;
-        p.t = null; gx = h.x + Math.cos(ang) * r; gy = h.y + Math.sin(ang) * r;
+        p.t = null; p.pa = undefined; if (!ts.length) p.owe = 0; gx = h.x + Math.cos(ang) * r; gy = h.y + Math.sin(ang) * r;
       }
       const dx = gx - p.x, dy = gy - p.y, d = hyp(dx, dy), st = Math.min(d, 150 * DT);
-      if (d > 0.01) { p.x += (dx / d) * st; p.y += (dy / d) * st; }
+      if (d > 0.01) { p.x += (dx / d) * st; p.y += (dy / d) * st; p.dir = Math.atan2(dy, dx); }
     });
   }
 }

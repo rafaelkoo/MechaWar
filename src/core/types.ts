@@ -109,7 +109,7 @@ export interface Lead { /** How they fight now, worked out from their story afte
   last?: { lineage: Lineage; gen: number }; suit?: { lineage: Lineage; gen: number }; /** The main character as a pilot at the moment they were killed. */ lastPilot?: PilotSnap;
   bonds?: Record<string, { name: string; n: number; lost?: number }>; mood?: { k: string; left: number }; story?: { w: number; t: string }[];
   mentor?: { id: string; name: string; co: number };
-  n?: { missions: number; kills: number; downs: number; saved: number; lost: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
+  n?: { missions: number; kills: number; downs: number; saved: number; lost: number; /** enemies who surrendered in their battles, enemy aces they shot down */ caught?: number; aces?: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
 export interface Campaign {
   /** The commander's directive: the order AI-controlled units start each battle on. 'mission' (the default) picks it from the mission type. Salvage runs always start on the salvage. */
@@ -129,7 +129,9 @@ export interface Campaign {
   /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
   record?: { blood: number; mercy: number; met: number; hunted: number };
   /** The story script's state: the war's premise, the line ids used this run, those seen in the last runs, the sides' names. */
-  story?: { premise: string; used: string[]; seen: string[]; ours?: string; foe?: string; villain?: string; open?: string };
+  story?: { premise: string; used: string[]; seen: string[]; ours?: string; foe?: string; villain?: string; open?: string;
+    /** The main villain once locked (story/villain.ts): which rival, what kind, clashes since, how it ended. `clash` counts battles each enemy ace shared with the main character. */
+    vil?: { id: string; arch: 'avenger' | 'mirror' | 'zealot'; met: number; fate?: 'killed' | 'captured' | 'escaped' }; clash?: Record<string, number> };
   /** Set when the final battle has been fought. `settled`: the run's points have been paid out and its lives filed. */
   over?: 'won' | 'lost'; settled?: boolean;
   /** Set when the run's contracts are done: only the final battle is left. */

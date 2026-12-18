@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.048';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.049';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -26,6 +26,7 @@ import { STAT_LABEL, squadStats } from './core/levels';
 import { SLOT_ICON, fieldPreview, missionSpot, suitFigure, theatre, suitOverlay, shipFigure } from './ui/screens';
 import { getLang, initI18n, setNames, toggleLang } from './ui/i18n';
 import { pickLine, sides, storyOf } from './story/deck';
+import { finalTalk } from './story/villain';
 import { SECTORS } from './story/script';
 import { hideTip, initTips } from './ui/tips';
 import { sprite } from './ui/sprites';
@@ -321,7 +322,7 @@ function missions(c: Campaign): string {
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
       ${cur.reason ? `<div class="lbl">Why this fight</div><p class="small">${esc(cur.reason)}</p>` : ''}<div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>${storyBox(c, cur)}
       <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}${thirdAlert(c, cur)}
-      ${cur.final ? `<div class="lbl">What it decides</div>${kv('If you win', 'The war is won', 'good')}${kv('If you lose or retreat', 'The war is lost', 'bad')}` : ''}
+      ${cur.final && finalTalk(c) ? `<div class="lbl">Before the battle</div><p class="small">${esc(finalTalk(c))}</p>` : ''}${cur.final ? `<div class="lbl">What it decides</div>${kv('If you win', 'The war is won', 'good')}${kv('If you lose or retreat', 'The war is lost', 'bad')}` : ''}
       <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${cur.loot ? kv('Reward for winning', lootText(cur), 'good') : ''}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
       <div class="row">${btn('take', cur.id, 'Take mission', 'go', !!c.over, c.over ? 'This run is over' : '')}</div></div>`;
   }

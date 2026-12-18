@@ -113,6 +113,16 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  "Before the battle": '開戰之前',
+  "The Fuse-Cutter": '斷引者',
+  "The Cockpit Ghost": '穿艙幽靈',
+  "The Broken Mirror": '碎鏡',
+  "The Merciful Blade": '慈悲之刃',
+  "The Unbroken": '不屈之刃',
+  "Third Witness": '局外證人',
+  "became known as @": '從此被稱為@',
+  "came back in a Gen # suit": '換上第 # 代機體重返戰場',
+  "took the field to end the mercenaries' war": '為終結傭兵戰爭而出戰',
   "The turn: how @ fights from now on": '轉折：@從此以後怎樣作戰',
   "This choice comes once in a life and cannot be changed.": '這個選擇一生只有一次，不能更改。',
   "Cut the fuse too": '連引爆線也切斷',

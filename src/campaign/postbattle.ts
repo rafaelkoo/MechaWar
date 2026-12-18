@@ -3,6 +3,7 @@ import { WEAPONS, HERO_WEAPONS, HERO_MELEE, WRES, TYPE, CMD_XP, EASY_SHARE, ECON
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { leanOf, pickLine, use } from '../story/deck';
+import { villainAfter } from '../story/villain';
 import { missionSpot } from '../ui/screens';
 import { intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
@@ -373,7 +374,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   }
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
-  lifeAfter(c, m, res, snap); intentTurn(c);
+  lifeAfter(c, m, res, snap); intentTurn(c); villainAfter(c, m, res);
   endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));
   rep.sections.push({ h: 'The war', lines: [finale || (c.final ? `That was contract ${run.done} of ${run.len}. One battle is left: The Last Line` : `That was contract ${run.done} of ${run.len}. ${run.len - run.done} to go before the final battle`)] });
   return rep;

@@ -658,7 +658,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   if (!(doomed.fate! < -2) || !(blessed.fate! > 2)) throw new Error(`in the last story contract Blood should weigh against the main character's life and Mercy for it: ${doomed.fate} ${blessed.fate}`);
   me.pilot.injured = 0; me.suit.repair = 0;
   fly(c, [me.id], r => Object.assign(r.units.find(u => u.ref === me.id)!, { kia: true, destroyed: true }), 'lose', last);
-  if (c.lead!.end?.how !== 'died' || !c.lead!.fell || c.heroes.includes(me) || lines(c)[lines(c).length - 1] !== 'Killed in action in the final battle' || !lifeTitle(c)) throw new Error(`death in the final battle should end the story: ${JSON.stringify(c.lead!.end)} ${lines(c).slice(-2)}`);
+  if (c.lead!.end?.how !== 'died' || !c.lead!.fell || c.heroes.includes(me) || !lines(c).slice(-2).includes('Killed in action in the final battle') || !lifeTitle(c)) throw new Error(`death in the final battle should end the story: ${JSON.stringify(c.lead!.end)} ${lines(c).slice(-2)}`);
   const n = lines(c).length; fly(c, []); if (lines(c).length !== n) throw new Error('nothing more is written once the story is over');
   const lost = mk('ice', 'born'); lost.over = 'lost'; endWeek(lost); if (lost.lead!.end?.how !== 'lost' || lifeTitle(lost) !== 'The Rank and File') throw new Error('a lost war should end the story of a pilot who never left the squad');
   parse(JSON.stringify(c)); parse(JSON.stringify(w));
@@ -1312,4 +1312,26 @@ import { WRES as WRS } from '../src/core/config';
   }
   if (blew) throw new Error(`a fuse-cutter's disabled enemies should not blow up: ${blew}`);
   console.log(`the turn: offered on the moment or by contract 7, once; fuse-cutter took ${surr} fanatics alive in 4 duels, none blew up`);
+}
+
+// ---------- the main villain: locked after contract 3, a zealot by contract 5, always in the final battle ----------
+{
+  const { villainAfter, villainOf, finalTalk } = await import('../src/story/villain');
+  const c = newCampaign('Vil', 0, 515); genBoard(c); newLead(c, 'Lena Andrew', 'A', 'ice', 'quick');
+  const sq = c.lead!.squad!, res = (units: any[]) => ({ outcome: 'win', why: '', t: 60, units, duels: [], banked: [], score: [0, 0], shipLost: [false, false] }) as unknown as BattleResult;
+  const foe = newHero(c, 'Juno Sato', 4, { re: 9, pi: 9, sh: 9, me: 9, en: 9, co: 5 }, 'general', '#f00', true); c.rivals.push(foe);
+  const m = c.board.find(x => x.type !== 'scrap')!;
+  c.run = { done: 1, len: 10, won: 1 };
+  villainAfter(c, m, res([{ ref: sq, side: 0, type: 'sq', name: 'X' }, { ref: foe.id, side: 1, type: 'hero', name: 'Juno Sato' }]));
+  villainAfter(c, m, res([{ ref: sq, side: 0, type: 'sq', name: 'X' }, { ref: foe.id, side: 1, type: 'hero', name: 'Juno Sato' }]));
+  if (c.story?.vil) throw new Error('no villain before contract 3');
+  c.run.done = 3; villainAfter(c, m, res([{ ref: sq, side: 0, type: 'sq', name: 'X' }]));
+  if (c.story?.vil?.id !== foe.id || c.story.vil.arch !== 'mirror') throw new Error(`an ace who met the main character twice should become the villain: ${JSON.stringify(c.story?.vil)}`);
+  const c2 = newCampaign('Vil2', 0, 516); genBoard(c2); newLead(c2, 'Kai Morrow', 'A', 'fire', 'quick'); c2.story!.villain = 'Corvin Hale'; c2.run = { done: 5, len: 10, won: 4 };
+  villainAfter(c2, c2.board[0], res([]));
+  const v2 = villainOf(c2); if (!v2 || c2.story?.vil?.arch !== 'zealot' || v2.pilot.name !== 'Corvin Hale') throw new Error('by contract 5 a zealot should take the field, with the name the player typed');
+  c2.final = true; genBoard(c2); const fin = c2.board.find(x => x.final)!;
+  if (!fin.rivals.includes(v2.id) || !finalTalk(c2)) throw new Error('the villain should fly in the final battle and speak before it');
+  const lines = (c2.lead!.story ?? []).map(x => x.t).join(' | '); if (!lines.includes('Corvin Hale')) throw new Error(`the villain should enter the story: ${lines}`);
+  console.log(`villain: a mirror after two clashes at contract 3; a zealot by contract 5; in the final battle; "${finalTalk(c2).slice(0, 60)}…"`);
 }

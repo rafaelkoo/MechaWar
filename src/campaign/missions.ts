@@ -9,6 +9,7 @@ import { aceMods, leadFate, leadIntent, leadLend, talBag } from './life';
 import { EVADE } from './meta';
 import { missionSpot } from '../ui/screens';
 import { leanOf, pickLine, storyOf } from '../story/deck';
+import { villainJoins } from '../story/villain';
 import { SQUAD_RANK_XP } from '../core/config';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
@@ -66,6 +67,7 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
   m.pay = contractPay(type, m.squads);
   const ready = c.rivals.filter(h => heroReady(h) && !h.third), max = (type === 'story' ? 3 : diff >= 4 ? 2 : 1) + WAR.perMission[war], p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
   for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(h.avenges ? Math.min(1, p * 2) : p))) m.rivals.push(h.id); // an avenger comes looking for you
+  villainJoins(c, m, r); // the main villain turns up more often
   // The third force breaks into other people's battles: one ace, two on the big contracts. It is announced, so the player can plan for it.
   const tf = c.rivals.filter(h => h.third && heroReady(h));
   if (tf.length && type !== 'hunt' && r.chance(Math.min(1, (ECON.thirdChance[diff] ?? 0) * (type === 'story' ? 2 : 1) * recordEffects(c).third))) { const n = Math.min(tf.length, diff >= 4 ? 2 : 1), pool = [...tf]; m.third = []; for (let i = 0; i < n; i++) m.third.push(pool.splice(r.int(pool.length), 1)[0].id); }
@@ -103,7 +105,7 @@ function setLoot(c: Campaign) {
 export function genBoard(c: Campaign) {
   roll(c, r => {
     if (c.final) { // the run's contracts are done: nothing is left but the battle that decides the war
-      const m = mission(c, r, 'story', 5); m.story = ECON.storyWeeks.length; m.final = true; m.intel = 2; m.third = undefined;
+      const m = mission(c, r, 'story', 5); m.story = ECON.storyWeeks.length; m.final = true; m.intel = 2; m.third = undefined; villainJoins(c, m, r);
       m.name = 'The Last Line'; m.desc = 'Every contract was leading here. Win and the war is won. Lose and the war is lost.';
       c.board = [m];
     } else {

@@ -6,7 +6,7 @@ const PART_NAME: Record<string, string> = { armR: 'right arm', armL: 'left arm',
 const STYLE_NAME: Record<Style, string> = { shooter: 'Style: Shooter', gunner: 'Style: Gunner', duelist: 'Style: Duelist', raider: 'Style: Raider', heavy: 'Style: Heavy', caster: 'Style: Remote fighter' };
 import { HUMAN, DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN, SWARM, SWEEP, INFECT, WEAPONS, MAP, SAT } from '../core/config';
 import type { BattleResult, Pursuit, Stance, Lineage } from '../core/types';
-import { BLADE_POD, STYLES, type Style, Battle, Prompt, Unit, active, alive, beginReturn, chargeBeam, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip, useMap, useSat } from '../sim/battle';
+import { BLADE_POD, STYLES, type Style, objProgress, Battle, Prompt, Unit, active, alive, beginReturn, chargeBeam, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip, useMap, useSat } from '../sim/battle';
 import { esc } from './dom';
 import { hangarArt } from './art';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
@@ -392,7 +392,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     if (G.cps.length) extra = ` · Objective ${Math.floor(G.score[0])} – ${Math.floor(G.score[1])} (first to ${RULES.capTarget})`;
     else if (G.type === 'hold') extra = ` · Hold for ${fmt(Math.max(0, G.holdT - G.t))}`;
     else if (G.type === 'scrap') extra = ` · Salvage banked ${G.banked.length} · piles left ${G.piles.filter(p => !p.taken).length} · ${fmt(Math.max(0, G.limit - G.t))} left`;
-    if (G.swarm) extra = ` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${G.swarm.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
+    if (G.threeWay) extra = ` · ${objProgress(G).text}`;
+    if (G.swarm) extra =` · Wave ${G.swarm.wave} · ${G.swarm.open ? `Core open ${Math.floor(G.swarm.prog)}/${SWARM.need} s` : `Core sealed ${G.swarm.downed}/${G.swarm.openAt}`} · ${fmt(Math.max(0, G.limit - G.t))} left`;
     if (G.arena) extra = ` · ${fmt(Math.max(0, G.limit - G.t))} left`;
     if (G.arena) q('.stat').innerHTML = `<span class="bt-sys">LIVE</span><span class="acc">ACES ${aces(0)}%</span><span class="ship-bar"><i style="width:${aces(0)}%;background:var(--acc)"></i></span><b>${fmt(G.t)}</b><span class="ship-bar"><i style="width:${aces(1)}%;background:var(--bad)"></i></span><span class="bad">LEGENDS ${aces(1)}%</span><span>${esc(extra.replace(/^ · /, ''))}</span>`;
     else q('.stat').innerHTML = `<span class="bt-sys">LIVE</span><span class="acc">SHIP ${spct(s0)}%</span><span class="ship-bar"><i style="width:${spct(s0)}%;background:var(--acc)"></i></span><b>${fmt(G.t)}</b>${G.type === 'scrap' || G.swarm ? '' : `<span class="ship-bar"><i style="width:${spct(s1)}%;background:var(--bad)"></i></span><span class="bad">FOE ${spct(s1)}%</span>`}${extra ? `<span>${esc(extra.replace(/^ · /, ''))}</span>` : ''}`;

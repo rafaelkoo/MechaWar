@@ -1351,3 +1351,22 @@ import { WRES as WRS } from '../src/core/config';
   if (!got) throw new Error('a melee squad with the main character in it should have a moment in 4 battles');
   console.log(`fight review: ${got} of 4 battles reviewed, ${lines} moments; "${sample.slice(0, 70)}…"`);
 }
+
+// ---------- three-way battles: two enemy armies fight each other unless they join up; objectives decide ----------
+{
+  const { objProgress } = await import('../src/sim/battle');
+  const c = newCampaign('Three', 0, 7, true);
+  const army = (tag: string): ArmyDef => ({ ship: true, heroes: [], squads: (['A', 'A', 'M', 'H', 'S', 'T'] as VarKey[]).map((v, i) => ({ ref: tag + i, name: tag + i, variant: v, suits: 5, rank: 1, ai: true, aggr: 1, elite: null, gains: [], xp: 0, gen: 1 }) as SquadDef) });
+  const go = (coalition: boolean) => {
+    const G = createBattle({ seed: 7, terrain: genTerrain(7, false), type: 'assault', armies: [{ ship: true, squads: [], heroes: [{ ...heroDef(c.heroes[0]), ai: true }] }, army('a')], third: army('b'), coalition, obj: { k: 'quota', n: 30 }, fx: false, skipDeploy: true, cmdAI: [true, true] });
+    let cross = 0; for (let k = 0; k < 60 * 60 && !G.over; k++) step(G);
+    for (const u of G.U) if (u.side) for (const [id] of u.lastHit) { const o = G.byId.get(id); if (o && o.side && o.side !== u.side) cross++; }
+    return { G, cross };
+  };
+  const a = go(false), b = go(true);
+  if (!a.cross) throw new Error('the two enemy armies should fight each other');
+  if (b.cross) throw new Error('in a coalition the two enemy armies should not fight each other');
+  if (!a.G.U.some(u => u.type === 'ship' && u.side === 2)) throw new Error('the second army should have its own mothership');
+  const p = objProgress(a.G); if (p.need !== 30 || typeof p.done !== 'number') throw new Error('quota progress should count suits you destroyed');
+  console.log(`three-way: the armies traded ${a.cross} hits apart and none in a coalition; quota ${p.done}/${p.need} after a minute`);
+}

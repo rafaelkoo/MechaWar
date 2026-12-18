@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.051';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.052';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -17,7 +17,7 @@ import { floorText } from './ui/floor';
 import { RUN_PTS, runSoFar, SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
 import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, suitTraits, wipe, sqTop, statCap } from './campaign/state';
-import { createBattle, LEG_LIMIT } from './sim/battle';
+import { createBattle, LEG_LIMIT, type Objective } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
 import { esc, money } from './ui/dom';
@@ -255,7 +255,7 @@ function menu(): string {
           () => `<div class="pk-top">${pic(hangarArt(a.lineage, a.gen), true)}<div><div class="lbl">Record</div><p class="small">${RANK_NAMES[a.rank] ?? ''}${a.lead ? ' · Main character' : ''}<br>From the run of ${esc(a.from)}${a.mentor ? `<br>Taught by ${esc(a.mentor.name)}` : ''}</p></div></div>${bars(a.stats)}${kit(aceParts(a))}`); }).join('') : '<p class="small dim">No aces kept yet. Finish a run first: its main characters and the aces with them fight here.</p>'}
       <div class="arbar"><span>${n} legend${n === 1 ? '' : 's'} against ${S.arA.length} ace${S.arA.length === 1 ? '' : 's'}</span>${btn('arena', '', 'Fight', 'go', !!why, why)}</div>${why ? `<p class="small dim">${why}</p>` : ''}`;
   }
-  else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div>`;
+  else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div><div class="lbl">Three-way battle (test)</div><p class="small">Three aces of yours against two armies that are also fighting each other. Each battle draws one objective: destroy a number of suits, sink one mothership, disarm enemy units, or clear the field. A first look at the third side; the campaign for it comes next.</p><div class="row">${btn('skirmish3', '', 'Fight', 'go')}</div>`;
   else d = `<div class="lbl">Move a save</div><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea><div class="row">${btn('import', '', 'Load this save', 'go')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a save code')}</div>`}`;
   return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${langBtn()}${themeBtn()}</div><h1 style="display:flex;align-items:center;gap:12px"><img src="./favicon.svg" alt="" style="width:38px;height:38px;flex:none">Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
     <div class="duo"><div class="ulist">${items.map(i => `<button class="mrow ${i[0] === cur ? 'sel' : ''}" data-a="menusel" data-v="${i[0]}"><i>▸</i><span>${i[1]}</span><em>${i[2]}</em></button>`).join('')}</div><div class="pan det">${d}</div></div><div class="ver-badge" title="Build ${BUILD_SHA}">v${APP_VER}</div></div>`;
@@ -741,13 +741,18 @@ function arenaFight() {
     S.screen = 'report'; render();
   } });
 }
-function skirmish() {
+function skirmish(three = false) {
   const seed = (Math.random() * 2 ** 31) | 0, c = newCampaign('Skirmish', 0, seed, true), r = new RNG(seed);
   const armyOf = (side: number): ArmyDef => ({ ship: true, squads: (['M', 'A', 'H', 'A', 'M', 'S', 'T', 'B'] as VarKey[]).map((v, i): SquadDef => ({ ref: `${side}-${i}`, name: VARIANTS[v].name, variant: v, suits: 5, rank: r.int(2), ai: side === 1, aggr: 1, elite: i === 3 ? { name: 'Cdr', co: 5 } : null })),
     heroes: [heroDef(side ? c.rivals[r.int(3)] : c.heroes[0])] });
-  const G = createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [armyOf(0), armyOf(1)], fx: true });
+  const objs: Objective[] = [{ k: 'quota', n: 12 }, { k: 'flagship', target: (1 + r.int(2)) as Side }, { k: 'pacify', n: 4 }, { k: 'clear' }], obj = objs[r.int(4)];
+  const cut = (a: ArmyDef): ArmyDef => ({ ...a, squads: a.squads.slice(0, 6).map(q => ({ ...q, ai: true })), heroes: [] });
+  const G = three
+    ? createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [{ ship: true, squads: [], heroes: [c.heroes[0], c.rivals[0], c.rivals[1]].map(h => heroDef(h)) }, cut(armyOf(1))], third: cut(armyOf(1)), obj, fx: true })
+    : createBattle({ seed, terrain: genTerrain(seed), type: 'skirmish', armies: [armyOf(0), armyOf(1)], fx: true });
+  const goal = !three ? 'Destroy the enemy mothership, or break every enemy unit.' : obj.k === 'quota' ? `Destroy ${obj.n} enemy suits, from either army.` : obj.k === 'flagship' ? `Sink the ${obj.target === 2 ? 'second' : 'first'} enemy mothership.` : obj.k === 'pacify' ? `Disarm ${obj.n} enemy units: break their weapons or make them give up.` : 'Clear the field of both armies.';
   S.screen = 'battle'; root.innerHTML = '';
-  S.unmount = mountBattle(root, G, { title: 'Quick battle', objective: 'Destroy the enemy mothership, or break every enemy unit.', colors: [FACTIONS[0], FACTIONS[1]], canRetreat: true, onEnd: res => {
+  S.unmount = mountBattle(root, G, { title: three ? 'Three-way battle' : 'Quick battle', objective: goal, colors: [FACTIONS[0], FACTIONS[1]], canRetreat: true, onEnd: res => {
     S.unmount?.(); S.unmount = null; const lost = (s: number) => res.units.filter(u => u.side === s && u.type === 'sq').reduce((n, u) => n + (5 - u.suits), 0);
     S.report = { title: 'Quick battle', outcome: res.outcome, why: res.why, costs: [], earned: 0, sections: [{ h: 'Losses', lines: [`You lost ${lost(0)} suits`, `The enemy lost ${lost(1)} suits`, ...res.duels.map(d => `Ace duel: ${res.units.find(u => u.ref === d.win)?.name} ${d.kind === 'destroyed' ? 'shot down' : 'drove off'} ${res.units.find(u => u.ref === d.lose)?.name}`)] }], money: [], net: 0 };
     S.screen = 'report'; render();
@@ -780,6 +785,7 @@ function act(a: string, v: string) {
   else if (a === 'war') S.war = +v;
   else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const st = storyOf(S.c); st.seen = [...(mt.seen ?? [])]; st.ours = S.sours.trim() || undefined; st.foe = S.sfoe.trim() || undefined; st.villain = S.svil.trim() || undefined; S.sours = S.sfoe = S.svil = ''; st.open = pickLine(S.c, 'premise.open', { premise: st.premise }, {}, new RNG(seed ^ 0x09e7))?.text; } { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
+  else if (a === 'skirmish3') { S.c = null; skirmish(true); return; }
   else if (a === 'swarm') { S.c = null; swarmFight(); return; }
   else if (a === 'fuseopen') { S.fuseOpen = !S.fuseOpen; }
   else if (a === 'aro') { S.arOpen = S.arOpen === v ? '' : v; }

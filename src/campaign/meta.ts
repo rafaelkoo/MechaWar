@@ -45,7 +45,7 @@ export const META: Record<string, MetaDef> = {
 export const META_KEYS = Object.keys(META);
 /** What is kept between runs: points earned, and the level bought of each upgrade. */
 /** `war` is the highest war level opened so far. */
-export interface MetaSave { pts: number; up: Record<string, number>; war?: number }
+export interface MetaSave { pts: number; up: Record<string, number>; war?: number; /** Fused talents found in any run: their recipes are shown from then on. */ fused?: string[] }
 /** Why the next level of an upgrade cannot be bought yet because of the war level, or ''. */
 export const warLock = (m: MetaSave, k: string) => { const D = META[k], lv = m.up[k] ?? 0, need = D?.needWar?.[lv] ?? 0, up = D?.needUp, ul = up?.lv[lv] ?? 0; return need && (m.war ?? 0) <= need ? `Win war level ${need} first.` : up && ul && (m.up[up.k] ?? 0) < ul ? `Needs ${META[up.k].n} level ${ul} first.` : ''; };
 export const blankMeta = (): MetaSave => ({ pts: 0, up: {} });
@@ -71,6 +71,7 @@ export const runSoFar = (c: Campaign) => { const won = c.run?.won ?? 0; return {
 export function runPoints(c: Campaign): { n: number; lines: [string, number][] } {
   const won = c.run?.won ?? 0, reached = !!c.over, aces = Math.min(RUN_PTS.aceMax, c.heroes.length), L = c.war ?? 0;
   const lines: [string, number][] = [[`Every ${RUN_PTS.every} contracts won`, Math.floor(won / RUN_PTS.every) * RUN_PTS.step], ['Reached the final battle', reached ? RUN_PTS.reach : 0], ['Won the final battle', c.over === 'won' ? RUN_PTS.win : 0], [`Aces alive at the end (up to ${RUN_PTS.aceMax})`, aces]];
+  const g = c.lead && !c.lead.fell ? c.lead.talents ?? {} : {}, pop = g.icon ? 8 : (g.popular ?? 0) * 2; if (pop) lines.push([g.icon ? 'Living legend' : 'Poster pilot', pop]);
   if (L) lines.push([`War level ${L}`, Math.round(lines.reduce((a, l) => a + l[1], 0) * WAR.pts * L)]);
   return { n: lines.reduce((a, l) => a + l[1], 0), lines };
 }

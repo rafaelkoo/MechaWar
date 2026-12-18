@@ -4,6 +4,7 @@ import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilo
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { leanOf, pickLine, use } from '../story/deck';
 import { villainAfter } from '../story/villain';
+import { ARB, arbAfter } from './arbiter';
 import { missionSpot } from '../ui/screens';
 import { fightReview, intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
@@ -358,6 +359,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     if (c.lead?.path === 'disable' && !c.lead.fell) { const n = res.units.filter(u => u.side !== 0 && u.surr).length; if (n) { R.mercy += 2 * n; war.push(`${n} enemies gave up alive on the fuse-cutter's path: Mercy +${2 * n}`); } }
     if (hunted) { R.hunted += hunted; war.push(`You shot down ${hunted} of its aces. It will come for you more often`); }
   }
+  if (c.arb) { const lines: string[] = []; arbAfter(c, m, res, rep.money, lines); rep.net += c.arb ? ARB.stipend : 0; if (lines.length) rep.sections.push({ h: 'The world', lines }); }
   // The story script: what this battle meant for the war, and the scene after it
   if (m.reasonId) use(c, m.reasonId);
   if (m.type !== 'skirmish' && m.type !== 'swarm' && !m.final) {

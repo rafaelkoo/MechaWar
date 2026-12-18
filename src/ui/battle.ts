@@ -150,7 +150,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         if (sp) drawSprite(cx, sp, u.x, u.y, fx, fy, SPRITE_LEN.ship);
         else { cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
         cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12); if (lv) for (let i = 0; i < lv.guns * 2; i++) { const [tx, ty] = P(-L + 10 + (i % lv.guns) * ((2 * L - 20) / lv.guns), (i < lv.guns ? -1 : 1) * (Wd - 4)); cx.beginPath(); cx.arc(tx, ty, 2.2, 0, Math.PI * 2); cx.fillStyle = '#fde68a'; cx.fill(); } }
-        bar(u.x, u.y, 50, u.hp / u.max, '#4ade80', -32); lab(u.x, u.y, u.side ? 'ENEMY SHIP' : 'YOUR SHIP', '#e6edf3', -36);
+        bar(u.x, u.y, 50, u.hp / u.max, '#4ade80', -32); lab(u.x, u.y, u.side === 2 ? 'ENEMY SHIP 2' : u.side ? 'ENEMY SHIP' : 'YOUR SHIP', '#e6edf3', -36);
         if (u.bmCharge) {
           const { ang, range, width, t } = u.bmCharge, dx = Math.cos(ang), dy = Math.sin(ang);
           cx.save(); cx.translate(u.x, u.y); cx.rotate(ang);

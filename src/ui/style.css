@@ -442,3 +442,7 @@ img.thumb{width:28px;height:28px;object-fit:cover;border-radius:3px;vertical-ali
 .hf{gap:10px;flex-wrap:wrap}.hf select{max-width:150px}
 .hlist{max-height:40vh;overflow:auto;margin:8px 0}
 .hbtn{width:150px;white-space:nowrap}
+
+/* Arbiters: the world balance between the two blocs */
+.bal{display:flex;align-items:center;gap:8px;font-size:12px}.balt{flex:1;position:relative;height:8px;border:1px solid var(--line);background:linear-gradient(90deg,#60a5fa55,transparent 45%,transparent 55%,#f8717155)}
+.balt i{position:absolute;top:-4px;width:3px;height:14px;background:var(--sel);transform:translateX(-50%)}

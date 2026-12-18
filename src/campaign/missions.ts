@@ -10,6 +10,9 @@ import { EVADE } from './meta';
 import { missionSpot } from '../ui/screens';
 import { leanOf, pickLine, storyOf } from '../story/deck';
 import { villainJoins } from '../story/villain';
+import { arbBoard, arbReason, stealthShip } from './arbiter';
+import { SCRIPT } from '../story/script';
+const ARB_SKIP = Object.entries(SCRIPT).filter(([k]) => k.startsWith('why.')).flatMap(([, l]) => l).filter(l => l.en.includes('{ours}')).map(l => l.id);
 import { SQUAD_RANK_XP } from '../core/config';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
@@ -26,7 +29,7 @@ const TYPE_DESC: Record<MType, string> = {
 };
 
 /** The enemy force of a contract. A war level (`war`) adds squads and suit generations on top of what the stars and the week give. */
-function enemySquads(r: RNG, diff: number, week: number, mul = 1, war = 0): EnemySquadPlan[] {
+export function enemySquads(r: RNG, diff: number, week: number, mul = 1, war = 0): EnemySquadPlan[] {
   const n = Math.min(war ? 20 : 18, Math.round(([3, 5, 7, 9, 12, 15][diff] + (diff >= 4 ? Math.floor(week / 6) : 0)) * mul * (1 + WAR.count * war))), out: EnemySquadPlan[] = [];
   const bag: VarKey[] = ['A', 'A', 'A', 'A', 'M', 'M', 'M', 'H', 'H', 'S', 'S', 'B', 'T', 'T'];
   for (let i = 0; i < n; i++) out.push({ variant: i < 2 ? 'A' : r.pick(bag), rank: Math.max(0, Math.min(5, Math.round(diff / 2 - 1 + r.next() * 1.4 + (diff >= 4 ? week / 14 : 0)))) });
@@ -90,10 +93,10 @@ export const lootTier = (m: Mission) => (m.diff <= 2 ? 0 : m.diff === 3 ? 1 : 2)
 export function setReasons(c: Campaign) {
   const s = storyOf(c), onBoard = c.board.map(m => m.reasonId).filter((x): x is string => !!x);
   for (const m of c.board) {
-    if (m.reasonId || m.final) continue;
+    if (m.reasonId || (m.final && !m.three)) continue;
     const sec = m.third?.length ? 'why.third' : m.type === 'story' ? 'why.assault' : `why.${m.type}`;
     const foe = m.hunt ? c.rivals.find(h => h.id === m.hunt)?.pilot.name : undefined;
-    const p = pickLine(c, sec, { premise: s.premise, lean: leanOf(c), ship: 'ok', villain: 'none' }, { sector: missionSpot(c.seed, m.seed).sector, enemy: foe }, new RNG(m.seed ^ 0x5707), { mark: false, avoid: onBoard });
+    const p = arbReason(c, m, missionSpot(c.seed, m.seed).sector) ?? pickLine(c, sec, { premise: s.premise, lean: leanOf(c), ship: 'ok', villain: 'none' }, { sector: missionSpot(c.seed, m.seed).sector, enemy: foe }, new RNG(m.seed ^ 0x5707), { mark: false, avoid: c.arb ? [...onBoard, ...ARB_SKIP] : onBoard }); // the Arbiters have no high command: lines about our own side's army do not fit them
     if (p) { m.reason = p.text; m.reasonId = p.id; onBoard.push(p.id); }
   }
 }
@@ -104,7 +107,8 @@ function setLoot(c: Campaign) {
 }
 export function genBoard(c: Campaign) {
   roll(c, r => {
-    if (c.final) { // the run's contracts are done: nothing is left but the battle that decides the war
+    if (c.arb) { arbBoard(c, r, mission); const f = c.board.find(x => x.final); if (f) villainJoins(c, f, r); }
+    else if (c.final) { // the run's contracts are done: nothing is left but the battle that decides the war
       const m = mission(c, r, 'story', 5); m.story = ECON.storyWeeks.length; m.final = true; m.intel = 2; m.third = undefined; villainJoins(c, m, r);
       m.name = 'The Last Line'; m.desc = 'Every contract was leading here. Win and the war is won. Lose and the war is lost.';
       c.board = [m];
@@ -157,14 +161,16 @@ const STORY: Record<'blood' | 'mercy' | 'even', string>[] = [
 ];
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
-  const mine: ArmyDef = { ship: true, shipSpec: shipOf(c), squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, maxRank: sqMaxRank(c), statCap: sqStatCap(c), elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
+  const mine: ArmyDef = { ship: true, shipSpec: c.arb ? stealthShip(c.ship ?? {}) : shipOf(c), squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, maxRank: sqMaxRank(c), statCap: sqStatCap(c), elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
     heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = { ...heroDef(h), over: c.meta?.cap ?? 0 }, mine = h.id === c.lead?.id, md = aceMods(c, h, all.map(q => q.id)), intent = mine ? leadIntent(c) : 'any', lend = !mine && c.lead?.id && !c.lead.fell && all.some(q => q.id === c.lead!.id) ? leadLend(c) : 0, tal = talBag(c, h); md.att += lend; if (!mine && !md.att && !md.def && !tal) return d; return { ...d, intent, ...(tal ? { tal } : {}), spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, ...(mine ? { fate: lastStory(m) ? leadFate(c) : 0, evade: EVADE[c.meta?.evade ?? 0], defuse: c.lead?.path === 'disable' } : {}) }; }) }; // Headquarters sets how many aces can fly in one mission
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
   const fl = Math.max(1, Math.min(3, 1 + Math.floor(m.diff / 3))); // the enemy's mothership: better parts on harder contracts, a main cannon from 4 stars
   const foe: ArmyDef = { ship: m.type !== 'scrap', shipSpec: shipSpecOf({ hull: fl, guns: fl, beam: m.diff >= 4 ? fl - 1 : 0, engine: 1, hangar: 1 }), squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third, ...foeMind(h) })) };
   const s: BattleSetup = { star: c.lead && !c.lead.fell && !c.lead.end ? c.lead.id || c.lead.squad : undefined, seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],
     stance: [m.type === 'scrap' ? 'objective' : c.order && c.order !== 'mission' ? c.order : m.type === 'capture' ? 'objective' : m.type === 'hold' ? 'hold' : 'advance', 'advance'] };
-  if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];
+  if (m.three?.obj.k === 'pacify') for (const h of mine.heroes) if (!(h.ref === c.lead?.id && c.lead.path === 'kill')) h.intent = 'disable'; // the job is to disarm, so everyone aims for arms, legs and cameras
+  if (m.three) { s.third = { ship: true, shipSpec: shipSpecOf({ hull: fl, guns: fl, beam: m.diff >= 4 ? fl - 1 : 0, engine: 1, hangar: 1 }), squads: m.three.squads.map((p, i) => sqDef(p, i, r, 'f')), heroes: [] }; s.obj = m.three.obj; s.coalition = m.three.coalition; }
+  if (m.type === 'capture' && !m.three) s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];
   if (m.type === 'scrap') {
     s.piles = []; s.events = [];
     for (const loot of m.piles ?? []) { let x = 0, y = 0, n = 0; do { x = r.range(300, W - 110); y = r.range(50, H - 50); } while ((inBld(terrain, x, y, 14) || s.piles.some(p => Math.hypot(p.x - x, p.y - y) < 40)) && n++ < 40); s.piles.push({ x, y, loot }); }

@@ -113,6 +113,13 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  'Names in the story': '故事中的名字',
+  'Leave blank for the usual names.': '留空就用預設名字。',
+  "The villain's name is used once your main enemy shows up.": '反派的名字會在你的頭號敵人出現時使用。',
+  'Main villain (picked by the war)': '大反派（由戰爭決定）',
+  'Your side': '我方陣營',
+  'The enemy side': '敵方陣營',
+  'Main villain': '大反派',
   'Why this fight': '為何而戰', Aftermath: '戰後',
   'RIGHT ARM': '右臂',
   'LEFT ARM': '左臂',

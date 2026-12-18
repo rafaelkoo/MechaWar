@@ -1280,5 +1280,9 @@ import { WRES as WRS } from '../src/core/config';
     const rep = applyResult(c2, pick, result(G)), af = rep.sections.find(x => x.h === 'Aftermath');
     if (!af?.lines.length || af.lines.some(l => /\{\w+\}/.test(l)) || !storyOf(c2).used.includes(pick.reasonId!)) throw new Error(`a played contract should have an aftermath and use its reason: ${JSON.stringify(af)}`);
   }
+  { const c3 = newCampaign('Story3', 0, 31); const st = storyOf(c3); st.foe = 'Iron Pact'; st.ours = 'Pell Concord';
+    const p = pickLine(c3, 'why.assault', { premise: 'proxy', lean: 'neutral', ship: 'ok' }, { sector: 'B-2' }, new RNG(3), { avoid: [] });
+    const all = Array.from({ length: 12 }, (_, k) => pickLine(c3, 'why.capture', { premise: 'water' }, { sector: 'B-2' }, new RNG(k))?.text ?? '').join(' ');
+    if (!p || /Crimson League|Northern Accord/.test(p.text + all) || !/Iron Pact|Pell Concord/.test(p.text + all)) throw new Error(`typed side names should replace the usual ones: ${p?.text}`); }
   console.log(`story: ${ids.length} lines; premise ${storyOf(c).premise}; ${rs.length} contracts each with their own reason`);
 }

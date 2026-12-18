@@ -127,7 +127,7 @@ export interface Campaign {
   /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
   record?: { blood: number; mercy: number; met: number; hunted: number };
   /** The story script's state: the war's premise, the line ids used this run, those seen in the last runs, the sides' names. */
-  story?: { premise: string; used: string[]; seen: string[]; ours?: string; foe?: string; open?: string };
+  story?: { premise: string; used: string[]; seen: string[]; ours?: string; foe?: string; villain?: string; open?: string };
   /** Set when the final battle has been fought. `settled`: the run's points have been paid out and its lives filed. */
   over?: 'won' | 'lost'; settled?: boolean;
   /** Set when the run's contracts are done: only the final battle is left. */

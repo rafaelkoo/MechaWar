@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.046';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.047';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -25,7 +25,7 @@ import { STAT_LABEL, squadStats } from './core/levels';
 
 import { SLOT_ICON, fieldPreview, missionSpot, suitFigure, theatre, suitOverlay, shipFigure } from './ui/screens';
 import { getLang, initI18n, setNames, toggleLang } from './ui/i18n';
-import { pickLine, storyOf } from './story/deck';
+import { pickLine, sides, storyOf } from './story/deck';
 import { SECTORS } from './story/script';
 import { hideTip, initTips } from './ui/tips';
 import { sprite } from './ui/sprites';
@@ -38,7 +38,7 @@ const themeBtn = () => `<button data-a="theme" data-v="" title="Switch between l
 const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh' ? 'en' : 'zh-Hant'}" title="Switch language">${getLang() === 'zh' ? 'EN' : '中文'}</button>`;
 initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
-const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
+const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', sours: '', sfoe: '', svil: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
   toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[], arOpen: '', fuseOpen: false };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
@@ -149,11 +149,15 @@ function menu(): string {
   const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['swarm', 'The Swarm', `${swarmRoster(legacy()).length} aces`], ['arena', "Legends' Arena", `${Object.keys(beaten()).length}/${LEGENDS.length} beaten`], ['skirmish', 'Quick battle', ''], ['save', 'Move a save', '']];
   const cur = items.some(i => i[0] === S.menu) ? S.menu : items[0][0];
   let d = '';
-  if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${FACTIONS[sv.faction].n}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
+  if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${esc(sides(sv).ours)}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
   else if (cur === 'new') {
     const heir = prepHeir(), open = Math.min(WAR.max, loadMeta().war ?? 0), war = S.war < 0 || S.war > open ? open : S.war;
     if (!S.talents.length) { const pool = [...TALENT_KEYS]; while (S.talents.length < 3) S.talents.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); S.talent = S.talents[0]; }
     d = `<div class="lbl">Commander</div><p><input id="cname" maxlength="30" placeholder="Commander name" value="${esc(S.cname)}" style="width:100%"></p>
+      <div class="lbl">Names in the story</div><p class="small dim">Leave blank for the usual names. The villain's name is used once your main enemy shows up.</p>
+      <p><input id="sours" maxlength="28" placeholder="${esc(FACTIONS[S.faction === 1 ? 1 : 0].n)}" value="${esc(S.sours)}" style="width:100%" aria-label="Your side"></p>
+      <p><input id="sfoe" maxlength="28" placeholder="${esc(FACTIONS[S.faction === 1 ? 0 : 1].n)}" value="${esc(S.sfoe)}" style="width:100%" aria-label="The enemy side"></p>
+      <p><input id="svil" maxlength="24" placeholder="Main villain (picked by the war)" value="${esc(S.svil)}" style="width:100%" aria-label="Main villain"></p>
       ${S.heir ? `<div class="lbl">Whose life</div><div class="row">${btn('heir', '1', `Successor of ${esc(S.heir.name)}`, S.heirOn ? 'on' : '')}${btn('heir', '0', 'Someone new', S.heirOn ? '' : 'on')}</div><p class="small dim">${esc(S.heir.name)}, ${S.heir.title}: ${S.heir.missions} missions, ${S.heir.kills} kills, ${S.heir.how === 'died' ? `killed in week ${S.heir.week}` : S.heir.how === 'won' ? `saw the war won in week ${S.heir.week}` : S.heir.how === 'lost' ? `saw the war lost in week ${S.heir.week}` : `left in week ${S.heir.week}`}.</p>` : ''}
       <div class="lbl">Main character</div><p class="small dim">One pilot whose life the campaign follows. They start as a recruit in one of your squads and earn their way to Ace. They can be killed in any battle. If they are, someone close to them takes up the fight.</p>
       <p><input id="lname" maxlength="24" placeholder="${heir ? esc(S.heirName) : "Main character's name"}" value="${esc(S.lname)}" style="width:100%"></p>
@@ -714,7 +718,7 @@ function skirmish() {
 /* ---------- actions ---------- */
 function act(a: string, v: string) {
   const c = S.c;
-  for (const k of ['cname', 'lname'] as const) { const el = document.getElementById(k) as HTMLInputElement | null; if (el) S[k] = el.value; } // typed names survive a redraw
+  for (const k of ['cname', 'lname', 'sours', 'sfoe', 'svil'] as const) { const el = document.getElementById(k) as HTMLInputElement | null; if (el) S[k] = el.value; } // typed names survive a redraw
   if (a === 'theme') flipTheme();
   else if (a === 'menusel') S.menu = v;
   else if (a === 'tometa') { S.menu = 'meta'; S.screen = 'menu'; }
@@ -731,7 +735,7 @@ function act(a: string, v: string) {
   else if (a === 'reroll') S.talents = [];
   else if (a === 'easy' && S.screen === 'menu') S.easy = v === '1';
   else if (a === 'war') S.war = +v;
-  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const st = storyOf(S.c); st.seen = [...(mt.seen ?? [])]; st.open = pickLine(S.c, 'premise.open', { premise: st.premise }, {}, new RNG(seed ^ 0x09e7))?.text; } { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
+  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const st = storyOf(S.c); st.seen = [...(mt.seen ?? [])]; st.ours = S.sours.trim() || undefined; st.foe = S.sfoe.trim() || undefined; st.villain = S.svil.trim() || undefined; S.sours = S.sfoe = S.svil = ''; st.open = pickLine(S.c, 'premise.open', { premise: st.premise }, {}, new RNG(seed ^ 0x09e7))?.text; } { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'swarm') { S.c = null; swarmFight(); return; }
   else if (a === 'fuseopen') { S.fuseOpen = !S.fuseOpen; }
@@ -825,7 +829,7 @@ function render() {
   if (S.screen === 'battle') return;
   if (S.c) { settle(S.c); fixHands(S.c); announceFusions(S.c); if (!S.c.wres) { const mw = loadMeta().wres ?? {}; S.c.wres = { ...mw }; } }
   if (S.screen === 'menu' || !S.c) prepHeir();
-  setNames([...SECTORS, ...LEGENDS.map(l => l.name), ...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
+  setNames([...SECTORS, ...LEGENDS.map(l => l.name), ...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, S.c.story?.ours ?? '', S.c.story?.foe ?? '', S.c.story?.villain ?? '', ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0, view = [S.screen, S.tab, S.menu, S.fsel, S.lsel].join('|');
   const inner = view === lastView ? [...root.querySelectorAll<HTMLElement>(SCROLLERS)].map(e => e.scrollTop) : []; // panels that scroll on their own keep their place when the same screen is redrawn
   lastView = view;

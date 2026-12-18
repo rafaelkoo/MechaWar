@@ -1192,3 +1192,27 @@ import { SQ_GEN_MAX, SQUAD_RANK_XP as SRX, WAR as WR } from '../src/core/config'
   if (!both || !sword) throw new Error(`hands: two guns at once ${both}, great sword up close ${sword}`);
   console.log('hands: two guns fire together at range, the great sword comes out up close');
 }
+
+// Two-handed weapons: one a suit, and it takes the second hand. Gen 8+ suit traits: 1, 2, 3, drawn again for money once a week.
+import { rollTraits as rollTr, fixHands as fixH, handTied as tied } from '../src/campaign/actions';
+import { suitTraits as sTraits, suitSpec as sSpec, give as giveIt } from '../src/campaign/state';
+import { traitCount as tCount, TRAIT_ROLL as TROLL } from '../src/core/config';
+{
+  const c = newCampaign('Hands', 0, 4242, true); const h = c.heroes[0]; h.suit.gen = 4; h.pilot.stats.pi = 14;
+  giveIt(c, 'w_gsw_2'); giveIt(c, 'w_gsw_2');
+  if (setPart(c, h, 'w2', 'mg:1')) throw new Error('a machine gun should go in the second hand');
+  const e1 = setPart(c, h, 'w1', 'gsw:2'); if (e1 || h.suit.parts.w2 || !tied(h)) throw new Error(`a great sword in the main hand should free the second hand: ${e1} w2=${h.suit.parts.w2}`);
+  if (!setPart(c, h, 'w2', 'rifle:1')) throw new Error('nothing should go in the second hand beside a two-handed main weapon');
+  if (!setPart(c, h, 'wm', 'gsw:2')) throw new Error('only one two-handed weapon a suit');
+  if (partOptions(c, h, 'wm').some(o => o.v.startsWith('gsw'))) throw new Error('the melee slot should not offer a second great sword');
+  // an old save with three great swords is cleaned up
+  Object.assign(h.suit.parts, { w1: 'gsw', w1t: 2, w2: 'gsw', w2t: 2, wm: 'gsw', wmt: 2 }); fixH(c); if (h.suit.parts.w2 || h.suit.parts.wm === 'gsw') throw new Error(`extra two-handed weapons should come off: ${JSON.stringify(h.suit.parts)}`);
+  // traits
+  for (const g of [7, 8, 9, 10]) { h.suit.gen = g; h.suit.traits = undefined; const t = sTraits(h.pilot, h.suit); if (t.length !== tCount(g) || new Set(t).size !== t.length) throw new Error(`Gen ${g} should carry ${tCount(g)} different traits: ${t}`); if (sTraits(h.pilot, h.suit).join() !== t.join()) throw new Error('the traits should stay the same until drawn again'); }
+  c.funds = 200000; const before = [...h.suit.traits!], f0 = c.funds; if (rollTr(c, h)) throw new Error('a Gen 10 suit should be able to draw its traits again');
+  if (c.funds !== f0 - TROLL * 3 || !rollTr(c, h)) throw new Error('a redraw should cost money and work once a week');
+  h.suit.traits = ['layered', 'light', 'sensors']; const sp = sSpec(h.pilot, h.suit); h.suit.traits = ['vernier', 'coolant', 'quick']; const sp2 = sSpec(h.pilot, h.suit);
+  if (sp.arm !== sp2.arm + 3 || sp.mob !== sp2.mob + 2 || sp.sight <= sp2.sight) throw new Error('Layered armour, Lightweight frame and Long-range sensors should show in the suit');
+  h.suit.traits = ['grip', 'light', 'sensors']; if (tied(h) || setPart(c, h, 'w2', 'rifle:1')) throw new Error('with a heavy grip a two-handed main weapon should leave the second hand free');
+  console.log(`two-handed: one a suit, the second hand closed; suit traits: Gen 8-10 carry 1-3, redraw once a week (was ${before.join(', ')})`);
+}

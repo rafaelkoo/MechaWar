@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { PILOT_CAP, SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
+import { SUIT_TRAITS, TRAIT_KEYS, traitCount, PILOT_CAP, SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
 import { SQUAD_STAT_CAP, newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -73,6 +73,16 @@ export function newCampaign(name: string, faction: Side, seed: number, withAces 
 }
 
 /* ---------- suits ---------- */
+/** A Gen 8+ suit's traits, drawn the first time they are needed (the same draw every time for this pilot and generation). */
+export function suitTraits(p: Pilot, s: Suit, r?: RNG): string[] {
+  const n = traitCount(s.gen); if (!n) return [];
+  if (!r && (s.traits?.length ?? 0) === n) return s.traits!;
+  let h = 7; for (const ch of p.id + ':' + s.gen) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const rng = r ?? new RNG(h), pool = [...TRAIT_KEYS], keep = r ? [] : (s.traits ?? []).filter(k => SUIT_TRAITS[k]).slice(0, n);
+  const out = [...keep]; for (const k of keep) pool.splice(pool.indexOf(k), 1);
+  while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rng.next() * pool.length), 1)[0]);
+  s.traits = out; return out;
+}
 export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   const f = LINEAGES[s.lineage], g = GEN[s.gen]!, head = PARTS.head[s.parts.head]!, gen = PARTS.gen[s.parts.gen]!, legs = PARTS.legs[s.parts.legs]!, bp = s.parts.bp;
   let arm = f.arm + gen.arm + (s.lineage === 'fortress' ? g.arm : f.light ? 0 : Math.floor(g.arm / 2));
@@ -84,10 +94,12 @@ export function suitSpec(p: Pilot, s: Suit): HeroSpec {
   let weight = head.wt + gen.wt + legs.wt, energy = head.en + legs.en, value: number = g.value + head.price + gen.price + legs.price;
   for (const w of weapons) { const d = WEAPONS[w.id]; weight += d.wt; energy += d.en; value += d.price * WEAPON_TIER[w.tier]!.price; }
   if (bp) { const b = BACKPACKS[bp]; weight += b.wt; energy += b.en; value += b.price; if (bp === 'thr') { boost *= 1.2; mob += 1; req += 1; } if (bp === 'mis') weapons.push({ id: 'missile', tier: 1 }); const remote = BP_REMOTE[bp]; if (remote) weapons.push({ id: remote, tier: 1 }); }
+  const tr = suitTraits(p, s), has = (k: string) => tr.includes(k);
+  if (has('layered')) arm += 3; if (has('light')) mob += 2; if (has('vernier')) boost *= 1.2;
   const deficit = Math.max(0, req - Math.floor(p.stats.pi)), tuned = s.tunedFor && s.tunedFor !== p.id ? -2 : 0;
   mob -= deficit; walk *= 1 - 0.07 * deficit; boost *= 1 - 0.07 * deficit;
   const wl = f.wl + g.wl;
-  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: f.sight + head.sight, weapons, hands, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', fin: bp === 'fin', wide: bp === 'map' || bp === 'sat' ? bp : undefined, limiter: s.gen >= 6, sgen: s.gen, selfRepair: bp === 'rep' ? 2 : 0,
+  return { hp: Math.round(f.hp * g.hp), arm, tier: f.tier, mob, walk, boost, sight: Math.round((f.sight + head.sight) * (has('sensors') ? 1.3 : 1)), weapons, hands, traits: tr.length ? tr : undefined, attMod: head.acc + tuned, defMod: tuned, shield: bp === 'shd' || bp === 'grd', shieldAll: bp === 'grd', fin: bp === 'fin', wide: bp === 'map' || bp === 'sat' ? bp : undefined, limiter: s.gen >= 6, sgen: s.gen, selfRepair: bp === 'rep' ? 2 : 0,
     ability: f.ability, abLvl: f.ability && s.gen >= 2 ? Math.min(2, s.gen - 1) : 0, lockB: s.lineage === 'multilock' ? 1 + s.gen : 0, value, weight, wl, energy, budget: gen.budget, req, deficit, ok: weight <= wl && energy <= gen.budget };
 }
 /**
@@ -101,7 +113,7 @@ export function warKit(c: Campaign, h: Hero, r: RNG) {
   const cap = (h.pilot.rank >= 5 ? 12 : 10) + L; for (const k of STAT_KEYS) h.pilot.stats[k] = Math.min(cap, h.pilot.stats[k] + WAR.aceStat[L]);
   if (gen >= 4) {
     const melee = s.lineage === 'blade' || s.lineage === 'raider';
-    if (melee) { if (P.w1 === 'saber') P.w1 = 'claw'; else if (P.w2 === 'saber') P.w2 = 'claw'; if (r.next() < 0.35) { P.wm = 'gsw'; P.wmt = t; } } // some carry a great sword on the back
+    if (melee) { if (P.w1 === 'saber') P.w1 = 'claw'; else if (P.w2 === 'saber') P.w2 = 'claw'; if (r.next() < 0.35 && !WEAPONS[P.w1]?.two && !WEAPONS[P.w2]?.two) { P.wm = 'gsw'; P.wmt = t; } } // some carry a great sword on the back
     const far = s.lineage === 'marksman'; // a sniper stays back: remote blades that reach 55 m are no use to it
     P.bp = r.pick(melee ? (gen >= 5 ? ['tal', 'fng'] : ['fng']) : s.lineage === 'fortress' ? ['grd'] : gen >= 5 ? (far ? ['bit', 'grd'] : ['bit', 'grd', 'fng']) : far ? ['grd'] : ['fng', 'grd']);
     for (const fix of [() => { P.legs = Math.min(P.legs, 2); }, () => { P.head = Math.min(P.head, 2); }, () => { P.legs = 1; }, () => { P.head = 1; }, () => { P.bp = ''; }]) { if (suitSpec(h.pilot, s).ok) break; fix(); }

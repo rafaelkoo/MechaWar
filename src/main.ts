@@ -2,11 +2,11 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.040';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.041';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
-import { HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
+import { SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
-import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
+import { fixHands, handTied, rollTraits, restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, FUSED, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { aceParts, swarmRoster, swarmSetup } from './campaign/swarm';
@@ -16,7 +16,7 @@ import { gearArt, hangarArt, legendArt } from './ui/art';
 import { floorText } from './ui/floor';
 import { RUN_PTS, runSoFar, SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, wipe, sqTop, statCap } from './campaign/state';
+import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, suitTraits, wipe, sqTop, statCap } from './campaign/state';
 import { createBattle, LEG_LIMIT } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -358,6 +358,7 @@ function hangar(c: Campaign): string {
   const pills = (i: { wt: number; en: number }) => `<span class="pills">${i.wt ? `<i>WT ${i.wt}</i>` : ''}${i.en ? `<i>EN ${i.en}</i>` : ''}</span>`;
   const slot = (s: Slot, label: string) => {
     const cur = now(s), i = info(s, cur), open = S.slot === s, spPic = slotPic(s, cur);
+    if (s === 'w2' && handTied(x)) return `<button class="slot" disabled data-tip="${esc(`${label}\nThe main weapon (${WEAPONS[x.suit.parts.w1].n}) takes both hands.`)}"><span class="ico">${SLOT_ICON[s]}</span><span class="nm">Both hands on the main weapon</span></button>`;
     let r = `<button class="slot ${open ? 'sel' : ''}" data-a="slot" data-v="${s}" aria-expanded="${open}" title="${label}: change part"><span class="ico">${spPic ? `<img src="${spPic}" alt="">` : SLOT_ICON[s]}</span><span class="nm">${esc(i.n)}</span>${pills(i)}</button>`;
     if (open) r += `<div class="opts">${partOptions(c, x, s).map(o => { const q = info(s, o.v), on = o.v === cur, th = slotPic(s, o.v); return `<button class="opt ${on ? 'cur' : ''}" data-a="setpart" data-v="${x.id}|${s}|${o.v}">${th ? `<img class="thumb" src="${th}" alt="">` : ''}<span>${esc(o.label)}${on ? ' — fitted' : ''}${q.x ? `<small>${esc(q.x)}</small>` : ''}</span>${pills(q)}</button>`; }).join('')}</div>`;
     return r;
@@ -401,6 +402,7 @@ function hangar(c: Campaign): string {
       ${su.parts.bp === 'fin' ? sr('Fin barrier', `${FIN.hp} for ${FIN.t} s, every ${FIN.cd} s`, 'good', `Fin barrier\nWhen the suit is hit below ${FIN.at * 100}% of its health, the fin pods close round it: a barrier from every side that takes ${FIN.hp} damage, for ${FIN.t} s. Then ${FIN.cd} s before it can close again.`) : ''}${su.parts.bp === 'map' ? sr('MAP launcher', `${MAP.uses} shells, every ${MAP.cd} s`, 'good', `MAP launcher\nA shell over the thickest group of enemies within ${MAP.range} m: ${MAP.dmg} to everything within ${MAP.rad} m. Your own units there lose ${MAP.friend * 100}% of their health.\nReady after ${MAP.first} s. In battle: the button, or the V key. The AI fires it at ${MAP.aiMin} enemy units or more.`) : ''}${su.parts.bp === 'sat' ? sr('Satellite cannon', 'Once a battle', 'good', `Satellite cannon\nThe suit stands still for ${SAT.charge} s, then fires one beam ${SAT.width} m wide and ${SAT.range} m long: ${SAT.dmg} to every enemy in it. Your own units in it lose ${SAT.friend * 100}% of their health.\nReady after ${SAT.first} s. In battle: the button, or the V key. The AI fires it at ${SAT.aiMin} enemy suits in the line.`) : ''}
       <div class="lbl">Pilot fit</div>${seg(`Piloting needed / ${esc(p.name.split(' ')[0])} has`, `${sp.req} / ${Math.floor(p.stats.pi)}`, Math.floor(p.stats.pi), sp.req, sp.deficit ? 'bad' : 'good')}${sp.deficit ? `<p class="bad small">Too much suit for this pilot: mobility −${sp.deficit}, speed −${sp.deficit * 7}%.</p>` : ''}${su.tunedFor !== p.id ? '<p class="bad small">Tuned for another pilot: −2 attack, −2 defence.</p>' : ''}
       <div class="lbl">Load</div>${gbar('Weight', sp.weight, sp.wl)}${gbar('Generator output', sp.energy, sp.budget)}
+      ${traitBox(c, x)}
       <div class="lbl">Workshop</div>${work ? `<div class="row">${work}</div>` : ''}${su.gen === 1 && !gen2Ready(x) ? `<p class="small dim">Gen 2 needs a Legend pilot or 3 triumphs (${p.triumphCount}/3).</p>` : work ? '' : '<p class="small dim">Nothing to build for this suit right now.</p>'}${why}</div></div>`;
 }
 function factory(c: Campaign): string {
@@ -550,6 +552,13 @@ function brief(c: Campaign, m: Mission): string {
       ${fieldPreview(genTerrain(m.seed, m.type === 'scrap')).replace('class="field"', 'class="field big"')}<p class="small dim">Your ship starts on the left, the enemy on the right.</p>
       <div class="lbl">Objective</div><p>${esc(m.desc)}</p>${storyBox(c, m)}<div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}${thirdAlert(c, m)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
+}
+/** Gen 8+ suit traits in the Hangar, with the weekly paid redraw. */
+function traitBox(c: Campaign, h: Hero): string {
+  const n = traitCount(h.suit.gen);
+  if (!n) return h.suit.gen >= 6 ? `<p class="small dim">From Gen 8 a suit has a trait of its own (Gen 9 two, Gen 10 three).</p>` : '';
+  const tr = suitTraits(h.pilot, h.suit), cost = TRAIT_ROLL * n, used = h.suit.traitWeek === c.week, why = used ? 'Already drawn again this week: once after each mission' : c.funds < cost ? `That costs ${money(cost)}. You have ${money(c.funds)}.` : '';
+  return `<div class="lbl">Suit traits · Gen ${h.suit.gen}</div>${tr.map(k => `<div class="sr"><span>${SUIT_TRAITS[k].n}</span><b class="small">${SUIT_TRAITS[k].d}</b></div>`).join('')}<div class="row">${btn('rolltraits', h.id, `Draw again — ${money(cost)}`, '', !!why, why)}</div><p class="small dim">All ${n} are drawn again together, once after each mission.</p>`;
 }
 /** The fused talents: found recipes shown in full, the rest as question marks, so there is something to look for. */
 function fusionBox(c: Campaign): string {
@@ -742,7 +751,8 @@ function act(a: string, v: string) {
   else {
     const [id, arg] = v.split(':'), h = c.heroes.find(x => x.id === id), s = c.squads.find(x => x.id === v);
     let e = '';
-    if (a === 'refill' && s) e = refill(c, s);
+    if (a === 'rolltraits' && h) e = rollTraits(c, h);
+    else if (a === 'refill' && s) e = refill(c, s);
     else if (a === 'refillall') { for (const q of c.squads) if (q.suits < 5) e = refill(c, q) || e; }
     else if (a === 'disband') e = disband(c, v);
     else if (a === 'sqai' && s) s.ai = !s.ai;
@@ -794,7 +804,7 @@ let lastView = '';
 function render() {
   hideTip();
   if (S.screen === 'battle') return;
-  if (S.c) { settle(S.c); announceFusions(S.c); }
+  if (S.c) { settle(S.c); fixHands(S.c); announceFusions(S.c); }
   if (S.screen === 'menu' || !S.c) prepHeir();
   setNames([...LEGENDS.map(l => l.name), ...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0, view = [S.screen, S.tab, S.menu, S.fsel, S.lsel].join('|');

@@ -252,7 +252,7 @@ export function acceptMentor(c: Campaign, lifeId: string, name: string, co: numb
   if (!have && Object.keys(L.talents!).length >= TALENT_CAP) return 'No free talent slot';
   L.mentor = { id: lifeId, name, co };
   while ((L.talents![k] ?? 0) < targetLv && gainTalent(c, k, true)) {}
-  tell(c, `Became ${name}'s student and learned ${T.n} (level ${L.talents![k] ?? 1})`);
+  tell(c, `Became the student of ${name}`); tell(c, (L.talents![k] ?? 1) > 1 ? `Their talent ${T.n} grew to level ${L.talents![k]}` : `Found a new talent: ${T.n}`);
   return '';
 }
 export function lifeRecord(c: Campaign): Life | undefined {
@@ -436,7 +436,7 @@ export function leadPromoted(c: Campaign, h: Hero) {
   if (born) for (const k of Object.keys(h.pilot.stats) as (keyof Hero['pilot']['stats'])[]) h.pilot.stats[k] = Math.min(Math.max(cap, h.pilot.stats[k]), h.pilot.stats[k] + born);
   h.history.push(`Week ${c.week}: the army's main character earned a custom suit`);
   tell(c, `Earned a custom suit and the rank of Ace: a ${LINEAGES[h.suit.lineage].n} frame`);
-  if (L.suit && L.heirOf) { tell(c, `It is the successor to ${L.heirOf}'s machine`); delete L.suit; }
+  if (L.suit && L.heirOf) { tell(c, `It is the successor to the machine of ${L.heirOf}`); delete L.suit; }
 }
 /** The name their story is filed under, from how they fought and what it cost. */
 export function lifeTitle(c: Campaign): string {

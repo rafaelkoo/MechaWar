@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.038';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.039';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -37,7 +37,7 @@ const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh
 initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
 const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
-  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[], arOpen: '' };
+  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[], arOpen: '', fuseOpen: false };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
 const btn = (a: string, v: string, label: string, cls = '', dis = false, title = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${cls}" ${dis ? 'disabled' : ''} ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
@@ -464,7 +464,7 @@ function lifePage(c: Campaign): string {
     ${L.end ? `<div class="row">${btn('nextlife', '', 'Start the next life', 'go', false, 'A new campaign. A successor inherits a version of the talents')}</div><p class="small dim">A successor takes up the fight in a new campaign and inherits a version of these talents.</p>` : ''}
     ${c.past?.length ? `<div class="lbl">Before them in this war</div>${c.past.map(l => `<div class="sr"><span>${esc(l.name)} · ${l.title}</span><b>killed in week ${l.week}</b></div>`).join('')}` : ''}
     <div class="lbl">Friends</div>${friends.length ? `<p>${friends.map(b => tag(`${b.name} · ${b.n} missions${b.lost ? ` · killed in week ${b.lost}` : ''}`, b.lost ? 'r' : 'g')).join(' ')}</p>` : `<p class="small dim">${gift(c, 'loner') ? 'A lone wolf makes no friends.' : `Nobody yet. Flying ${FRIEND} missions with the same ace, or under the same commander, makes a friend.`}</p>`}
-    <div class="lbl">Their story</div>${L.story!.length ? `<ul class="small">${L.story!.map(e => `<li>${esc(`Week ${e.w}: ${e.t}`)}</li>`).join('')}</ul>` : '<p class="small dim">Nothing written yet.</p>'}`;
+    <div class="lbl">Their story</div>${L.story!.length ? `<ul class="small">${L.story!.map(e => `<li><span>Week ${e.w}:</span> <span>${esc(e.t)}</span></li>`).join('')}</ul>` : '<p class="small dim">Nothing written yet.</p>'}`;
 }
 /** Shown once, when the main character's story is over: they died, or the war was decided. */
 function ending(c: Campaign): string {
@@ -555,7 +555,7 @@ function brief(c: Campaign, m: Mission): string {
 function fusionBox(c: Campaign): string {
   const found = new Set([...(loadMeta().fused ?? []), ...(c.fused ?? [])]), held = fullLead(c)?.talents ?? {};
   const row = (k: string) => { const T = TALENTS[k], [a, b] = T.from!; if (!found.has(k)) return `<div class="sr"><span class="dim">??? + ??? → ???</span><b class="dim">Not found yet</b></div>`; const near = (q: string) => `<span>${TALENTS[q].n}</span>${held[q] ? ` <small class="dim">${held[q]}/${TALENTS[q].max}</small>` : ''}`; return `<div class="sr"><span>${near(a)} + ${near(b)} → ${talentTag(k, 1)}</span><b>${held[k] ? 'Held' : 'Found'}</b></div>`; };
-  return `<div class="lbl">Fused talents · ${found.size}/${FUSED.length} found</div><p class="small dim">Two talents that both reach their highest level can fuse into one stronger talent and free a place. Which ones fuse is found by doing it; once found, a recipe stays shown in every run.</p>${FUSED.map(row).join('')}`;
+  return `<details class="fold"${S.fuseOpen ? ' open' : ''}><summary data-a="fuseopen"><span>Fused talents · ${found.size}/${FUSED.length} found</span></summary><p class="small dim">Two talents that both reach their highest level can fuse into one stronger talent and free a place. Which ones fuse is found by doing it; once found, a recipe stays shown in every run.</p>${FUSED.map(row).join('')}</details>`;
 }
 /** A fusion just happened: say so once, and remember the recipe for every run after. */
 function announceFusions(c: Campaign | null) {
@@ -708,6 +708,7 @@ function act(a: string, v: string) {
   else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'swarm') { S.c = null; swarmFight(); return; }
+  else if (a === 'fuseopen') { S.fuseOpen = !S.fuseOpen; }
   else if (a === 'aro') { S.arOpen = S.arOpen === v ? '' : v; }
   else if (a === 'arl') { S.arL = S.arL.includes(v) ? S.arL.filter(x => x !== v) : S.arL.length < ARENA_MAX ? [...S.arL, v] : S.arL; S.arA = S.arA.slice(0, S.arL.length); }
   else if (a === 'ara') { S.arA = S.arA.includes(v) ? S.arA.filter(x => x !== v) : S.arA.length < S.arL.length ? [...S.arA, v] : S.arA; }

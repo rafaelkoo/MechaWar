@@ -2,9 +2,9 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.050';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.051';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
-import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
+import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { prisoner, fixHands, handTied, rollTraits, restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, FUSED, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
@@ -39,7 +39,7 @@ const themeBtn = () => `<button data-a="theme" data-v="" title="Switch between l
 const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh' ? 'en' : 'zh-Hant'}" title="Switch language">${getLang() === 'zh' ? 'EN' : '中文'}</button>`;
 initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
-const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', sours: '', sfoe: '', svil: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
+const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', sours: '', sfoe: '', svil: '', hf: { gen: '', frame: '', origin: '', type: '', hidden: false }, lifeSel: '', hdel: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
   toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[], arOpen: '', fuseOpen: false };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
@@ -54,7 +54,11 @@ const LEGACY = 'mechawar.legacy';
 /** The kinds of human the main character can be made: Natural, and each one unlocked. */
 function typesOpen(): number[] { const u = loadMeta().up; return [0, 1, 2, 3, 4, 5].filter(i => !i || (u[`ty${i}`] ?? 0) > 0); }
 function legacy(): Life[] { try { const a = JSON.parse(localStorage.getItem(LEGACY) ?? '[]'); return Array.isArray(a) ? a.filter(x => x && x.name && x.talents) : []; } catch { return []; } }
-function keepLife(l: Life) { const all = legacy().filter(x => x.id !== l.id); all.push(l); try { localStorage.setItem(LEGACY, JSON.stringify(all.slice(-30))); } catch { /* not remembered */ } }
+function keepLife(l: Life) { const all = legacy().filter(x => x.id !== l.id); all.push(l); saveLives(all); }
+/** Past lives that still take part: the next life, teachers, the Swarm and the Arena. Hidden ones only show on the History page. */
+const fielded = () => legacy().filter(l => !l.hidden);
+function saveLives(all: Life[]) { try { localStorage.setItem(LEGACY, JSON.stringify(all.slice(-LIVES_MAX))); } catch { /* not remembered */ } }
+const LIVES_MAX = 60;
 /** Points and upgrades that last between runs, kept in the browser beside the finished lives. */
 const METAKEY = 'mechawar.meta';
 function loadMeta(): MetaSave { try { const m = JSON.parse(localStorage.getItem(METAKEY) ?? 'null'); return m && typeof m.pts === 'number' && m.up ? m : blankMeta(); } catch { return blankMeta(); } }
@@ -141,13 +145,35 @@ function toast(s: string) { if (!s) return; S.toast = s; render(); setTimeout(()
 /* ---------- menu ---------- */
 /** Who the next campaign follows on from, when there is a finished life: their successor's name and talents are drawn once and kept while the form is open. */
 function prepHeir(): Life | null {
-  const past = legacy(); if (!S.heir && past.length) S.heir = past[past.length - 1];
+  const past = fielded(); if (!S.heir && past.length) S.heir = past[past.length - 1];
   const heir = S.heirOn ? S.heir : null;
   if (heir && S.heirFor !== heir.id) { const hr = new RNG((Math.random() * 2 ** 31) | 0); S.heirFor = heir.id; S.heirTalents = inherit(heir.talents, hr); S.heirName = `${pilotName(hr).split(' ')[0]} ${heir.name.split(' ').slice(1).join(' ') || heir.name}`; }
   return heir;
 }
+/** History: every past main character. Filter by suit generation, frame, starting squad and kind of human; read their story and fights; hide or delete. */
+function historyPage(): string {
+  const all = legacy(), F = S.hf, show = all.map(l => ({ l })).filter(({ l }) => !!l.hidden === F.hidden
+    && (!F.gen || String(l.suit?.gen ?? 0) === F.gen) && (!F.frame || l.suit?.lineage === F.frame) && (!F.origin || l.origin === F.origin) && (!F.type || String(l.type ?? 0) === F.type)).reverse();
+  const opt = (k: keyof typeof S.hf, label: string, vals: [string, string][]) => `<label class="small">${label} <select data-hf="${k}"><option value="">Any</option>${vals.map(([v, n]) => `<option value="${v}" ${F[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const gens = [...new Set(all.map(l => l.suit?.gen ?? 0).filter(Boolean))].sort((a, b) => a - b);
+  let h = `<div class="lbl">Past lives</div><p class="small dim">Every main character of a finished life. Hidden ones do not fly in the Swarm or the Arena, are not offered as teachers and do not pass anything on.</p>
+    <div class="row hf">${opt('gen', 'Suit', gens.map(g => [String(g), `Gen ${g}`]))}${opt('frame', 'Frame', LINEAGE_KEYS.map(k => [k, LINEAGES[k].n]))}${opt('origin', 'Started in', (['A', 'M', 'H', 'S', 'T'] as VarKey[]).map(v => [v, `${VARIANTS[v].name} squad`]))}${opt('type', 'Kind of human', HUMAN.names.map((n, i) => [String(i), n]))}</div>
+    <div class="row">${btn('hshow', '0', `Shown ${all.filter(l => !l.hidden).length}`, F.hidden ? 'hbtn' : 'on hbtn')}${btn('hshow', '1', `Hidden ${all.filter(l => l.hidden).length}`, F.hidden ? 'on hbtn' : 'hbtn')}</div>`;
+  if (!show.length) return h + `<p class="small dim">${all.length ? 'Nobody matches.' : 'Nobody yet. A main character is kept here when their life ends.'}</p>`;
+  h += `<div class="hlist">${show.map(({ l }) => `<button class="mrow ${S.lifeSel === l.id ? 'sel' : ''}" data-a="lifesel" data-v="${esc(l.id)}"><span>${esc(l.name)}</span><em><span>${l.title}</span>${l.suit ? ` · <span>${LINEAGES[l.suit.lineage].n} Gen ${l.suit.gen}</span>` : ''}</em></button>`).join('')}</div>`;
+  const l = all.find(x => x.id === S.lifeSel); if (!l) return h;
+  const sr = (k: string, v: string | number) => `<div class="sr"><span>${k}</span><b>${v}</b></div>`;
+  h += `<div class="pan"><h2>${esc(l.name)}</h2><p><span>${l.title}</span> · <span>${l.how === 'died' ? 'Killed' : l.how === 'won' ? 'Saw the war won' : l.how === 'lost' ? 'Saw the war lost' : 'Left'}</span> · <span>Week ${l.week}</span></p>
+    ${sr('Kind of human', HUMAN.names[l.type ?? 0])}${sr('Nature', NATURES[(l.nature ?? 'ice') as Nature]?.n ?? '')}${l.origin ? sr('Started in', `${VARIANTS[l.origin].name} squad`) : ''}${l.suit ? sr('Suit', `${LINEAGES[l.suit.lineage].n} Gen ${l.suit.gen}`) : ''}${sr('Missions flown', l.missions)}${sr('Kills', l.kills)}${l.mentor ? sr('Teacher', esc(l.mentor.name)) : ''}
+    ${l.aces?.length ? `<div class="lbl">Their aces ${l.aces.length}</div><p>${l.aces.map(a => tag(`${a.name} · ${LINEAGES[a.lineage].n} Gen ${a.gen}`)).join(' ')}</p>` : ''}
+    <details class="fold"><summary>Story ${l.story.length}</summary><ol class="small">${l.story.map(x => `<li><span>Week ${x.w}:</span> <span>${esc(x.t)}</span></li>`).join('')}</ol></details>
+    ${fightList(l.fights)}
+    <div class="row">${btn('hhide', l.id, l.hidden ? 'Show again' : 'Hide', 'hbtn')}${btn('hdel', l.id, S.hdel === l.id ? 'Delete for good' : 'Delete', S.hdel === l.id ? 'bad hbtn' : 'hbtn')}</div>
+    ${S.hdel === l.id ? `<p class="small bad">Press again to delete ${esc(l.name)} and their aces for good. This cannot be undone.</p>` : ''}</div>`;
+  return h;
+}
 function menu(): string {
-  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['swarm', 'The Swarm', `${swarmRoster(legacy()).length} aces`], ['arena', "Legends' Arena", `${Object.keys(beaten()).length}/${LEGENDS.length} beaten`], ['skirmish', 'Quick battle', ''], ['save', 'Move a save', '']];
+  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['history', 'Past lives', `${legacy().length} lives`], ['swarm', 'The Swarm', `${swarmRoster(fielded()).length} aces`], ['arena', "Legends' Arena", `${Object.keys(beaten()).length}/${LEGENDS.length} beaten`], ['skirmish', 'Quick battle', ''], ['save', 'Move a save', '']];
   const cur = items.some(i => i[0] === S.menu) ? S.menu : items[0][0];
   let d = '';
   if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${esc(sides(sv).ours)}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
@@ -173,7 +199,7 @@ function menu(): string {
       <div class="lbl">Difficulty</div><div class="row">${btn('easy', '0', 'Normal', S.easy ? '' : 'on')}${btn('easy', '1', 'Easier', S.easy ? 'on' : '', false, 'A quarter fewer enemy squads in every mission')}</div><p class="small dim">Easier means a quarter fewer enemy squads.</p><div class="row">${btn('new', '', 'Start', 'go')}</div>${sv ? '<p class="small dim">Starting a new campaign replaces the saved one.</p>' : ''}`;
   }
   else if (cur === 'meta') {
-    const m = loadMeta(), past = legacy();
+    const m = loadMeta(), past = fielded();
     d = `<div class="lbl">Upgrades that last</div><div class="sr"><span>Points to spend</span><b>${m.pts}</b></div><p class="small dim">A finished run pays points: 1 for each contract won, 3 for reaching the final battle, 10 for winning it, 1 for each ace alive at the end. What you buy here applies to every new campaign.</p>
       ${META_KEYS.filter(k => !/^sp\d$/.test(k)).flatMap(k => k === 'ty1' ? ['ty0', k] : [k]).map(k => {
         const buy = (key: string, label: string, cost: number) => { const lock = warLock(m, key), poor = m.pts < cost; return { lock, b: btn('buymeta', key, label, 'go', poor || !!lock, lock || (poor ? `That costs ${cost} points. You have ${m.pts}.` : '')) }; };
@@ -190,8 +216,9 @@ function menu(): string {
       <div class="lbl">Past lives ${past.length}</div>${past.length ? past.slice().reverse().slice(0, 8).map(l => `<div class="sr"><span>${esc(l.name)} · ${l.title}</span><b>${(l.aces ?? []).length} aces</b></div>`).join('') : '<p class="small dim">None yet.</p>'}
       <p class="small dim">Every main character and the aces who flew with them at the end are kept here, for the endless mode that is still to be built.</p>`;
   }
+  else if (cur === 'history') d = historyPage();
   else if (cur === 'swarm') {
-    const aces = swarmRoster(legacy()), best = swarmBest();
+    const aces = swarmRoster(fielded()), best = swarmBest();
     d = `<div class="lbl">The Swarm</div><p>Every ace your runs have kept flies again, in the suit they had then, with ${Object.values(SWARM.army).reduce((a, b) => a + b, 0)} veteran Gen ${SWARM.gen} squads. Against them, a core that cannot be destroyed and swarm units that never stop coming.</p>
       <p class="small">The swarm does not destroy, it takes over: every touch adds to a unit's infection, and at 100% the unit fights for the swarm. Shields facing the swarm keep it out, support squads clean it, an ace can cut away the infected parts, and from ${INFECT.selfAt}% a unit can self-destruct and take the swarm around it down. Only Gen 10 suits carry a weapon that clears the swarm by the hundred.</p>
       <p class="small">Aces in suits above Gen 3 shake infection off better: it reaches a Gen 8 suit at half the rate, a Gen 10 suit at 30%.</p>
@@ -203,7 +230,7 @@ function menu(): string {
       <p class="small dim">The more runs you finish, the more aces fly here. A win here does not pay points yet.</p>`;
   }
   else if (cur === 'arena') {
-    const aces = swarmRoster(legacy()), won = beaten(), n = S.arL.length, bonds = bondsOf(S.arL);
+    const aces = swarmRoster(fielded()), won = beaten(), n = S.arL.length, bonds = bondsOf(S.arL);
     S.arA = S.arA.filter(k => aces.some(a => a.key === k));
     const why = !aces.length ? 'No aces kept yet. Finish a run first: its main characters and the aces with them fight here.' : !n ? 'Pick at least one legend.' : S.arA.length !== n ? `Pick ${n} of your aces: as many as the legends.` : '';
     const kitRow = (lab: string, id: string, t = 0) => { const u = gearArt(id); return `<div class="kit">${u ? `<img src="${u}" alt="">` : '<i></i>'}<span><small>${lab}</small>${id ? (WEAPONS[id]?.n ?? BACKPACKS[id]?.n ?? id) + (t > 1 ? ' Mk ' + 'I'.repeat(t) : '') : 'None'}</span></div>`; };
@@ -672,7 +699,7 @@ function fight(c: Campaign, m: Mission) {
   S.unmount = mountBattle(root, G, { title: m.name, objective: m.desc, colors: [mine, foe], factions: [c.faction, 1 - c.faction], canRetreat: true, onEnd: (res: BattleResult) => {
     S.unmount?.(); S.unmount = null;
     for (const u of G.U) { if (u.side !== 0) continue; const s = c.squads.find(q => q.id === u.ref), h = c.heroes.find(q => q.id === u.ref); if (s) { s.ai = u.ai; s.aggr = u.aggr; } if (h) { h.set.ai = u.ai; h.set.aggr = u.aggr; h.set.pursuit = u.pursuit; } }
-    S.report = applyResult(c, m, res); maybeOfferMentor(c, legacy(), new RNG(c.seed ^ (c.week * 104729))); save(c); S.mission = null; S.screen = 'report'; render();
+    S.report = applyResult(c, m, res); maybeOfferMentor(c, fielded(), new RNG(c.seed ^ (c.week * 104729))); save(c); S.mission = null; S.screen = 'report'; render();
   } });
 }
 /** The best swarm battle so far, kept in the browser. */
@@ -683,7 +710,7 @@ type SwarmBest = { won: boolean; t: number; wave: number };
 function swarmBest(): SwarmBest | null { try { const b = JSON.parse(localStorage.getItem(SWARMKEY) ?? 'null'); return b && typeof b.t === 'number' ? b : null; } catch { return null; } }
 const fmtT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function swarmFight() {
-  const seed = (Math.random() * 2 ** 31) | 0, { setup, aces } = swarmSetup(legacy(), seed, loadMeta().up); if (!aces.length) return;
+  const seed = (Math.random() * 2 ** 31) | 0, { setup, aces } = swarmSetup(fielded(), seed, loadMeta().up); if (!aces.length) return;
   const G = createBattle(setup);
   S.screen = 'battle'; root.innerHTML = '';
   S.unmount = mountBattle(root, G, { title: 'The Swarm', objective: `Destroy ${G.swarm!.openAt} swarm suits to open the core, then keep an ace there for ${SWARM.need} seconds.`, colors: [FACTIONS[0], { col: '#cbd5e1', dark: '#475569' }], canRetreat: true, onEnd: res => {
@@ -700,7 +727,7 @@ const LEGKEY = 'mechawar.legends', ARENA_MAX = 4;
 function beaten(): Record<string, number> { try { const b = JSON.parse(localStorage.getItem(LEGKEY) ?? '{}'); return b && typeof b === 'object' ? b : {}; } catch { return {}; } }
 function arenaFight() {
   if (!S.arL.length || S.arA.length !== S.arL.length) return;
-  const seed = (Math.random() * 2 ** 31) | 0, { setup } = arenaSetup(legacy(), S.arL, S.arA, seed), G = createBattle(setup), ids = [...S.arL];
+  const seed = (Math.random() * 2 ** 31) | 0, { setup } = arenaSetup(fielded(), S.arL, S.arA, seed), G = createBattle(setup), ids = [...S.arL];
   S.screen = 'battle'; root.innerHTML = '';
   const bonds = bondsOf(ids);
   S.unmount = mountBattle(root, G, { title: "Legends' Arena", objective: `Shoot down ${ids.map(i => LEGEND_BY[i].name).join(', ')}.${bonds.length ? ` Bonds: ${bonds.map(b => b.name).join(', ')}.` : ''}`, colors: [FACTIONS[0], { col: '#fde047', dark: '#713f12' }], canRetreat: true, onEnd: res => {
@@ -733,6 +760,10 @@ function act(a: string, v: string) {
   for (const k of ['cname', 'lname', 'sours', 'sfoe', 'svil'] as const) { const el = document.getElementById(k) as HTMLInputElement | null; if (el) S[k] = el.value; } // typed names survive a redraw
   if (a === 'theme') flipTheme();
   else if (a === 'menusel') S.menu = v;
+  else if (a === 'lifesel') { S.lifeSel = S.lifeSel === v ? '' : v; S.hdel = ''; }
+  else if (a === 'hshow') { S.hf.hidden = v === '1'; S.lifeSel = ''; S.hdel = ''; }
+  else if (a === 'hhide') { const all = legacy(), l = all.find(x => x.id === v); if (l) { l.hidden = !l.hidden; saveLives(all); S.lifeSel = ''; toast(l.hidden ? `${l.name} is hidden` : `${l.name} is back`); } }
+  else if (a === 'hdel') { if (S.hdel !== v) S.hdel = v; else { const all = legacy(), l = all.find(x => x.id === v); saveLives(all.filter(x => x.id !== v)); S.hdel = ''; S.lifeSel = ''; if (S.heir?.id === v) S.heir = null; if (l) toast('Deleted for good'); } }
   else if (a === 'tometa') { S.menu = 'meta'; S.screen = 'menu'; }
   else if (a === 'buymeta') { const m = loadMeta(), e = buyMeta(m, v); if (e) return toast(e); saveMeta(m); }
   else if (a === 'lang') toggleLang();
@@ -824,6 +855,7 @@ function act(a: string, v: string) {
   render();
 }
 function change(el: HTMLSelectElement | HTMLInputElement) {
+  if (el.dataset.hf) { (S.hf as Record<string, string | boolean>)[el.dataset.hf] = el.value; S.lifeSel = ''; render(); return; }
   const c = S.c, k = el.dataset.c, id = el.dataset.h!; if (!c || !k) return;
   const h = c.heroes.find(x => x.id === id);
   if (k === 'pick') { const on = (el as HTMLInputElement).checked, l = c.heroes.some(x => x.id === id) ? S.sel.heroes : S.sel.squads, i = l.indexOf(id); if (on && i < 0) { if (l === S.sel.heroes && l.length >= c.hq) { toast(`Headquarters level ${c.hq}: ${c.hq} ${c.hq > 1 ? 'aces' : 'ace'} per mission. Upgrade it in Factory & shop.`); return; } if (S.sel.squads.length + S.sel.heroes.length >= 20) { toast('20 cards at most'); return; } l.push(id); } else if (!on && i >= 0) l.splice(i, 1); }

@@ -1767,3 +1767,102 @@
 - id: vil-dbt-mr-02 | arch: mirror | lean: any
   en: "'Both our bosses want us dead before the ceasefire, {name},' {villain} murmured over a private band. 'Funny—the only honest thing left in this war is our duel.'"
   zh: 「停火前兩邊的高層都想我們死乾淨，{name}。」{villain}切入私人頻道低笑：「真諷刺——整場戰爭裡唯一誠實的，只剩我們的對決了。」"
+
+---
+
+## arbiter.open
+- id: arb-open-01
+  en: Neither bloc wants peace while weapons keep paying dividends. Operating from a single stealth carrier with a handful of next-generation custom frames, {ours} steps between both armies to break their war machines by force.
+  zh: 只要戰爭依然有利可圖，兩大集團便不會主動停火。依賴一艘隱匿母艦與僅僅數部領先世代的專用機，{ours}選擇直接介入兩軍之間，以壓倒性的單機戰力強行拆解雙方戰爭機器。
+- id: arb-open-02
+  en: Outnumbered ten to one on every radar screen, {ours} answers to no parliament or syndicate. Every strike aims to bleed both sides equally—until neither army has the strength left to march.
+  zh: 雷達上永遠面臨十比一的兵力懸殊，{ours}不效忠任何議會或財團。每一次武力介入都旨在同時削弱雙方——直到兩軍再也無力發動下一場戰役。
+- id: arb-open-03
+  en: An anonymous backing network funded three prototype drives and one quiet carrier deck. Your mandate is simple: intervene where the fighting turns darkest, and never let one superpower swallow the other.
+  zh: 一個匿名資助網替你備妥了三具試作高出力核心與一艘靜音母艦。你的任務只有一個：在戰火最失控處強行介入，絕不讓任何一方徹底吞併對手。
+
+## arbiter.why
+- id: arb-why-01 | obj: quota | target: both
+  en: "{ours} spotted both blocs massing vanguard squads in {sector}. Drop in, smash a dozen frontline frames, and pull out before either side regroups."
+  zh: "{ours}偵測到兩軍正於{sector}區集結先鋒部隊。空降突入、擊破指定數量前線機體後立刻撤離，打亂雙方攻勢。"
+- id: arb-why-02 | obj: quota | target: both
+  en: "A pitched battle in {sector} is about to spill into civilian towns. Cut down enough combat frames on both flanks to force an immediate stand-down."
+  zh: "{sector}區的激戰即將波及平民城鎮。在兩翼擊潰足夠數量的作戰機體，迫使雙方立刻收兵。"
+- id: arb-why-03 | obj: flagship | target: accord
+  en: "Northern command pushed ahead in {sector} and tipped the continental balance. Slip past the crossfire and sink their mothership while their escorts are busy."
+  zh: "北方指揮部在{sector}區大幅推進，令局勢失去平衡。趁護衛艦隊混戰之際潛入側翼，直接擊沉其母艦。"
+- id: arb-why-04 | obj: flagship | target: league
+  en: "Crimson heavy units are crushing the {sector} line unopposed. Punch straight through their flank and put their flagship on the dirt."
+  zh: "赤紅重裝部隊正毫無阻礙地碾過{sector}區防線。從側翼強行突破，將其旗艦擊沉在地。"
+- id: arb-why-05 | obj: pacify | target: both
+  en: "Two rival ace wings are locked in a grudge match over {sector}. Sever their weapon mounts without killing them and prove neither banner owns the sky."
+  zh: "兩支敵對王牌小隊正於{sector}區死鬥。在不取性命的前提下徹底廢除雙方武裝，證明這片天空不屬於任何一面旗幟。"
+- id: arb-why-06 | obj: pacify | target: both
+  en: "Disable the command frames leading the {sector} push; without leadership or rifles, both armies will have to pull back."
+  zh: "癱瘓領頭推進{sector}區的雙方指揮機體；失去領隊與槍械後，兩軍只得主動後撤。"
+- id: arb-why-07 | obj: clear | target: coalition
+  en: "Both blocs set aside their grudge to trap {ours} in {sector}. No extraction window—clear the entire field or die here."
+  zh: "兩大集團暫時放下恩怨聯手在{sector}區圍捕{ours}。已經沒有撤離窗口——不把全場敵軍肅清，就只有戰死於此。"
+- id: arb-why-08 | obj: clear | target: superpower
+  en: "With its rival crippled, the surviving superpower sent a full purge fleet into {sector} to erase {ours} from history."
+  zh: "宿敵倒下後，碩果僅存的超級大國派出整支肅清艦隊殺入{sector}區，誓要將{ours}從歷史抹去。"
+
+## arbiter.comms
+- id: arb-com-01 | lean: any
+  en: "[Joint Intercept — {sector}]: 'Who is that?! Unmarked high-output frames—they're slicing right between our lines and hitting both sides!'"
+  zh: "［雙軍截獲通訊——{sector}區］：「那是誰？！無塗裝的高出力機體——他們直接切進兩軍中間，同時對我們兩邊開火！」"
+- id: arb-com-02 | lean: any
+  en: "[Intercept — {sector}]: 'Three frames against two battalions?! Check those reactor spikes—our targeting locks can't even track their boost!'"
+  zh: "［截獲通訊——{sector}區］：「三部機體單挑兩個大隊？！看那反應爐讀數——我方的鎖定系統根本追不上他們的加速！」"
+- id: arb-com-03 | lean: mercy
+  en: "[Intercept — {sector}]: 'They shot our rifles clean out of our hands and moved on to the other army! What kind of pilots are flying those things?!'"
+  zh: "［截獲通訊——{sector}區］：「他們把我們的步槍打飛就轉頭去打對面軍隊了！駕駛那些機體的到底是什麼人？！」"
+- id: arb-com-04 | lean: blood
+  en: "[Intercept — {sector}]: 'Ceasefire with the reds—drop everything and shoot the intruders down! Nobody flies out of {sector} alive!'"
+  zh: "［截獲通訊——{sector}區］：「先別管紅軍了——全軍集中火力打下那些闖入者！絕不讓他們活著飛出{sector}區！」"
+- id: arb-com-05 | lean: any
+  en: "[Intercept — {sector}]: 'Mothership radar just picked up a stealth carrier on the ridge! All wings, redirect—sink that third-party ghost!'"
+  zh: "［截獲通訊——{sector}區］：「母艦雷達在山脊偵測到一艘隱匿母艦！所有飛行隊轉向——擊沉那艘第三方幽靈船！」"
+- id: arb-com-06 | lean: any
+  en: "[Intercept — {sector}]: 'Forget territory! If those elite frames keep dropping on us every week, neither side is going to have an army left!'"
+  zh: "［截獲通訊——{sector}區］：「別管搶地盤了！如果每週都被這批怪物空降洗禮，我們兩邊遲早連一支完整部隊都不剩！」"
+
+## arbiter.ending
+- id: arb-end-cease-01 | branch: ceasefire
+  en: Exhausted by months of surgical strikes against every offensive, both blocs finally signed an unconditional ceasefire. {ours} vanished back into the orbital shadow before a single medal could be handed out.
+  zh: 在連月遭精準武力介入打斷所有攻勢後，兩大集團終於徹底耗盡銳氣並簽下無條件停火協議。{ours}在沒有領取任何勳章之下，靜靜退回軌道陰影之中。
+- id: arb-end-cease-02 | branch: ceasefire
+  en: Neither flag flew over the ruins of the last ridge—only silence and open evacuation lanes. {name} and the small band of pilots proved three frames with discipline could stop two empires.
+  zh: 最後山脊的廢墟上沒有插起任何一面勝利旗幟——只有平靜與暢通的撤離航道。{name}與這支極少數的精銳證明了，三部堅守信念的機體真的能讓兩個帝國停手。
+- id: arb-end-hege-01 | branch: hegemony
+  en: By crippling one bloc too hard, {ours} accidentally handed the continent to the survivor. When the victorious empire turned its full army on the stealth carrier, {name} broke through—knowing the war had only traded two tyrants for one.
+  zh: 因過度削弱其中一方，{ours}意外把整片大陸拱手讓給了倖存的霸權。當勝出的帝國調動全軍圍剿隱匿母艦時，{name}雖成功突圍——卻明白這場介入只是把兩個暴君換成了一個。
+- id: arb-end-hege-02 | branch: hegemony
+  en: Facing the sole remaining superpower alone, {ours} shattered its flagship at the final line—leaving a power vacuum that plunged the frontier into a fractured peace.
+  zh: 獨自面對碩果僅存的超級大國，{ours}在最後防線擊沉其旗艦——留下的權力真空令邊境陷入脆弱而分裂的和平。
+- id: arb-end-coal-01 | branch: coalition
+  en: Both armies hated {ours} more than they hated each other. Under a temporary joint banner, two empires threw everything at your four frames—and fell together when {name} tore through their shared flagship line.
+  zh: 兩大軍團對{ours}的恨意超越了彼此。兩大帝國在臨時聯軍旗幟下傾巢而出圍剿你僅存的機體——卻在{name}強行擊穿聯合旗艦陣線後雙雙瓦解。
+- id: arb-end-coal-02 | branch: coalition
+  en: Driven into a corner by a united coalition, {ours} fought to the last charge of the stealth carrier's drives, forcing both exhausted generals to abandon the pursuit in ruin.
+  zh: 被兩軍聯手逼入絕境，{ours}靠隱匿母艦最後一次躍遷推進死戰突圍，令兩名精疲力竭的聯軍將領在慘重損失下被迫放棄追擊。
+
+## arbiter.names
+- id: an-01
+  en: Arbiters
+  zh: 天秤仲裁者
+- id: an-02
+  en: Silent Scale
+  zh: 沉默天秤
+- id: an-03
+  en: Valkyrie Wing
+  zh: 女武神翼團
+- id: an-04
+  en: Pale Watch
+  zh: 蒼白守望者
+- id: an-05
+  en: Horizon Zero
+  zh: 零號地平線
+- id: an-06
+  en: Astral Sword
+  zh: 星辰之劍

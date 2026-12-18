@@ -158,6 +158,27 @@
   en: {foe} built a forward repair bay in {sector}; smash it before their next wave deploys.
   zh: {foe}在{sector}區建起前線維修站，趁他們下一波部隊整備完畢前徹底摧毀。
 
+- id: as-gen-01 | premise: any | lean: any
+  en: {foe} engineers are bridging the river at {sector}; break the crossing before their heavy frames get over.
+  zh: {foe}工兵正在{sector}區的河面架橋，必須在敵方重型機體渡河前摧毀渡口。
+- id: as-gen-02 | premise: any | lean: any
+  en: A {foe} radar station in {sector} has been calling artillery onto our supply roads for a week.
+  zh: {foe}設在{sector}區的雷達站一週以來不斷引導砲火轟炸我方補給線。
+- id: as-gen-03 | premise: any | lean: any
+  en: {foe} pulled a reserve battalion into {sector} overnight; hit them before they dig in.
+  zh: {foe}連夜將一個預備營調入{sector}區，必須趁對方構築陣地前出擊。
+- id: as-gen-04 | premise: any | lean: any
+  en: Scouts found a {foe} repair yard in {sector} patching up the frames we crippled last month.
+  zh: 偵察兵發現{foe}在{sector}區設有維修場，正修補我方上月打殘的機體。
+- id: as-gen-05 | premise: any | lean: any
+  en: {foe} has fortified the hills above {sector} and can shell anything that moves in the valley.
+  zh: {foe}已在{sector}區上方的山丘築起工事，谷地內任何移動目標都逃不過砲擊。
+- id: as-gen-06 | premise: any | lean: any
+  en: {ours} high command wants {sector} back before the peace talks, whatever it costs.
+  zh: {ours}高層要求在和談開始前奪回{sector}區，不惜任何代價。
+- id: as-gen-07 | premise: any | lean: any
+  en: A {foe} column is escorting fuel trucks through {sector}; without that fuel their offensive stalls.
+  zh: 一支{foe}縱隊正護送油罐車穿越{sector}區，只要截斷這批燃料，敵方攻勢便會停擺。
 ## why.capture
 - id: cp-water-01 | premise: water | lean: any
   en: Three deep-well pump towers in {sector} are still intact—whoever holds them controls the valley.
@@ -202,6 +223,27 @@
   en: Recon spotted intact munitions bunkers in {sector} waiting for whoever claims them first.
   zh: 偵察機發現{sector}區仍有完好的彈藥掩體，先到者先得。
 
+- id: cp-gen-01 | premise: any | lean: any
+  en: A hilltop beacon in {sector} guides every landing craft in the region; whoever holds it controls the drop zones.
+  zh: {sector}區山頂的導航信標指引著整個地區的登陸艇，誰佔領它就掌握所有空降區。
+- id: cp-gen-02 | premise: any | lean: any
+  en: The old dam control room in {sector} still works, and both sides want the floodgates.
+  zh: {sector}區舊水壩的控制室仍可運作，雙方都想奪下水閘控制權。
+- id: cp-gen-03 | premise: any | lean: any
+  en: A {foe} field hospital in {sector} is holding three of our captured pilots; take the compound intact.
+  zh: {foe}在{sector}區的野戰醫院關押著三名我方被俘機師，必須完整奪下整個營區。
+- id: cp-gen-04 | premise: any | lean: any
+  en: A rail junction in {sector} links three supply lines; hold its switch towers and the whole front moves faster.
+  zh: {sector}區的鐵路樞紐連接三條補給線，奪下轉轍塔，整條戰線的補給便能提速。
+- id: cp-gen-05 | premise: any | lean: any
+  en: An abandoned research tower in {sector} still holds prototype data that {foe} wants erased.
+  zh: {sector}區一座廢棄研究塔仍存有試作機數據，{foe}一心要將其銷毀。
+- id: cp-gen-06 | premise: any | lean: any
+  en: Whoever holds the ridge relays in {sector} can read the other side's orders. Take them first.
+  zh: 誰控制{sector}區山脊上的中繼站，就能截聽對方命令，必須搶先奪下。
+- id: cp-gen-07 | premise: any | lean: any
+  en: Civilians in {sector} have hidden a fuel cache; {foe} is coming to seize it, and so are we.
+  zh: {sector}區的平民藏有一批燃料，{foe}正前來搶奪，我方也必須趕到。
 ## why.hold
 - id: hd-water-01 | premise: water | lean: any
   en: Civilian tankers are filling at the {sector} reservoir; keep {foe} guns off the dam.
@@ -246,6 +288,27 @@
   en: Ammo crates are still unloading at {sector}; hold the ridge until the depot clears.
   zh: {sector}區的彈藥補給仍在卸貨，死守山脊直到倉庫清空。
 
+- id: hd-gen-01 | premise: any | lean: any
+  en: Engineers need one more hour to blow the bridge at {sector}; nobody crosses until it falls.
+  zh: 工兵還需要一小時才能炸毀{sector}區的橋樑，在橋塌之前誰也不准過橋。
+- id: hd-gen-02 | premise: any | lean: any
+  en: A damaged sister ship is limping through {sector}; keep {foe} off it until it reaches the escort fleet.
+  zh: 一艘受損的友艦正拖著殘軀穿越{sector}區，在它與護航艦隊會合前不能讓{foe}靠近。
+- id: hd-gen-03 | premise: any | lean: any
+  en: {foe} has thrown everything at {sector} to break the line before reinforcements arrive. It has to hold.
+  zh: {foe}傾盡全力猛攻{sector}區，企圖在援軍抵達前撕開防線，這裡必須守住。
+- id: hd-gen-04 | premise: any | lean: any
+  en: Our relief column is two hours out from {sector}; hold the crossroads until it arrives.
+  zh: 我方援軍距離{sector}區還有兩小時路程，必須守住十字路口直到援軍抵達。
+- id: hd-gen-05 | premise: any | lean: any
+  en: A command bunker in {sector} is still burning its codebooks; buy them the time to finish.
+  zh: {sector}區的指揮掩體仍在銷毀密碼本，必須替他們爭取完成的時間。
+- id: hd-gen-06 | premise: any | lean: any
+  en: The {ours} line bends at {sector}; if it breaks here, three garrisons are cut off.
+  zh: {ours}的防線在{sector}區最為薄弱，一旦這裡失守，三個駐軍據點將被切斷。
+- id: hd-gen-07 | premise: any | lean: any
+  en: Wounded pilots are being loaded onto transports at {sector}; nobody leaves until the last one is aboard.
+  zh: 傷兵機師正在{sector}區登上運輸機，最後一人登機前誰都不准撤退。
 ## why.hunt
 - id: hn-water-01 | premise: water | lean: any
   en: {enemy} has been ambushing water convoys out of {sector} and leaving no survivors.
@@ -290,6 +353,27 @@
   en: {enemy} was seen repairing battle damage in {sector} with only a light escort.
   zh: 情報顯示{enemy}正在{sector}區搶修戰損，身邊只有輕裝護衛。
 
+- id: hn-gen-01 | premise: any | lean: any
+  en: {enemy} was spotted refuelling in {sector} with only a light escort.
+  zh: 有人目擊{enemy}在{sector}區補給，身邊只有少量護衛。
+- id: hn-gen-02 | premise: any | lean: any
+  en: {enemy} has been picking off our scouts around {sector}; end it before they get another.
+  zh: {enemy}近日在{sector}區接連擊落我方偵察機，必須在下一架遇襲前了結此事。
+- id: hn-gen-03 | premise: any | lean: any
+  en: A captured {foe} officer gave up {enemy}'s patrol route through {sector}.
+  zh: 一名被俘的{foe}軍官供出了{enemy}途經{sector}區的巡邏路線。
+- id: hn-gen-04 | premise: any | lean: any
+  en: {enemy}'s suit is in for repairs at a forward pad in {sector}; it will never be weaker than tonight.
+  zh: {enemy}的機體正在{sector}區的前線停機坪維修，今晚就是對方最虛弱的時刻。
+- id: hn-gen-05 | premise: any | lean: any
+  en: {enemy} challenged our pilots over an open channel and named {sector} as the place.
+  zh: {enemy}在公開頻道向我方機師下戰書，指名在{sector}區一決高下。
+- id: hn-gen-06 | premise: any | lean: any
+  en: Intelligence says {enemy} will escort a {foe} general through {sector}; bring down the ace and the general is exposed.
+  zh: 情報指出{enemy}將護送一名{foe}將領穿越{sector}區，只要擊落這名王牌，將領便失去保護。
+- id: hn-gen-07 | premise: any | lean: any
+  en: {enemy} has put a price on every {ours} pilot; settle it first in {sector}.
+  zh: {enemy}懸賞所有{ours}機師，必須先在{sector}區把這筆帳算清。
 ## why.scrap
 - id: sc-water-01 | premise: water | lean: any
   en: A sunken barge in the dry {sector} canal still holds sealed frame actuators and spare plates.
@@ -334,6 +418,27 @@
   en: Sweep {sector} for surviving cockpit pods and salvageable parts before scavengers strip them.
   zh: 趕在拾荒者動手前，搜尋{sector}區仍有生還者的駕駛艙與可用零件。
 
+- id: sc-gen-01 | premise: any | lean: any
+  en: A crashed transport in {sector} is still full of spare actuators.
+  zh: 一架墜毀於{sector}區的運輸機仍載滿備用致動器。
+- id: sc-gen-02 | premise: any | lean: any
+  en: Last week's battlefield in {sector} has cooled; the wrecks are worth more than the risk.
+  zh: {sector}區上週的戰場已經冷卻，殘骸的價值遠高於風險。
+- id: sc-gen-03 | premise: any | lean: any
+  en: A {foe} supply dump in {sector} was abandoned in a hurry; strip it before they come back.
+  zh: {foe}匆忙棄守了{sector}區的補給堆場，趁對方回頭前拆光物資。
+- id: sc-gen-04 | premise: any | lean: any
+  en: High winds uncovered an old frame graveyard in {sector}.
+  zh: 一場強風在{sector}區吹出了一片舊機體墳場。
+- id: sc-gen-05 | premise: any | lean: any
+  en: Our own wrecked suits still lie in {sector}; bring back what can fly again.
+  zh: 我方被擊毀的機體仍散落在{sector}區，能修好的都要帶回來。
+- id: sc-gen-06 | premise: any | lean: any
+  en: A derelict factory in {sector} has crates of untouched parts in its basement.
+  zh: {sector}區一座廢棄工廠的地下室仍有整箱未拆封的零件。
+- id: sc-gen-07 | premise: any | lean: any
+  en: Scrap dealers say {sector} is quiet this week; it will not stay that way for long.
+  zh: 廢料商說{sector}區本週風平浪靜，但這種日子不會維持太久。
 ## why.third
 - id: th-water-01 | premise: water | lean: any
   en: Salvage pirates broke into {sector} mid-fight, aiming to strip frames from whichever army weakens first.
@@ -378,6 +483,27 @@
   en: A third-force detachment cut across {sector}, firing on whoever stood closest to the salvage.
   zh: 一支第三勢力分隊橫切{sector}區，誰離戰利品最近就先打誰。
 
+- id: th-gen-01 | premise: any | lean: any
+  en: Unmarked frames have been seen over {sector}, striking at whichever army is winning.
+  zh: {sector}區上空出現無塗裝機體，專門攻擊佔上風的一方。
+- id: th-gen-02 | premise: any | lean: any
+  en: An unknown force jammed every channel in {sector} an hour before the battle.
+  zh: 開戰前一小時，一支不明勢力干擾了{sector}區所有通訊頻道。
+- id: th-gen-03 | premise: any | lean: any
+  en: Both {ours} and {foe} patrols in {sector} were wiped out last night by the same unknown pilots.
+  zh: 昨晚{ours}與{foe}在{sector}區的巡邏隊都被同一批不明機師全滅。
+- id: th-gen-04 | premise: any | lean: any
+  en: A broadcast from {sector} warned both armies to stop fighting or be stopped.
+  zh: {sector}區傳出一段廣播，警告兩軍立即停火，否則將被強制制止。
+- id: th-gen-05 | premise: any | lean: any
+  en: Something is sinking supply ships on both sides near {sector}, and it is coming closer.
+  zh: {sector}區附近雙方的補給艦接連被擊沉，而那股勢力正逐漸逼近。
+- id: th-gen-06 | premise: any | lean: any
+  en: Recon caught a single fast frame shadowing our route into {sector}.
+  zh: 偵察機發現一架高速機體一路尾隨我方前往{sector}區。
+- id: th-gen-07 | premise: any | lean: any
+  en: The third force claims {sector} is neutral ground, and it fires on anyone who disagrees.
+  zh: 第三勢力宣稱{sector}區是中立地帶，任何反對者都會遭到攻擊。
 ## outcome.assault
 - id: out-as-w1 | result: win
   en: Enemy guns fell silent across {sector}; our supply convoys rolled through before dark.
@@ -480,7 +606,7 @@
   zh: {enemy}的機體在{sector}區墜毀，前線少了一名最危險的獵手。
 - id: out-hn-w2 | result: win
   en: The ambush in {sector} paid off; {foe} wings lost their nerve once their ace dropped.
-  zh: {sector}區的伏擊奏效，敵方王牌一倒，其護衛小隊便士氣崩潰。
+  zh: {sector}區的伏擊奏效，敵方王牌一倒，{foe}的護衛小隊便士氣崩潰。
 - id: out-hn-w3 | result: win
   en: Taking out {enemy} cleared the {sector} shipping lanes for a full week.
   zh: 解決掉{enemy}後，{sector}區航道得以平安通行一整週。
@@ -501,7 +627,7 @@
   zh: {enemy}遁入峽谷濃煙逃脫，下次再見只會更加棘手。
 - id: out-hn-l4 | result: lose
   en: We missed {enemy} in {sector} and paid repair bills for nothing.
-  zh: 我方在{sector}區撲了空，白白賠上一筆機體維修費。
+  zh: 我方在{sector}區撲了個空，讓{enemy}溜走，白白賠上一筆機體維修費。
 - id: out-hn-l5 | result: lose
   en: {enemy} turned the tables in {sector}, forcing our aces to break contact.
   zh: {enemy}在{sector}區反客為主，迫使我方王牌切斷交戰撤回。
@@ -856,7 +982,7 @@
   en: {friend} stayed up helping {name} patch armour after a brutal sortie; from that night on, they always launched together.
   zh: 苦戰過後{friend}留下來陪{name}修補裝甲；從那晚起兩人永遠一同升空。
 - id: bd-heart-02 | nature: heart
-  en: Having {friend} on the wing made the war feel survivable for the first time.
+  en: Having {friend} on the wing made {name} feel, for the first time, that the war might be survivable.
   zh: 有{friend}飛在身側，讓{name}第一次覺得這場戰爭或許真的能活著撐過去。
 - id: bd-heart-03 | nature: heart
   en: {name} and {friend} made a quiet pact in the briefing room: whoever goes down, the other brings them home.

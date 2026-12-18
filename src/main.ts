@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.053';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.054';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -41,7 +41,7 @@ const langBtn = () => `<button data-a="lang" data-v="" lang="${getLang() === 'zh
 initI18n(root); initTips();
 type Screen = 'menu' | 'base' | 'brief' | 'battle' | 'report' | 'ending';
 const S = { heir: null as Life | null, heirOn: true, heirFor: '', heirTalents: {} as Record<string, number>, heirName: '', cname: 'Commander', lname: '', sours: '', sfoe: '', svil: '', hf: { gen: '', frame: '', origin: '', type: '', hidden: false }, lifeSel: '', hdel: '', origin: 'A' as VarKey, nature: 'fire' as Nature, talents: [] as string[], talent: '', leadAsk: '', c: null as Campaign | null, screen: 'menu' as Screen, tab: 'missions', mission: null as Mission | null, sel: { squads: [], heroes: [] } as Selection, report: null as Report | null,
-  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[], arOpen: '', fuseOpen: false };
+  toast: '', unmount: null as null | (() => void), faction: 0 as Side, showImport: false, showExport: false, delSure: '' as '' | 'camp' | 'all', easy: false, war: -1, msel: '', hsel: '', slot: '', usel: '', fsel: 'build', rsel: '', lsel: '', menu: '', htype: 0, arL: [] as string[], arA: [] as string[], arOpen: '', fuseOpen: false };
 const TABS: [string, string][] = [['missions', 'Missions'], ['army', 'Army'], ['hangar', 'Hangar'], ['factory', 'Factory & shop'], ['rivals', 'Rivals'], ['log', 'Log']];
 const tag = (s: string, cls = '') => `<span class="tag ${cls}">${esc(s)}</span>`;
 const btn = (a: string, v: string, label: string, cls = '', dis = false, title = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${cls}" ${dis ? 'disabled' : ''} ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
@@ -173,8 +173,43 @@ function historyPage(): string {
     ${S.hdel === l.id ? `<p class="small bad">Press again to delete ${esc(l.name)} and their aces for good. This cannot be undone.</p>` : ''}</div>`;
   return h;
 }
+/** Everything the game keeps in this browser that is worth moving: the campaign, upgrades, past lives, beaten legends, the best Swarm result. */
+const PROFILE_KEYS = ['mechawar.save.1', METAKEY, LEGACY, 'mechawar.legends', 'mechawar.swarm'];
+const enc = (t: string) => btoa(unescape(encodeURIComponent(t))), dec = (t: string) => decodeURIComponent(escape(atob(t)));
+/** A transfer code: MW2: + the stored values, so a whole profile moves to another device. */
+function transferCode(): string {
+  const data: Record<string, string> = {};
+  for (const k of PROFILE_KEYS) { try { const v = localStorage.getItem(k); if (v) data[k] = v; } catch { /* storage unavailable */ } }
+  return 'MW2:' + enc(JSON.stringify({ v: 2, at: new Date().toISOString().slice(0, 10), data }));
+}
+/** Read a code: a whole profile (MW2:) replaces what is here; an old campaign-only code replaces just the campaign. */
+function takeCode(raw: string): string {
+  const t = raw.trim(); if (!t) return 'Paste a code first';
+  try {
+    if (t.startsWith('MW2:')) {
+      const o = JSON.parse(dec(t.slice(4))) as { v: number; data: Record<string, string> }; if (o?.v !== 2 || typeof o.data !== 'object') return 'That code could not be read';
+      const camp = o.data['mechawar.save.1']; if (camp && !parse(camp)) return 'That code could not be read';
+      for (const k of PROFILE_KEYS) { if (typeof o.data[k] === 'string') localStorage.setItem(k, o.data[k]); else localStorage.removeItem(k); }
+      S.c = load(); S.menu = ''; S.showImport = false; return '';
+    }
+    const p = parse(dec(t)); if (!p) return 'That code could not be read';
+    S.c = p; save(p); S.screen = 'base'; S.showImport = false; return '';
+  } catch { return 'That code could not be read'; }
+}
+function savePage(sv: Campaign | null): string {
+  const lives = legacy().length, pts = loadMeta().pts, code = S.showExport ? transferCode() : '';
+  return `<div class="lbl">Transfer to another device</div>
+    <p class="small dim">Everything lives in this browser. The transfer code carries all of it: the campaign${sv ? ` (week ${sv.week})` : ''}, upgrades (${pts} points), past lives (${lives}), beaten legends and your best Swarm result. Loading a code on the other device replaces what is there.</p>
+    ${S.showExport ? `<textarea readonly id="exp">${esc(code)}</textarea><div class="row">${btn('copy', '', 'Copy the code', 'go sbtn')}${btn('savefile', '', 'Download as a file', 'sbtn')}</div>` : `<div class="row">${btn('showexport', '', 'Make a transfer code', 'go sbtn')}${btn('savefile', '', 'Download as a file', 'sbtn')}</div>`}
+    <div class="lbl">Load from another device</div>
+    ${S.showImport ? `<textarea id="imp" placeholder="Paste a transfer code or an old save code"></textarea><div class="row">${btn('import', '', 'Load this code', 'go sbtn')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a code', 'sbtn')}${btn('pickfile', '', 'Load a file', 'sbtn')}</div><input type="file" id="loadfile" accept=".txt,text/plain" hidden>`}
+    <div class="lbl">Delete</div>
+    <p class="small dim">Deleting cannot be undone. Make a transfer code first if you might want it back.</p>
+    <div class="row">${btn('delcamp', '', S.delSure === 'camp' ? 'Press again to delete' : 'Delete the campaign', S.delSure === 'camp' ? 'bad sbtn' : 'sbtn', !sv, sv ? '' : 'No campaign saved')}${btn('delall', '', S.delSure === 'all' ? 'Press again to delete' : 'Delete everything', S.delSure === 'all' ? 'bad sbtn' : 'sbtn')}</div>
+    ${S.delSure === 'camp' ? '<p class="small bad">The campaign in progress goes. Upgrades, past lives and records stay.</p>' : S.delSure === 'all' ? '<p class="small bad">The campaign, upgrades, past lives, beaten legends and the Swarm record all go. The game starts as new.</p>' : ''}`;
+}
 function menu(): string {
-  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['history', 'Past lives', `${legacy().length} lives`], ['swarm', 'The Swarm', `${swarmRoster(fielded()).length} aces`], ['arena', "Legends' Arena", `${Object.keys(beaten()).length}/${LEGENDS.length} beaten`], ['skirmish', 'Quick battle', ''], ['save', 'Move a save', '']];
+  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['history', 'Past lives', `${legacy().length} lives`], ['swarm', 'The Swarm', `${swarmRoster(fielded()).length} aces`], ['arena', "Legends' Arena", `${Object.keys(beaten()).length}/${LEGENDS.length} beaten`], ['skirmish', 'Quick battle', ''], ['save', 'Transfer or delete', '']];
   const cur = items.some(i => i[0] === S.menu) ? S.menu : items[0][0];
   let d = '';
   if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${esc(sides(sv).ours)}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
@@ -257,7 +292,7 @@ function menu(): string {
       <div class="arbar"><span>${n} legend${n === 1 ? '' : 's'} against ${S.arA.length} ace${S.arA.length === 1 ? '' : 's'}</span>${btn('arena', '', 'Fight', 'go', !!why, why)}</div>${why ? `<p class="small dim">${why}</p>` : ''}`;
   }
   else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div><div class="lbl">Three-way battle (test)</div><p class="small">Three aces of yours against two armies that are also fighting each other. Each battle draws one objective: destroy a number of suits, sink one mothership, disarm enemy units, or clear the field. A first look at the third side; the campaign for it comes next.</p><div class="row">${btn('skirmish3', '', 'Fight', 'go')}</div>`;
-  else d = `<div class="lbl">Move a save</div><p class="small dim">Saves live in this browser. To move one, copy the save code from the Log tab and paste it here.</p>${S.showImport ? `<textarea id="imp" placeholder="Paste a save code"></textarea><div class="row">${btn('import', '', 'Load this save', 'go')}</div>` : `<div class="row">${btn('showimport', '', 'Paste a save code')}</div>`}`;
+  else d = savePage(sv);
   return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${langBtn()}${themeBtn()}</div><h1 style="display:flex;align-items:center;gap:12px"><img src="./favicon.svg" alt="" style="width:38px;height:38px;flex:none">Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
     <div class="duo"><div class="ulist">${items.map(i => `<button class="mrow ${i[0] === cur ? 'sel' : ''}" data-a="menusel" data-v="${i[0]}"><i>▸</i><span>${i[1]}</span><em>${i[2]}</em></button>`).join('')}</div><div class="pan det">${d}</div></div><div class="ver-badge" title="Build ${BUILD_SHA}">v${APP_VER}</div></div>`;
 }
@@ -768,7 +803,7 @@ function act(a: string, v: string) {
   const c = S.c;
   for (const k of ['cname', 'lname', 'sours', 'sfoe', 'svil'] as const) { const el = document.getElementById(k) as HTMLInputElement | null; if (el) S[k] = el.value; } // typed names survive a redraw
   if (a === 'theme') flipTheme();
-  else if (a === 'menusel') S.menu = v;
+  else if (a === 'menusel') { S.menu = v; S.delSure = ''; S.showExport = false; }
   else if (a === 'lifesel') { S.lifeSel = S.lifeSel === v ? '' : v; S.hdel = ''; }
   else if (a === 'hshow') { S.hf.hidden = v === '1'; S.lifeSel = ''; S.hdel = ''; }
   else if (a === 'hhide') { const all = legacy(), l = all.find(x => x.id === v); if (l) { l.hidden = !l.hidden; saveLives(all); S.lifeSel = ''; toast(l.hidden ? `${l.name} is hidden` : `${l.name} is back`); } }
@@ -797,7 +832,12 @@ function act(a: string, v: string) {
   else if (a === 'ara') { S.arA = S.arA.includes(v) ? S.arA.filter(x => x !== v) : S.arA.length < S.arL.length ? [...S.arA, v] : S.arA; }
   else if (a === 'arena') { S.c = null; arenaFight(); return; }
   else if (a === 'showimport') S.showImport = true;
-  else if (a === 'import') { let p: Campaign | null = null; try { p = parse(decodeURIComponent(escape(atob((document.getElementById('imp') as HTMLTextAreaElement).value.trim())))); } catch { p = null; } if (p) { S.c = p; save(p); S.screen = 'base'; } else return toast('That save code could not be read'); }
+  else if (a === 'import') { const e = takeCode((document.getElementById('imp') as HTMLTextAreaElement).value); if (e) return toast(e); toast('Loaded'); }
+  else if (a === 'showexport') S.showExport = true;
+  else if (a === 'pickfile') { (document.getElementById('loadfile') as HTMLInputElement | null)?.click(); return; }
+  else if (a === 'savefile') { const b = new Blob([transferCode()], { type: 'text/plain' }), u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = `mecha-war-save-${new Date().toISOString().slice(0, 10)}.txt`; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); return toast('Save file downloaded'); }
+  else if (a === 'delcamp') { if (S.delSure !== 'camp') S.delSure = 'camp'; else { wipe(); S.c = null; S.delSure = ''; S.menu = ''; toast('Campaign deleted'); } }
+  else if (a === 'delall') { if (S.delSure !== 'all') S.delSure = 'all'; else { for (const k of PROFILE_KEYS) try { localStorage.removeItem(k); } catch { /* nothing to remove */ } S.c = null; S.delSure = ''; S.menu = ''; S.heir = null; toast('Everything deleted'); } }
   else if (a === 'continue2') { S.report = null; S.screen = S.c ? 'base' : 'menu'; S.tab = 'missions'; if (S.c?.lead?.end && !S.c.lead.end.seen) S.screen = 'ending'; }
   else if (a === 'endok') { if (c?.lead?.end) { c.lead.end.seen = true; save(c); } S.screen = 'base'; S.tab = 'log'; S.lsel = 'life'; }
   else if (!c) return;
@@ -865,6 +905,7 @@ function act(a: string, v: string) {
   render();
 }
 function change(el: HTMLSelectElement | HTMLInputElement) {
+  if (el.id === 'loadfile') { const f = (el as HTMLInputElement).files?.[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { const e = takeCode(String(rd.result ?? '')); toast(e || 'Loaded'); render(); }; rd.readAsText(f); return; }
   if (el.dataset.hf) { (S.hf as Record<string, string | boolean>)[el.dataset.hf] = el.value; S.lifeSel = ''; render(); return; }
   const c = S.c, k = el.dataset.c, id = el.dataset.h!; if (!c || !k) return;
   const h = c.heroes.find(x => x.id === id);

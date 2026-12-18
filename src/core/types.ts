@@ -41,6 +41,7 @@ export interface SuitParts { head: number; gen: number; legs: number; bp: string
 export interface Suit {
   lineage: Lineage; gen: number; parts: SuitParts; hpPct: number; repair: number; tunedFor: string; col: string;
   pending: { lineage: Lineage; gen: number; weeks: number } | null;
+  /** Gen 8+: the suit's own traits (`SUIT_TRAITS`), and the week they were last drawn again. */ traits?: string[]; traitWeek?: number;
 }
 export interface HeroSettings { ai: boolean; aggr: number; pursuit: Pursuit; held: boolean }
 export interface Hero { id: string; pilot: Pilot; suit: Suit; set: HeroSettings; rival: boolean; status: 'active' | 'dead'; scouted: boolean; last: string; history: string[];
@@ -141,6 +142,7 @@ export interface Campaign {
 export interface WSpec { id: string; tier: number }
 export interface HeroSpec {
   hp: number; arm: number; tier: number; mob: number; walk: number; boost: number; sight: number; weapons: WSpec[]; /** How many of `weapons` are held in the hands (the two hand slots and the melee slot); the rest are on the backpack. */ hands?: number;
+  /** Gen 8+ suit traits (`SUIT_TRAITS`). */ traits?: string[];
   attMod: number; defMod: number; shield: boolean; /** Fin barrier pods: they shoot, and close into a barrier when the suit is hit hard. */ fin?: boolean; /** A wide-area backpack weapon fired by button or by the AI. */ wide?: 'map' | 'sat'; /** The shield covers every side, not only the front. */ shieldAll?: boolean; /** Gen 6 and later: the Limiter release. */ limiter?: boolean; /** The suit's generation: later systems (Gen 7 to 10) follow it. */ sgen?: number; selfRepair: number; ability: string | null; abLvl: number; lockB: number;
   value: number; weight: number; wl: number; energy: number; budget: number; req: number; deficit: number; ok: boolean;
 }

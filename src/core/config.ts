@@ -114,6 +114,31 @@ export const HERO_MELEE = ['knife', 'saber', 'axe', 'claw', 'gsw'];
 /** A shooter kites a blade: it boosts away facing it, guns firing, from `near` metres, and draws the knife only within the blade's reach + `caught`. A blade pilot boosts after a target that runs. */
 export const KITE = { near: 60, caught: 4, step: 70 };
 export const HANDS = { swap: 0.6, heavy: 1.2 };
+/**
+ * Suit traits: from Gen 8 a custom suit has one of its own, Gen 9 two, Gen 10 three (`GEN - 7`). Original names; the ideas come from how the series tunes its late machines.
+ * They can be drawn again for money, once a week (once after each mission): `TRAIT_ROLL` × (gen − 7).
+ */
+export const SUIT_TRAITS: Record<string, { n: string; d: string }> = {
+  grip: { n: 'One-hand grip', d: 'Two-handed weapons are held in one hand, so the other hand stays free.' },
+  barrel: { n: 'Long-barrel tuning', d: 'Sniper rifles, long beam cannons and artillery hit 25% harder.' },
+  capacitor: { n: 'Beam capacitor', d: 'Beam weapons hit 15% harder.' },
+  edge: { n: 'Edge frame', d: 'Melee weapons hit 25% harder.' },
+  feed: { n: 'Belt feed', d: 'Guns that fire solid rounds fire 20% faster.' },
+  vernier: { n: 'Extra verniers', d: 'Boost 20% faster.' },
+  layered: { n: 'Layered armour', d: 'Armour +3.' },
+  coolant: { n: 'Coolant loop', d: 'Builds up 30% less heat.' },
+  bulwark: { n: 'Reinforced shield', d: 'A shield holds 100 more.' },
+  sensors: { n: 'Long-range sensors', d: 'Sight +30%; weak-point hit chance +5%.' },
+  psyframe: { n: 'Psycho-reactive frame', d: 'Defence +1; its pods are harder to shoot down (+2).' },
+  light: { n: 'Lightweight frame', d: 'Mobility +2.' },
+  overclock: { n: 'Overdrive extension', d: 'Overdrive lasts 50% longer.' },
+  coating: { n: 'Anti-beam coating', d: 'Takes 20% less damage from beam weapons.' },
+  bay: { n: 'Extra pod bay', d: 'Each pod weapon launches 2 more pods.' },
+  quick: { n: 'Quick-change arms', d: 'Switching weapons takes a third of the time.' },
+};
+export const TRAIT_KEYS = Object.keys(SUIT_TRAITS), TRAIT_ROLL = 20000;
+/** How many traits a suit of this generation carries. */
+export const traitCount = (gen: number) => Math.max(0, Math.min(3, gen - 7));
 export const SHIP = {
   hp: 3000, arm: 12, slots: 4, heavyFireUnits: 3, heavyFireWindow: 5, rest: 20, hardRest: 40, slotBlock: 30, restHeal: 0.3, resupply: 55,
   aa: w('aa', 'AA guns', 4, 5, 0, -4, 60, Infinity, 0, 'rifle', '#fde68a', 0, 0, 0, { fixed: 5 }),

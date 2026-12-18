@@ -29,7 +29,7 @@ export interface Unit {
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
   rad: number; speed: number; boost: number; moving: boolean; wp: WInst[]; arm: number; tier: number; mob: number; st: Stats; rank: number;
   attMod: number; defMod: number; hp: number; max: number; suits: SuitRT[];
-  morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean; evade: number; fate: number; flee: boolean; downBy?: Side; /** The main character's talents in battle. */ tal?: Tal;
+  morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean; evade: number; fate: number; flee: boolean; downBy?: Side; /** The main character's talents in battle. */ tal?: Tal; /** Gen 8+ suit traits. */ trt?: Set<string>;
   focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number; wx: number; wy: number; wgx: number; wgy: number; wT: number;
   order: { k: 'attack'; t: Unit } | null; target: Unit | null; fireT: Unit | null; chase: { t: Unit; minD: number; minT: number } | null;
   ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; pulled: boolean; lockB: number; locked: Unit[]; lockT: number; shieldHp: number; shieldMax: number; shieldAll: boolean; guard: Unit | null; guardT: number; guardCd: number; gen: number; xp0: number; max0: number; suitHp: number; grow: Stats; ups: StatKey[]; spot: { x: number; y: number; tid: number; until: number } | null;
@@ -130,6 +130,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
     rival: d.rival, over: d.over ?? 0, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
   u.hands = sp.hands ?? 2;
+  if (sp.traits?.length) { u.trt = new Set(sp.traits); if (u.trt.has('bulwark') && u.shieldMax) { u.shieldHp += 100; u.shieldMax += 100; } if (u.trt.has('psyframe')) u.defMod += 1; }
   if (d.tal) { const t = (u.tal = d.tal); if (t.hp) { u.max *= 1 + t.hp; u.max0 = u.max; u.hp = Math.max(1, u.max * d.hpPct); } if (t.spd) { u.speed *= 1 + t.spd; u.boost *= 1 + t.spd; } }
   { const lin = d.look.split('-')[0], H = sp.weapons.slice(0, u.hands).map(w => WEAPONS[w.id]), gun = H.some(w => !w.melee), big = H.some(w => w.id === 'gsw'), long = H.some(w => !w.melee && w.rng >= 100);
     u.style = lin === 'fortress' ? 'heavy' : lin === 'multilock' ? 'caster' : lin === 'raider' ? 'raider' : lin === 'blade' || big || !gun || H[0]?.melee || st.me >= st.sh + 2 ? 'duelist' : lin === 'marksman' || long || st.sh >= st.me + 2 ? 'shooter' : 'gunner'; }
@@ -137,7 +138,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   if (u.human === 1) u.st.re += TYPE.boostRe[u.hl - 1]; // Enhanced: reflexes pushed past the body
   if (d.legend) { const L = d.legend; u.leg = { ...L, cdT: L.first, t: 0, tgt: null, k: 0, fac: 1, hit: [], done: false }; u.max = u.max0 = Math.round(u.max * L.hp); u.hp = Math.max(1, u.max * d.hpPct); u.speed *= L.spd; u.boost *= L.spd; }
   u.fin = !!sp.fin; u.wide = sp.wide ?? null; u.wideN = sp.wide === 'map' ? MAP.uses : sp.wide === 'sat' ? 1 : 0; u.wideCd = sp.wide === 'map' ? MAP.first : SAT.first;
-  for (const ws of sp.weapons) { const w = WEAPONS[ws.id]; for (let i = 0; i < (w.pods ?? 0); i++) u.pods.push({ x, y, t: null, w: w.id, hp: w.id === 'sword' || w.id === 'fin' ? 2 : 1 }); }
+  for (const ws of sp.weapons) { const w = WEAPONS[ws.id]; for (let i = 0; i < (w.pods ? w.pods + (sp.traits?.includes('bay') ? 2 : 0) : 0); i++) u.pods.push({ x, y, t: null, w: w.id, hp: w.id === 'sword' || w.id === 'fin' ? 2 : 1 }); }
   u.wp = sp.weapons.map(ws => { const w = WEAPONS[ws.id], t = WEAPON_TIER[ws.tier]!, tr = d.tri[w.method] || 0; return wi(w, 1, t.dmg * (tr >= 1 ? 1.15 : 1), t.att + (tr >= 1 ? 1 : 0), tr >= 2 ? 2 : 0); });
   if (d.held) { u.state = 'docked'; u.held = true; }
   return u;
@@ -446,7 +447,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     a.shots++;
     const sig = w.method === 'rifle' && (a.tri.rifle || 0) >= 2 && a.shots % 4 === 0;
     const wa = (w.melee ? a.st.me : a.st.sh) + w.prec + x.prec + (!w.melee && a.traits.includes('Marksman') ? 1 : 0);
-    if (opt.weak || sig || (a.leg?.move === 'insight' && a.leg.t > 0) || G.rng.next() < (curve(wa - (t.tier * 2 + t.st.re / 2)) + (a.human === 4 ? TYPE.weak[a.hl - 1] : 0) + (a.tal?.weak ?? 0)) * (t.human === 5 && t.hl >= 2 ? 0.5 : 1)) {
+    if (opt.weak || sig || (a.leg?.move === 'insight' && a.leg.t > 0) || G.rng.next() < (curve(wa - (t.tier * 2 + t.st.re / 2)) + (a.human === 4 ? TYPE.weak[a.hl - 1] : 0) + (a.tal?.weak ?? 0) + (a.trt?.has('sensors') ? 0.05 : 0)) * (t.human === 5 && t.hl >= 2 ? 0.5 : 1)) {
       weak = true;
       const r = G.rng.next(); let lab: string;
       if (r < 0.15 && a.rank >= 4 && !opt.weak) { mult *= 2; lab = 'GENERATOR'; if (G.rng.chance(0.4)) t.stunT = 2; }
@@ -457,6 +458,8 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
     }
   }
   if (a.human === 3 && src !== a) mult *= TYPE.podDmg[a.hl - 1]; // an Awakened pilot's pods
+  if (a.trt) { if (w.melee && a.trt.has('edge')) mult *= 1.25; if ((w.id === 'snp' || w.id === 'lbc' || w.id === 'art') && a.trt.has('barrel')) mult *= 1.25; if (w.beam && a.trt.has('capacitor')) mult *= 1.15; }
+  if (w.beam && t.trt?.has('coating')) mult *= 0.8;
   const dmg = Math.max(base * RULES.minDmg, base * mult - Math.max(0, arm));
   a.rec.dmg[w.method] += dmg; if (w.lock) a.rec.lock = (a.rec.lock ?? 0) + dmg; a.rec.total += dmg; a.rec.hits++; if (fl > 0) a.rec.flank += dmg; if (weak) a.rec.weak++;
   a.grow[w.melee ? 'me' : 'sh'] += dmg; if (fl > 0) a.grow.pi += dmg * 0.5;
@@ -522,7 +525,7 @@ function lockTargets(G: Battle, a: Unit, x: WInst, n: number): Unit[] {
  */
 function fireLock(G: Battle, a: Unit, x: WInst) {
   const w = x.w; if (x.ammo <= 0 || (a.jamT > 0 && x === a.wp[0])) return;
-  x.carry = Math.min(1, x.carry + w.rof * (a.hot ? 0.5 : 1) * odRof(a) * DT); if (x.carry < 1) return;
+  x.carry = Math.min(1, x.carry + w.rof * (a.hot ? 0.5 : 1) * odRof(a) * (a.trt?.has('feed') && !w.melee && !w.beam ? 1.2 : 1) * DT); if (x.carry < 1) return;
   const ts = lockTargets(G, a, x, locks(a)); if (!ts.length) return;
   let n = ts.length;
   if (w.focus) { const cost = w.focus * (a.lockB > 0 ? RULES.lockFrame : 1); n = Math.max(1, Math.min(n, 1 + Math.floor(Math.max(0, a.focus - a.maxF * RULES.lockKeep) / cost))); a.focus -= (n - 1) * cost; } // a Multi-lock frame's own lock computer halves the strain
@@ -658,17 +661,18 @@ function fire(G: Battle, a: Unit) {
 function pickHands(G: Battle, a: Unit, t: Unit, ed: number) {
   const H = a.wp.slice(0, a.hands), blades = H.filter(x => x.w.melee), guns = H.filter(x => !x.w.melee && x.ammo > 0);
   const blade = blades.sort((p, q) => q.w.dmg * q.dmg * q.w.rof * (q.w.cleave && t.type === 'sq' ? q.w.cleave : 1) - p.w.dmg * p.dmg * p.w.rof * (p.w.cleave && t.type === 'sq' ? p.w.cleave : 1))[0];
-  const one = guns.filter(x => !x.w.two && inRange(G, a, x, t, ed)), two = guns.filter(x => x.w.two && inRange(G, a, x, t, ed)).sort((p, q) => q.w.rng - p.w.rng)[0];
+  const grip = !!a.trt?.has('grip'); // a heavy grip holds a two-handed weapon in one hand
+  const one = guns.filter(x => (grip || !x.w.two) && inRange(G, a, x, t, ed)), two = grip ? undefined : guns.filter(x => x.w.two && inRange(G, a, x, t, ed)).sort((p, q) => q.w.rng - p.w.rng)[0];
   let want: Unit['hand'], set: WInst[];
   const threat = t.type === 'sq' ? t.role === 'melee' : t.hand === 'm' || t.style === 'duelist' || t.style === 'raider';
   const reach = blade ? blade.w.rng + (a.style === 'shooter' && threat ? KITE.caught : a.hand === 'm' ? 12 : 6) : 0; // a shooter keeps its guns while it can stay ahead; the knife comes up only once the blade is on it
-  if (blade && ed <= reach && (a.style !== 'shooter' || threat || !guns.length)) { want = 'm'; set = [blade]; }
+  if (blade && ed <= reach && (a.style !== 'shooter' || threat || !guns.length)) { want = 'm'; set = grip || !blade.w.two ? [blade, ...one.slice(0, grip || !blade.w.two ? 1 : 0)].slice(0, grip ? 2 : 1) : [blade]; }
   else if (two && (!one.length || ed > two.w.rng * 0.55 || t.arm >= 8 || t.type === 'ship')) { want = 't'; set = [two]; }
   else { want = 'r'; set = (one.length ? one : guns.filter(x => !x.w.two)).slice(0, 2); }
   const same = a.inHand.length === set.length && set.every(x => a.inHand.includes(x));
   if (!same) {
     const was = a.inHand.length > 0; a.inHand = set; a.hand = want;
-    if (was) { a.handT = set.some(x => x.w.two && x.w.melee) ? HANDS.heavy : HANDS.swap; if (G.fx && a.side !== 2) fx(G, { k: 'txt', x: a.x, y: a.y, s: set.map(x => x.w.n).join(' + '), ttl: 0.9, col: '#cbd5e1' }); }
+    if (was) { a.handT = (set.some(x => x.w.two && x.w.melee) ? HANDS.heavy : HANDS.swap) / (a.trt?.has('quick') ? 3 : 1); if (G.fx && a.side !== 2) fx(G, { k: 'txt', x: a.x, y: a.y, s: set.map(x => x.w.n).join(' + '), ttl: 0.9, col: '#cbd5e1' }); }
   }
 }
 /** A piercing beam goes on past its target and hits every enemy along the line, out to the weapon's range. */
@@ -990,12 +994,12 @@ function heroTick(G: Battle, h: Unit) {
 /* ---------- hero abilities ---------- */
 /** How much faster weapons fire under overdrive: Gen 10 (the suits that carry the sweep beam) runs it at full power. */
 /** Heat built up: less with Cool running. */
-const hx = (u: Unit) => 1 - (u.tal?.heat ?? 0);
+const hx = (u: Unit) => (1 - (u.tal?.heat ?? 0)) * (u.trt?.has('coolant') ? 0.7 : 1);
 const odRof = (a: Unit) => (1 + (a.tal?.rof ?? 0)) * (a.odT > 0 ? (a.swp ? OVERDRIVE.top.rof : OVERDRIVE.rof) : 1) * (a.leg ? a.leg.rof : 1) * (a.burstT > 0 && a.hl >= 3 ? 1.3 : 1);
 /** Overdrive (Gen 7 and later): far faster, firing faster and hard to hit for a few seconds, then the pilot's Focus is spent. */
 export function useOverdrive(G: Battle, h: Unit): boolean {
   if (!h.od || h.odCd > 0 || h.odT > 0 || h.odX > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
-  h.odT = h.swp ? OVERDRIVE.top.t : OVERDRIVE.t; h.odCd = OVERDRIVE.cd; h.heat = 0; h.hot = false; h.firedT = 5;
+  h.odT = (h.swp ? OVERDRIVE.top.t : OVERDRIVE.t) * (h.trt?.has('overclock') ? 1.5 : 1); h.odCd = OVERDRIVE.cd; h.heat = 0; h.hot = false; h.firedT = 5;
   fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE', ttl: 1.4, col: '#f472b6' }); return true;
 }
 /** Resonance field (Gen 10): once a battle, nothing fired from range hits a friendly unit near the suit, and nearby enemies cannot fire. */
@@ -1311,7 +1315,7 @@ function typeTick(G: Battle, h: Unit) {
   let best: { p: Pod; o: Unit; d: number } | null = null;
   for (const o of G.U) { if (o.side === h.side || o.type !== 'hero' || !o.pods.length || o.dead) continue; for (const p of o.pods) { if (p.gone) continue; const d = d2(p, h); if (d < 60 && (!best || d < best.d)) best = { p, o, d }; } }
   if (!best) return;
-  const me = (h.st.sh + h.st.re) / 2 + (h.human >= 3 ? TYPE.podMul : 0), them = best.o.st.re + (best.o.human === 3 && best.o.hl >= 2 ? TYPE.podMul : 0);
+  const me = (h.st.sh + h.st.re) / 2 + (h.human >= 3 ? TYPE.podMul : 0), them = best.o.st.re + (best.o.human === 3 && best.o.hl >= 2 ? TYPE.podMul : 0) + (best.o.trt?.has('psyframe') ? 2 : 0);
   if (G.fx) fx(G, { k: 'shot', x: h.x, y: h.y, x2: best.p.x, y2: best.p.y, ttl: 0.15, col: '#e2e8f0' });
   if (G.rng.next() < curve(me - them)) { if (--best.p.hp <= 0) { best.p.gone = true; if (G.fx) { fx(G, { k: 'spark', x: best.p.x, y: best.p.y, r: 7, col: '#fbbf24', ttl: 0.4 }); fx(G, { k: 'txt', x: best.p.x, y: best.p.y, s: 'Shot down', ttl: 1, col: '#fbbf24' }); } } }
 }

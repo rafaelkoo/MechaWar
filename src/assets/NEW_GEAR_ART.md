@@ -58,6 +58,7 @@ The glow colour in each line is the colour the item uses on the battle map, so t
 
 Each legend gets its own full-body render of their suit. It shows as a 48 px thumbnail in the arena list and up to 260 px when a legend is opened.
 - **Commit at 512 × 512 JPG, quality about 85 (30–60 KB each)**, in `src/assets/legends/`, named **exactly** as in the table. Nothing else to change: the game picks them up by name.
+- **Done 18 Dec with Figma (gpt-image), all 18 in `src/assets/legends/`, 256 px for now** (only the preview size could be downloaded here). The full 1024 px originals are in Rafael's Figma file "Mecha War legend renders": export each at 512 px JPG with the same file name to replace them. Gemini does not need to redo these.
 - **Why v2:** the first seven (PR #72) came out as armoured people and slim androids (Long Eye, Burning Fist, Crimson Mask, Fin Witch). They must read as **giant war machines**, the real-robot mecha look. Redo all 18, including the first seven.
 - **Original designs only. Tributes, not copies.** No V-shaped head crest, no unicorn horn, no copied colour scheme or silhouette of any known robot, no lettering, no logos, no numbers. If a picture could be named as a real show's robot, it is wrong.
 

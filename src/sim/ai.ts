@@ -2,7 +2,7 @@
 import { COUNTER, H, KITE, RULES, SHIP, W, clamp, RESONANCE, SWEEP, MAP, SAT } from '../core/config';
 import { inBld, inForest, inWater, losBlocked, onHill } from './terrain';
 import type { Side } from '../core/types';
-import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, useMap, useSat, visEnemies } from './battle';
+import { Battle, Unit, msg, active, beginReturn, d2, effD, goTo, launch, maxRange, friendBlocks, nAlive, ship, slotsFree, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, useMap, useSat, visEnemies, same, foeShip } from './battle';
 
 const hyp = Math.hypot;
 /** Close to the wanted range. A shooter with a building in the way keeps going until it can see the target. */
@@ -81,7 +81,7 @@ export function chaseScore(G: Battle, h: Unit, e: Unit): { chase: boolean; score
   const worth = (e.rank >= 5 ? 5 : 3) + (e.rival ? 3 : 0);
   const chance = clamp((h.boost - e.boost) / 6, -2, 2) + (e.hp < e.max * 0.3 ? 2 : e.hp < e.max * 0.6 ? 1 : 0) + (e.focus < e.maxF * 0.2 ? 1 : 0) + (far > 300 ? 2 : far > 150 ? 1 : -1);
   const hurt = (h.hp < h.max * 0.4 ? 3 : h.hp < h.max * 0.7 ? 1 : 0) + (h.focus < h.maxF * 0.35 ? 3 : h.focus < h.maxF * 0.6 ? 1 : 0);
-  let guards = 0; for (const o of G.U) if (o.side === e.side && o.type === 'sq' && active(o) && o.vis[h.side] && d2(o, e) < 90) guards++;
+  let guards = 0; for (const o of G.U) if (same(o.side, e.side) && o.type === 'sq' && active(o) && o.vis[h.side] && d2(o, e) < 90) guards++;
   const guns = far < SHIP.aa.rng + 120 ? 2 : 0, aggr = h.aggr === 0 ? 2 : h.aggr === 2 ? -2 : 0;
   const risk = hurt + Math.min(4, guards) + guns + aggr, score = worth + chance - risk - 4;
   const reason = score > 0 ? (e.hp < e.max * 0.3 ? 'target is badly damaged' : far > 300 ? 'target is far from its ship' : 'good odds')
@@ -111,7 +111,7 @@ function heroThink(G: Battle, u: Unit): boolean {
     // A shield suit looks after whoever near it is in the most trouble.
     let w: Unit | null = null, ws = 0.6;
     for (const o of G.U) {
-      if (o === u || o.side !== u.side || (o.type !== 'sq' && o.type !== 'hero') || !active(o) || o.withdraw || o.underT > 2 || d2(u, o) > RULES.guardReach || G.U.some(g => g.guard === o)) continue;
+      if (o === u || !same(o.side, u.side) || (o.type !== 'sq' && o.type !== 'hero') || !active(o) || o.withdraw || o.underT > 2 || d2(u, o) > RULES.guardReach || G.U.some(g => g.guard === o)) continue;
       const s = strength(o); if (s < ws) { ws = s; w = o; }
     }
     if (w) { u.guard = w; u.guardT = RULES.guardT; u.target = null; msg(G, `${u.name} moves to cover ${w.name}`); return true; }
@@ -121,7 +121,7 @@ function heroThink(G: Battle, u: Unit): boolean {
     const t = u.target;
     if (t && t.type === 'hero' && targetable(t) && effD(u, t) < 70 && u.hp < u.max * 0.7 && u.hp / u.max + 0.25 < t.hp / t.max) { beginReturn(G, u); return true; }
     let foes = 0, friends = 0;
-    for (const o of G.U) { if (o.type !== 'sq' || !active(o)) continue; const d = d2(u, o); if (o.side !== u.side && o.vis[u.side] && d < 60) foes++; else if (o.side === u.side && d < 90) friends++; }
+    for (const o of G.U) { if (o.type !== 'sq' || !active(o)) continue; const d = d2(u, o); if (!same(o.side, u.side) && o.vis[u.side] && d < 60) foes++; else if (same(o.side, u.side) && d < 90) friends++; }
     if (foes >= 3 && !friends && !allout && !u.chase) { const p = picture(G); if (p.n[u.side]) { u.target = null; walk(u, p.cx[u.side], p.cy[u.side]); return true; } }
   }
   // Limiter release: when an enemy is close, or the suit is hurt and still fighting
@@ -135,7 +135,7 @@ function heroThink(G: Battle, u: Unit): boolean {
   if ((u.od && u.odCd <= 0 && u.odT <= 0 && u.odX <= 0) || (u.rs && !u.rsUsed)) {
     const en = visEnemies(G, u.side).filter(e => e.type !== 'ship'), close = en.filter(e => effD(u, e) < Math.max(90, maxRange(u))).length;
     if (u.od && u.odCd <= 0 && u.odT <= 0 && u.odX <= 0 && close >= 1 && (close >= 3 || u.hp < u.max * 0.6)) useOverdrive(G, u);
-    if (u.rs && !u.rsUsed && close >= 1) { const mates = G.U.filter(f => f.side === u.side && f !== u && (f.type === 'sq' || f.type === 'hero') && active(f) && d2(f, u) < RESONANCE.rad && f.underT < 1).length; if (mates >= 2 || u.hp < u.max * 0.5) useResonance(G, u); }
+    if (u.rs && !u.rsUsed && close >= 1) { const mates = G.U.filter(f => same(f.side, u.side) && f !== u && (f.type === 'sq' || f.type === 'hero') && active(f) && d2(f, u) < RESONANCE.rad && f.underT < 1).length; if (mates >= 2 || u.hp < u.max * 0.5) useResonance(G, u); }
   }
   // Abilities
   if (u.ability && u.abCd <= 0) {
@@ -178,11 +178,11 @@ export function think(G: Battle, u: Unit) {
   }
   if (u.type === 'hero' && heroThink(G, u)) return;
   if (!active(u)) return;
-  const st = G.stance[u.side], en = visEnemies(G, u.side), home = ship(G, u.side), foe = ship(G, (1 - u.side) as Side);
+  const st = G.stance[u.side], en = visEnemies(G, u.side), home = ship(G, u.side), foe = foeShip(G, u);
   // Called back: a squad on its last suits pulls out of the battle, but only when a shield suit is free to cover the way out. Only squads on Careful orders do this (they leave with two suits or fewer): measured over 120 battles, calling squads back by default cost one win in five. Nobody leaves an all-out attack.
   if (u.type === 'sq' && G.phase === 'fight' && st !== 'allout' && nAlive(u) > 0 && nAlive(u) < u.suits.length && nAlive(u) <= RULES.pullOut[u.aggr]) {
     let g: Unit | null = null, gd = RULES.guardReach * 1.5;
-    for (const o of G.U) { if (o.side !== u.side || o.type !== 'hero' || !o.ai || o.shieldHp <= 0 || !active(o) || o.state !== 'idle' || (o.guard && o.guard.withdraw)) continue; const d = d2(u, o); if (d < gd) { gd = d; g = o; } }
+    for (const o of G.U) { if (!same(o.side, u.side) || o.type !== 'hero' || !o.ai || o.shieldHp <= 0 || !active(o) || o.state !== 'idle' || (o.guard && o.guard.withdraw)) continue; const d = d2(u, o); if (d < gd) { gd = d; g = o; } }
     if (g) { u.withdraw = true; u.pulled = true; u.order = null; u.target = null; g.guard = u; g.guardT = 1e9; g.target = null; msg(G, `${u.name} is pulling out; ${g.name} covers the retreat`); return; }
   }
   // Out of ammunition with nothing to swing: go back to the ship to rearm.
@@ -207,7 +207,7 @@ export function think(G: Battle, u: Unit) {
   }
   if (u.type === 'hero' && leash > 1e8 && st !== 'allout') {
     // Aces fight alongside the army instead of racing ahead of it alone.
-    let n = 0, sx = 0, sy = 0; for (const o of G.U) if (o.side === u.side && o.type === 'sq' && active(o) && o.role !== 'support' && o.role !== 'artillery' && o.role !== 'sniper') { n++; sx += o.x; sy += o.y; }
+    let n = 0, sx = 0, sy = 0; for (const o of G.U) if (same(o.side, u.side) && o.type === 'sq' && active(o) && o.role !== 'support' && o.role !== 'artillery' && o.role !== 'sniper') { n++; sx += o.x; sy += o.y; }
     if (n) { ax = sx / n + (u.side ? -25 : 25); ay = sy / n + (u.id % 2 ? 60 : -60); leash = 130; }
   }
   const smart = G.smart[u.side], pic = smart ? picture(G) : null;
@@ -223,7 +223,7 @@ export function think(G: Battle, u: Unit) {
   if (u.role === 'support') {
     let f: Unit | null = null, fs = 1e9;
     for (const o of G.U) {
-      if (o === u || o.side !== u.side || o.type !== 'sq' || !active(o) || o.role === 'support') continue;
+      if (o === u || !same(o.side, u.side) || o.type !== 'sq' || !active(o) || o.role === 'support') continue;
       let dm = 0; for (const q of o.suits) if (!q.dead) dm += q.max - q.hp;
       const s = -dm + d2(u, o) * 0.5; if (s < fs) { fs = s; f = o; }
     }
@@ -250,7 +250,7 @@ export function think(G: Battle, u: Unit) {
   }
   u.target = t;
   if (st === 'fallback' && home && effD(u, t) <= R && hyp(u.x - ax, u.y - ay) > 40) { walk(u, ax, ay); const dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy) || 1; u.tfx = dx / d; u.tfy = dy / d; return; }
-  const busy = t.fireT && t.fireT !== u && t.fireT.side === u.side;
+  const busy = t.fireT && t.fireT !== u && same(t.fireT.side, u.side);
   if (smart && u.role === 'melee' && busy && effD(u, t) > 25 && (t.type === 'sq' || t.type === 'hero')) goTo(u, t.x - t.fx * (t.rad + u.rad + 2), t.y - t.fy * (t.rad + u.rad + 2)); // come in from behind while it is shooting at someone else
   else if (u.type === 'hero' && (t.type === 'hero' || t.type === 'sq')) aceMove(G, u, t);
   else engage(G, u, t, wantRange(u));
@@ -270,7 +270,7 @@ function aceMove(G: Battle, u: Unit, t: Unit) {
   if (u.duelT > 0) { goTo(u, u.x + u.dax * (st === 'raider' ? 70 : 40), u.y + u.day * (st === 'raider' ? 70 : 40)); return; } // breaking away (a raider runs right out to range)
   const longest = Math.max(...gun.map(x => x.w.rng), 40);
   if (st === 'shooter') { // keep the distance: back away from whatever comes close, never walk in
-    const near = G.U.filter(e => e.side !== u.side && (e.type === 'hero' || e.type === 'sq') && targetable(e) && e.vis[u.side] && hyp(e.x - u.x, e.y - u.y) < longest * 0.55);
+    const near = G.U.filter(e => !same(e.side, u.side) && (e.type === 'hero' || e.type === 'sq') && targetable(e) && e.vis[u.side] && hyp(e.x - u.x, e.y - u.y) < longest * 0.55);
     const R = clamp(longest * 0.85, 40, 220);
     // a blade coming for it: boost straight off it, facing it with the guns, and swing round walls and edges. Whoever is quicker decides it.
     const blades = near.filter(e => hyp(e.x - u.x, e.y - u.y) < KITE.near && (e.type === 'hero' ? e.hand === 'm' || e.style === 'duelist' || e.style === 'raider' : e.role === 'melee'));
@@ -306,13 +306,13 @@ function capPoint(G: Battle, u: Unit) {
   if (G.capPlan[s] < 0) { let n = 0, sy = 0; for (const o of G.U) if (o.side === s && o.type === 'sq' && active(o)) { n++; sy += o.y; } G.capPlan[s] = n && sy / n > H / 2 ? 2 : 0; }
   const mid = pts[1], flank = pts[G.capPlan[s]], third = pts[2 - G.capPlan[s]];
   if (u.id % 5 < 3) return mid;
-  const quiet = (c: { x: number; y: number }) => !G.U.some(e => e.side !== s && (e.type === 'sq' || e.type === 'hero') && active(e) && e.vis[s] && hyp(e.x - c.x, e.y - c.y) < 150);
+  const quiet = (c: { x: number; y: number }) => !G.U.some(e => !same(e.side, s) && (e.type === 'sq' || e.type === 'hero') && active(e) && e.vis[s] && hyp(e.x - c.x, e.y - c.y) < 150);
   return mid.owner === s && flank.owner === s && third.owner !== s && quiet(mid) && quiet(flank) ? third : flank;
 }
 /** The enemy unit that most recently hurt this one, if that was in the last few seconds. */
 function shooter(G: Battle, u: Unit): Unit | null {
   let best: Unit | null = null, bt = G.t - 6;
-  for (const [id, at] of u.lastHit) { if (at <= bt) continue; const a = G.byId.get(id); if (a && a.side !== u.side && a.type !== 'ship' && targetable(a)) { best = a; bt = at; } }
+  for (const [id, at] of u.lastHit) { if (at <= bt) continue; const a = G.byId.get(id); if (a && !same(a.side, u.side) && a.type !== 'ship' && targetable(a)) { best = a; bt = at; } }
   return best;
 }
 

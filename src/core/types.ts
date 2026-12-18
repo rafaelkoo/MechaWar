@@ -198,6 +198,7 @@ export interface UnitResult {
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {
+  /** A three-way battle's objective: what it was and how far it got. */ obj?: { k: string; done: number; need: number };
   /** The main character's big moments (seconds into the battle, kind, who, which weapon). */ hl?: { t: number; ev: string; enemy?: string; weapon?: string; mate?: string }[];
   /** A disabled enemy blew itself up and hit one of your units (who disabled it, who it was, who it hit). */ turn?: { by: string; enemy: string; hit: string };
   outcome: 'win' | 'lose' | 'retreat' | 'draw'; why: string; t: number; units: UnitResult[]; duels: Duel[]; banked: Loot[];

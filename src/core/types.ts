@@ -80,6 +80,7 @@ export interface Life {
   /** The main character as a pilot when the life ended (alive, or at the moment they were killed), for the swarm battle. */
   pilot?: PilotSnap;
   /** Their fight reviews. Hidden from the History list and the special modes when `hidden`. */ fights?: Fight[]; hidden?: boolean;
+  /** The squad they started in, the side they fought for and the war level (History filters). */ origin?: VarKey; faction?: number; war?: number;
   /** If this life became a past character's student during their run. */
   mentor?: { id: string; name: string; co: number };
 }
@@ -102,7 +103,7 @@ export interface WeekLog { week: number; lines: string[]; net: number }
  * `nature` decides what a loss does to them, `mood` is the feeling they carry into the next missions, `bonds` counts the missions flown with each friend
  * (`lost` is the week that friend died), `story` is their life as the campaign wrote it, `end` is set when it is over.
  */
-export interface Lead { /** How they fight now, worked out from their story after every battle; `path` once the one big turn has happened. */ intent?: 'disable' | 'kill' | 'any'; path?: 'disable' | 'kill';
+export interface Lead { /** The squad type they started in. */ origin?: VarKey; /** How they fight now, worked out from their story after every battle; `path` once the one big turn has happened. */ intent?: 'disable' | 'kill' | 'any'; path?: 'disable' | 'kill';
   /** The one big turn: `turned` once it has been offered and taken, `fore` once it was foreshadowed, `turnNew` until the first sortie after it. */ turned?: boolean; fore?: boolean; turnNew?: boolean;
   /** The main character's kind of human, picked when they were made (index into `HUMAN.names`). */ type?: number;
   id: string; name: string; since: number; fell?: number; squad?: string; nature?: string; talent?: string;

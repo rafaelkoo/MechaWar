@@ -438,3 +438,7 @@ img.thumb{width:28px;height:28px;object-fit:cover;border-radius:3px;vertical-ali
 
 /* the one big turn: both answers the same size */
 .pathb{width:180px;white-space:nowrap}
+/* History page: filters wrap, the list scrolls in its own box, both buttons one size */
+.hf{gap:10px;flex-wrap:wrap}.hf select{max-width:150px}
+.hlist{max-height:40vh;overflow:auto;margin:8px 0}
+.hbtn{width:150px;white-space:nowrap}

@@ -113,6 +113,18 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  "The turn: how @ fights from now on": '轉折：@從此以後怎樣作戰',
+  "This choice comes once in a life and cannot be changed.": '這個選擇一生只有一次，不能更改。',
+  "Cut the fuse too": '連引爆線也切斷',
+  "Aim for the cockpit": '瞄準駕駛艙',
+  "They disable, never kill.": '只廢武裝，絕不殺人。',
+  "What they disable can no longer blow itself up, and more enemies give up.": '被他們廢掉的敵機無法再自爆，投降的敵人也會更多。',
+  "Mercy +# for each enemy who surrenders.": '每有一名敵人投降，仁慈 +#。',
+  "They aim for the cockpit.": '他們瞄準駕駛艙。',
+  "Attack +#, their bounties and experience ×#.": '攻擊 +#，懸賞與經驗 ×#。',
+  "Attack +#, their bounties and experience ×#.#.": '攻擊 +#，懸賞與經驗 ×#.#。',
+  "Nobody they fight surrenders, and avengers come more often.": '他們的對手不會投降，復仇者也會更常出現。',
+  "# enemies gave up alive on the fuse-cutter's path: Mercy +#": '在斷引之路上有 # 名敵人活著投降：仁慈 +#',
   'Names in the story': '故事中的名字',
   'Leave blank for the usual names.': '留空就用預設名字。',
   "The villain's name is used once your main enemy shows up.": '反派的名字會在你的頭號敵人出現時使用。',

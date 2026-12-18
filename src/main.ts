@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.047';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.048';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -10,7 +10,7 @@ import { prisoner, fixHands, handTied, rollTraits, restyle, takeFitNote, upgrade
 import { FRIEND, Life, NATURES, Nature, RARITY, FUSED, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { aceParts, swarmRoster, swarmSetup } from './campaign/swarm';
-import { leadLevel } from './campaign/life';
+import { leadLevel, pathLines, takePath } from './campaign/life';
 import { BONDS, LEGENDS, LEGEND_BY, LEG_STAT, arenaSetup, bondsOf } from './campaign/legends';
 import { gearArt, hangarArt, legendArt } from './ui/art';
 import { floorText } from './ui/floor';
@@ -288,6 +288,11 @@ function missions(c: Campaign): string {
         <div class="lrow"><span>${btn('prisoner', `${i}:join`, 'Talk them into joining', 'go')}</span><span class="small">They fly their own suit for you. Mercy +3.</span></div>
         <div class="lrow"><span>${btn('prisoner', `${i}:free`, 'Let them go')}</span><span class="small">They go back to their side and may fight you again. Mercy +2. Their better weapons stay with you.</span></div>
         <div class="lrow"><span>${btn('prisoner', `${i}:hand`, 'Hand them over')}</span><span class="small">You never see them again. Their better weapons stay with you.</span></div></div>`;
+    } else if (p.kind === 'turn' && c.lead) {
+      const pl = pathLines(c, p.who);
+      h += `<div class="pan note alert"><h2>The turn: how ${esc(c.lead.name)} fights from now on</h2><p class="small">${esc(p.text)}</p><p class="small dim">This choice comes once in a life and cannot be changed.</p>
+        <div class="lrow"><span>${btn('path', `${i}:disable`, 'Cut the fuse too', 'go pathb')}</span><span class="small">${esc(pl.disable)} <b>They disable, never kill. What they disable can no longer blow itself up, and more enemies give up. Mercy +2 for each enemy who surrenders.</b></span></div>
+        <div class="lrow"><span>${btn('path', `${i}:kill`, 'Aim for the cockpit', 'pathb')}</span><span class="small">${esc(pl.kill)} <b>They aim for the cockpit. Attack +1, their bounties and experience ×1.5. Nobody they fight surrenders, and avengers come more often.</b></span></div></div>`;
     } else if (p.kind === 'mentor' && c.lead) {
       h += `<div class="pan note"><h2>Encountered ${esc(p.name)}</h2><p class="small dim">${esc(p.name)} survived past wars and offers to take ${esc(c.lead.name)} as their student.</p><p class="small dim"><span>${p.title}</span> · <span>Command ${p.co}</span> · <span>Can teach up to level ${p.maxLv}</span></p>
         ${p.keys.map(({ k, lv }) => `<div class="lrow"><span>${btn('mentor', `${i}:${k}:${lv}`, `Become student · ${TALENTS[k].n} · Lv ${lv}`, 'go')}</span><span class="small">${TALENTS[k].d(lv)}</span></div>`).join('')}<div class="row">${btn('skippick', `${i}`, 'Decline')}</div></div>`;
@@ -801,6 +806,7 @@ function act(a: string, v: string) {
     else if (a === 'promote') { const p = c.pending[+id]; if (p) e = promote(c, p, arg); }
     else if (a === 'picktalent') { const p = c.picks?.[+id]; if (p?.kind === 'talent' && p.keys.includes(arg)) { if (gainTalent(c, arg)) c.picks!.splice(+id, 1); else e = 'That talent cannot go any higher'; } }
     else if (a === 'teach') { const p = c.picks?.[+id], mate = p?.kind === 'teach' ? c.heroes.find(q => q.id === p.hero) : undefined; if (p && mate) { e = teach(c, mate, arg); if (!e) c.picks!.splice(+id, 1); } }
+    else if (a === 'path') { const [idx, how] = v.split(':'); e = takePath(c, +idx, how as 'disable' | 'kill'); }
     else if (a === 'prisoner') { const [idx, how] = v.split(':'); e = prisoner(c, +idx, how as 'join' | 'free' | 'hand'); }
     else if (a === 'mentor') { const [idx, k, lv] = v.split(':'), p = c.picks?.[+idx]; if (p?.kind === 'mentor') { e = acceptMentor(c, p.lifeId, p.name, p.co, k, +lv); if (!e) c.picks!.splice(+idx, 1); } }
     else if (a === 'skippick') c.picks?.splice(+v, 1);

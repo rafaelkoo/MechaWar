@@ -435,3 +435,6 @@ img.thumb{width:28px;height:28px;object-fit:cover;border-radius:3px;vertical-ali
 /* Upgrades: every buy button is the same size and shows only its price */
 .lrow>span>button[data-a=buymeta]{min-width:96px;justify-content:center;text-align:center}
 .lrow>span>button[data-a=sellwp]{min-width:150px;justify-content:center;text-align:center}
+
+/* the one big turn: both answers the same size */
+.pathb{width:180px;white-space:nowrap}

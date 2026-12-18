@@ -5,6 +5,8 @@ import { ECON, LINEAGES, RNG } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lead, Life, Mission, Squad, Tal, VarKey } from '../core/types';
 export type { Life } from '../core/types';
 import { pilotName, recordEffects, statCap } from './state';
+import { fits, leanOf, pickLine } from '../story/deck';
+const fitsLine = (sec: string, ctx: Record<string, string>) => fits(sec, ctx)[0]?.en;
 
 export type Nature = 'fire' | 'ice' | 'heart';
 export type Mood = 'rage' | 'resolve' | 'grief' | 'shaken';
@@ -280,6 +282,7 @@ export function leadMods(c: Campaign, aces: string[] = []): { att: number; def: 
   const L = c.lead; if (!L) return { att: 0, def: 0 };
   let att = 0, def = 0; const m = L.mood;
   if (m && !(gift(c, 'iron') && (m.k === 'grief' || m.k === 'shaken'))) { const f = moodOf(c, m.k); att += (L.type ?? 0) === 0 ? Math.max(0, f.att) : f.att; def += (L.type ?? 0) === 0 ? Math.max(0, f.def) : f.def; } // a Natural is never pulled down by a mood
+  if (L.path === 'kill') att += 1; // the kill path: every shot means it
   if (gift(c, 'glass')) { att += gift(c, 'glass'); def -= 1; }
   if (gift(c, 'blaze')) att += gift(c, 'blaze') + 1;
   if (gift(c, 'nova')) { att += 8; def -= 1; }
@@ -304,11 +307,49 @@ export function leadIntent(c: Campaign): 'disable' | 'kill' | 'any' {
   const score = fx.blood - fx.mercy + (L.nature === 'fire' ? 1 : L.nature === 'heart' ? -1 : 0) + (L.mood?.k === 'rage' ? 2 : 0) + Math.min(2, lost) - (L.mentor ? 1 : 0);
   return score >= 2 ? 'kill' : score <= -2 ? 'disable' : 'any';
 }
+/** A line from the story script in the main character's own voice (by their nature), written into their story. False if none fits. */
+export function voice(c: Campaign, sec: string, vars: Record<string, string | undefined> = {}, ctx: Record<string, string | undefined> = {}): boolean {
+  const L = c.lead; if (!L) return false;
+  const p = pickLine(c, sec, { nature: L.nature ?? 'ice', ...ctx }, { name: L.name, ...vars }, new RNG((c.seed ^ (c.week * 7919) ^ (sec.length * 104729) ^ ((c.story?.used.length ?? 0) * 31)) | 0));
+  if (p) tell(c, p.text); return !!p;
+}
+const PATH_TAG = { disable: 'disarm', kill: 'kill' } as const;
+/**
+ * The one big turn, once a life: an enemy the main character disabled blows itself up and hits one of their own. If it has not
+ * happened by contract 7, something else forces the question. The choice waits at the base (Pick 'turn').
+ */
+export function turnCheck(c: Campaign, res: BattleResult) {
+  const L = fullLead(c); if (!L || L.end || L.fell || L.path || L.turned || (c.picks ?? []).some(p => p.kind === 'turn')) return;
+  const ref = L.id || L.squad, done = c.run?.done ?? 0, r = new RNG((c.seed ^ (c.week * 9241)) | 0);
+  if (!L.fore && done >= 3) { L.fore = true; voice(c, 'turn.foreshadow', {}, { lean: leanOf(c) === 'mercy' ? 'mercy' : 'any' }); }
+  let p: { id: string; text: string } | null = null, ev: 'trigger' | 'fallback' = 'trigger', who: string | undefined;
+  if (res.turn && res.turn.by === ref) { who = res.turn.hit; p = pickLine(c, 'turn.trigger', {}, { name: L.name, enemy: res.turn.enemy, teammate: who }, r); }
+  else if (done >= 7) {
+    const mates = res.units.filter(u => u.side === 0 && u.ref !== ref).map(u => u.name);
+    ev = 'fallback'; who = mates.length ? r.pick(mates) : c.squads[0]?.name; p = pickLine(c, 'turn.fallback', {}, { name: L.name, teammate: who }, r);
+  }
+  if (p) (c.picks ??= []).push({ kind: 'turn', text: p.text, ev, who });
+}
+/** The player's answer to the turn: from now on the main character fights this way for the rest of their life. */
+export function takePath(c: Campaign, idx: number, path: 'disable' | 'kill'): string {
+  const L = fullLead(c), p = c.picks?.[idx]; if (!L || !p || p.kind !== 'turn') return 'Nothing to decide';
+  c.picks!.splice(idx, 1); L.path = path; L.turned = true; L.turnNew = true;
+  tell(c, p.text); voice(c, 'turn.choice', { teammate: p.who }, { path: PATH_TAG[path] });
+  if (L.mentor) voice(c, 'mentor.react', { teacher: L.mentor.name }, { path: PATH_TAG[path], mood: 'none' });
+  L.intent = path;
+  return '';
+}
+/** What each answer would sound like, for the choice card (not marked as used). */
+export function pathLines(c: Campaign, who = ''): Record<'disable' | 'kill', string> {
+  const L = c.lead, nat = L?.nature ?? 'ice', one = (path: string) => (fitsLine('turn.choice', { path, nature: nat }) ?? '').replace(/\{name\}/g, L?.name ?? '').replace(/\{teammate\}/g, who || 'them');
+  return { disable: one('disarm'), kill: one('kill') };
+}
 /** After a battle: if where they aim has changed, the story says so. */
 export function intentTurn(c: Campaign) {
   const L = fullLead(c); if (!L || L.end || L.fell) return; const now = leadIntent(c), was = L.intent ?? 'any'; if (now === was) return;
   L.intent = now;
   tell(c, now === 'kill' ? 'Stopped aiming for arms and legs. From now on they aim for the cockpit' : now === 'disable' ? 'Started aiming for arms, legs and cameras instead of the pilot' : 'No longer cares where the shot lands, only that the fight ends');
+  if (now !== 'any') voice(c, now === 'kill' ? 'life.aimkill' : 'life.aimdisarm');
 }
 /** What the main character lends every other ace flying with them: Born leader, Banner of the wing. */
 export const leadLend = (c: Campaign) => (gift(c, 'banner') ? 3 : LEAD_ATT[gift(c, 'leader')]);
@@ -348,21 +389,24 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
   const N = L.n!, B = L.bonds!, nature = (L.nature ?? 'ice') as Nature;
   N.missions++;
   if (L.mood && --L.mood.left <= 0) delete L.mood;
-  if (N.missions === 1) tell(c, 'Flew their first battle');
+  if (N.missions === 1) { tell(c, 'Flew their first battle'); voice(c, 'life.firstbattle'); }
+  if (L.turnNew && !L.fell) { delete L.turnNew; voice(c, 'turn.firstsortie', {}, { path: PATH_TAG[L.path ?? 'kill'] }); }
+  const k0 = N.kills;
   N.kills += asAce ? sum(me.rec.kills) : Math.round(sum(me.rec.kills) / 5);
+  if (!k0 && N.kills && !L.fell) voice(c, 'life.firstkill');
   if (L.fell) { tell(c, m.final ? 'Killed in action in the final battle' : 'Killed in action'); return; }
 
   // themselves
   if (asAce) {
-    if (me.destroyed) { N.downs++; if (N.downs === 1) tell(c, 'Shot down for the first time. The suit was lost, the pilot was not'); }
-    for (const id of new Set(me.rec.heroKills)) { const r = c.rivals.find(q => q.id === id); if (r) tell(c, `Shot down the enemy ace ${r.pilot.name}`); }
+    if (me.destroyed) { N.downs++; if (N.downs === 1) { tell(c, 'Shot down for the first time. The suit was lost, the pilot was not'); voice(c, 'life.firstdown'); } }
+    for (const id of new Set(me.rec.heroKills)) { const r = c.rivals.find(q => q.id === id); if (r) { tell(c, `Shot down the enemy ace ${r.pilot.name}`); voice(c, 'life.acekill', { enemy: r.pilot.name }); } }
     const h = leadHero(c);
     if (h && h.pilot.rank >= 5 && snap.rank < 5) tell(c, 'Became a Legend');
   } else if (me.suits === 0) {
     N.lost++; const s = c.squads.find(q => q.id === L.squad);
     if (res.outcome !== 'win') { L.fell = c.week; tell(c, `${s?.name ?? 'Their'} squad was wiped out, and ${L.name} with it`); return; } // nobody is pulled out of a lost field
     tell(c, `${s?.name ?? 'Their'} squad was wiped out. ${L.name} was the only one to walk away`);
-    tell(c, nature === 'fire' ? 'They swore the next ones would pay for it' : nature === 'heart' ? 'They kept the names of all four' : 'They wrote down what went wrong and slept');
+    if (!voice(c, 'life.squadwiped', { squad: s?.name })) tell(c, nature === 'fire' ? 'They swore the next ones would pay for it' : nature === 'heart' ? 'They kept the names of all four' : 'They wrote down what went wrong and slept');
     feel(c, nature === 'fire' ? 'rage' : nature === 'heart' ? 'grief' : 'resolve');
   }
   for (const k of ECON.lifeKills) if (N.kills >= k && N.kills - (asAce ? sum(me.rec.kills) : Math.round(sum(me.rec.kills) / 5)) < k) tell(c, `Reached ${k} kills`);
@@ -370,7 +414,7 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
   // the ship
   if (res.shipLost[0]) {
     tell(c, 'The mothership was destroyed under them');
-    tell(c, nature === 'fire' ? 'They took it as an insult' : nature === 'heart' ? 'It shook them: the ship had been home' : 'They counted what was lost and went back to work');
+    if (!voice(c, 'life.shiplost')) tell(c, nature === 'fire' ? 'They took it as an insult' : nature === 'heart' ? 'It shook them: the ship had been home' : 'They counted what was lost and went back to work');
     if (nature === 'fire') feel(c, 'rage'); else if (nature === 'heart') feel(c, 'shaken');
   }
 
@@ -386,7 +430,7 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
     const b = B[f.key]; if (!b || b.n < FRIEND || b.lost) continue;
     b.lost = c.week; grieved = true;
     tell(c, f.by ? `Their friend ${f.name} was killed by ${f.by}` : `Their friend ${f.name} was killed in action`);
-    tell(c, nature === 'fire' ? 'They flew the next sorties in a rage' : nature === 'heart' ? 'They grieved, and held the others closer' : 'They said nothing and flew better');
+    if (!voice(c, 'life.frienddead', { friend: f.name, enemy: f.by || undefined })) tell(c, nature === 'fire' ? 'They flew the next sorties in a rage' : nature === 'heart' ? 'They grieved, and held the others closer' : 'They said nothing and flew better');
     feel(c, nature === 'fire' ? 'rage' : nature === 'heart' ? 'grief' : 'resolve');
     // a hot-blooded ace takes it personally: a grudge against the one who did it
     const h = leadHero(c), d = res.duels.find(x => x.lose === f.key && x.kind === 'destroyed'), killer = d && c.rivals.find(r => r.id === d.win && r.status === 'active');
@@ -400,7 +444,7 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
   if (!asAce && !gift(c, 'loner')) { const s = c.squads.find(q => q.id === L.squad); if (s?.elite && !me.eliteKia) near.push([`cmd:${s.id}:${s.elite.name}`, s.elite.name]); }
   for (const [key, name] of near) {
     const b = (B[key] ??= { name, n: 0 }), was = b.n; b.n += step; b.name = name;
-    if (was < FRIEND && b.n >= FRIEND) tell(c, `Became friends with ${name}`);
+    if (was < FRIEND && b.n >= FRIEND) { tell(c, `Became friends with ${name}`); voice(c, 'life.bond', { friend: name }); }
     if (was < CLOSE && b.n >= CLOSE) { tell(c, `${name} is now their closest wingmate`); const mate = c.heroes.find(q => q.id === key), keys = mate ? teachable(c, mate) : []; if (mate && keys.length) (c.picks ??= []).push({ kind: 'teach', hero: mate.id, keys }); } // a closest wingmate can learn one of their talents
   }
 
@@ -409,6 +453,7 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
 
   // the great battles of the war
   if (m.story) { const which = ['first', 'second', 'last'][Math.min(2, m.story - 1)]; tell(c, `The ${which} great battle of the war was ${res.outcome === 'win' ? 'won' : 'lost'}`); }
+  turnCheck(c, res);
 }
 
 /**
@@ -440,7 +485,7 @@ export function succeed(c: Campaign): Lead | undefined {
   for (const k of Object.keys(gifts)) gainTalent(c, k, true);
   c.picks = (c.picks ?? []).filter(p => p.kind !== 'teach'); // what the dead could have taught went with them
   s.starXP = Math.max(s.starXP ?? 0, 0);
-  tell(c, `Took up the fight after ${old.name}`); tell(c, `${old.name} was their ${rel}`); tell(c, `Joined ${s.name} squad as a recruit pilot`);
+  tell(c, `Took up the fight after ${old.name}`); tell(c, `${old.name} was their ${rel}`); tell(c, `Joined ${s.name} squad as a recruit pilot`); voice(c, 'life.successor', { friend: old.name, squad: s.name });
   return c.lead;
 }
 /** A squad pilot's promotion: the main character gets their suit, and what their talent promised. */
@@ -451,7 +496,7 @@ export function leadPromoted(c: Campaign, h: Hero) {
   const born = c.meta?.stat ?? 0, cap = statCap(h.pilot, c); // bought between runs: every stat higher from the first day in a suit
   if (born) for (const k of Object.keys(h.pilot.stats) as (keyof Hero['pilot']['stats'])[]) h.pilot.stats[k] = Math.min(Math.max(cap, h.pilot.stats[k]), h.pilot.stats[k] + born);
   h.history.push(`Week ${c.week}: the army's main character earned a custom suit`);
-  tell(c, `Earned a custom suit and the rank of Ace: a ${LINEAGES[h.suit.lineage].n} frame`);
+  tell(c, `Earned a custom suit and the rank of Ace: a ${LINEAGES[h.suit.lineage].n} frame`); voice(c, 'life.promoted', { frame: LINEAGES[h.suit.lineage].n });
   if (L.suit && L.heirOf) { tell(c, `It is the successor to the machine of ${L.heirOf}`); delete L.suit; }
 }
 /** The name their story is filed under, from how they fought and what it cost. */

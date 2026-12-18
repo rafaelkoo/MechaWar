@@ -38,7 +38,8 @@ export interface Picked { id: string; text: string }
  * `mark` records it as used now (leave it off for a line that is only being offered, like a mission's reason on the board).
  */
 export function pickLine(c: Campaign, sec: string, ctx: Record<string, string | undefined>, vars: Record<string, string | undefined>, r: RNG, opt: { mark?: boolean; avoid?: Iterable<string> } = {}): Picked | null {
-  const s = storyOf(c), all = fits(sec, ctx); if (!all.length) return null;
+  const s = storyOf(c), have = (l: Line) => [...l.en.matchAll(/\{(\w+)\}/g)].every(([, k]) => k === 'ours' || k === 'foe' || vars[k] !== undefined);
+  const all = fits(sec, ctx).filter(have); if (!all.length) return null; // a line that names someone who is not there is left out
   const avoid = new Set([...s.used, ...(opt.avoid ?? [])]);
   const fresh = all.filter(l => !avoid.has(l.id));
   const pool = fresh.length ? fresh : all;

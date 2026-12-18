@@ -1,6 +1,6 @@
 // Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
 import { TRAIT_ROLL, traitCount, HERO_MELEE, SQ_GEN_MAX, BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
-import { NATURES, Nature, leadPromoted, tell } from './life';
+import { NATURES, Nature, leadPromoted, tell, voice } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
 import { sqTop, gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec, suitTraits, startShip } from './state';
 
@@ -127,6 +127,7 @@ export function prisoner(c: Campaign, idx: number, how: 'join' | 'free' | 'hand'
     if (how === 'free') { R.mercy += 2; h.pilot.injured = 3; h.history.push(`Week ${c.week}: surrendered and was let go`); c.rivals.push(h); tell(c, `Let ${name} go after they surrendered`); }
     else tell(c, `Handed ${name} over after they surrendered`);
   }
+  voice(c, 'life.prisoner', { enemy: name }, { choice: how === 'join' ? 'recruit' : how === 'free' ? 'release' : 'handover' });
   return '';
 }
 /** Gen 8+: draw the suit's traits again, for money, once a week (once after each mission). */

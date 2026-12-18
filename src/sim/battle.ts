@@ -30,7 +30,7 @@ export interface Unit {
   x: number; y: number; fx: number; fy: number; tx: number; ty: number; tfx: number; tfy: number; ax: number; ay: number;
   rad: number; speed: number; boost: number; moving: boolean; wp: WInst[]; arm: number; tier: number; mob: number; st: Stats; rank: number;
   attMod: number; defMod: number; hp: number; max: number; suits: SuitRT[];
-  morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean; evade: number; fate: number; flee: boolean; downBy?: Side; /** The main character's talents in battle. */ tal?: Tal; legsCut?: boolean; /** Where they aim, part hits taken and parts broken (aces), surrendered or blown up. */ intent: Intent; fanatic: boolean; phit: Record<string, number>; broke: Set<string>; surr: boolean; blew: boolean; /** Gen 8+ suit traits. */ trt?: Set<string>;
+  morale: number; routing: boolean; routs: number; rallyT: number; gone: boolean; dead: boolean; kia: boolean; ejected: boolean; crashed: boolean; injured: boolean; eliteKia: boolean; evade: number; fate: number; flee: boolean; downBy?: Side; /** The main character's talents in battle. */ tal?: Tal; legsCut?: boolean; /** Where they aim, part hits taken and parts broken (aces), surrendered or blown up. */ intent: Intent; fanatic: boolean; /** Cuts the fuse of whatever it disables (the main character on the fuse-cutter's path), and who last broke a part of this unit. */ defuse?: boolean; brokeBy?: string; phit: Record<string, number>; broke: Set<string>; surr: boolean; blew: boolean; /** Gen 8+ suit traits. */ trt?: Set<string>;
   focus: number; maxF: number; heat: number; hot: boolean; state: 'idle' | 'returning' | 'docked'; held: boolean; emergency: boolean; dockT: number; waitT: number; burnT: number; wx: number; wy: number; wgx: number; wgy: number; wT: number;
   order: { k: 'attack'; t: Unit } | null; target: Unit | null; fireT: Unit | null; chase: { t: Unit; minD: number; minT: number } | null;
   ai: boolean; aggr: number; pursuit: Pursuit; resup: boolean; withdraw: boolean; pulled: boolean; lockB: number; locked: Unit[]; lockT: number; shieldHp: number; shieldMax: number; shieldAll: boolean; guard: Unit | null; guardT: number; guardCd: number; gen: number; xp0: number; max0: number; suitHp: number; grow: Stats; ups: StatKey[]; spot: { x: number; y: number; tid: number; until: number } | null;
@@ -59,6 +59,7 @@ export interface BattleSetup {
   /** The Legends' Arena: aces only, no ships; decided on health left when time runs out. */ arena?: boolean;
 }
 export interface Battle {
+  /** A disabled enemy that blew itself up and hit one of your units: the moment of the main character's one big turn. */ turn?: { by: string; enemy: string; hit: string };
   t: number; nid: number; rng: RNG; U: Unit[]; byId: Map<number, Unit>; FX: Fx[]; fx: boolean; terr: Terrain; type: MType; phase: 'deploy' | 'fight';
   over: { outcome: BattleResult['outcome']; why: string } | null; stance: Stance[]; cmdAI: boolean[]; smart: boolean[]; cmdT: number; visT: number;
   /** The swarm battle: seconds at the core so far, waves sent, when the next comes, the ace the AI sends in. */ swarm?: { prog: number; wave: number; next: number; by: string; told: boolean; downed: number; open: boolean; turned: string[]; spent: string[]; cnt: number; str: number; openAt: number };
@@ -131,7 +132,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
     rival: d.rival, over: d.over ?? 0, evade: d.evade ?? 0, fate: d.fate ?? 0, flee: !!d.flee, col: d.col, aura: d.aura ? RULES.auraBase + st.co * RULES.auraPer : 0, cap: 1, xp0: d.xp ?? RANK_XP[d.rank], max0: sp.hp, grow: d.grow ? { ...d.grow } : newGrow() });
   u.focus = u.maxF;
   u.hands = sp.hands ?? 2;
-  u.intent = d.intent ?? 'any'; u.fanatic = !!d.fanatic;
+  u.intent = d.intent ?? 'any'; u.fanatic = !!d.fanatic; u.defuse = !!d.defuse;
   if (sp.traits?.length) { u.trt = new Set(sp.traits); if (u.trt.has('bulwark') && u.shieldMax) { u.shieldHp += 100; u.shieldMax += 100; } if (u.trt.has('psyframe')) u.defMod += 1; }
   if (d.tal) { const t = (u.tal = d.tal); if (t.hp) { u.max *= 1 + t.hp; u.max0 = u.max; u.hp = Math.max(1, u.max * d.hpPct); } if (t.spd) { u.speed *= 1 + t.spd; u.boost *= 1 + t.spd; } }
   { const lin = d.look.split('-')[0], H = sp.weapons.slice(0, u.hands).map(w => WEAPONS[w.id]), gun = H.some(w => !w.melee), big = H.some(w => w.id === 'gsw'), long = H.some(w => !w.melee && w.rng >= 100);
@@ -426,7 +427,7 @@ function helpless(G: Battle, u: Unit) {
   if (u.side === 0) { u.withdraw = true; msg(G, `${u.name} has nothing left to fight with and pulls out`); return; }
   if (u.fanatic) { // takes whoever is close with it
     u.blew = true; if (G.fx) fx(G, { k: 'ring', x: u.x, y: u.y, r: PARTS_HIT.blastR, col: '#f97316', ttl: 1 });
-    for (const o of G.U) if (o !== u && (o.type === 'hero' || o.type === 'sq') && alive(o) && d2(o, u) < PARTS_HIT.blastR) applyDamage(G, o, PARTS_HIT.blast, u, WEAPONS.burst, false);
+    for (const o of G.U) if (o !== u && (o.type === 'hero' || o.type === 'sq') && alive(o) && d2(o, u) < PARTS_HIT.blastR) { applyDamage(G, o, PARTS_HIT.blast, u, WEAPONS.burst, false); if (o.side === 0 && u.brokeBy && u.brokeBy !== o.ref) G.turn ??= { by: u.brokeBy, enemy: u.name, hit: o.name }; }
     msg(G, `${u.name} blew itself up rather than surrender`);
     if (u.type === 'hero') { u.hp = 0; u.dead = true; u.kia = true; } else for (const q of u.suits) q.dead = true;
     return;
@@ -507,7 +508,7 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
       const r = G.rng.next(); let lab: string;
       const aim = a.type === 'hero' || a.type === 'sq' ? a.intent : 'any', part = t.type === 'hero' || t.type === 'sq' ? aimPart(G, a, t, aim) : '';
       if (part === 'cock') { mult *= PARTS_HIT.cock; lab = 'COCKPIT'; if (t.type === 'hero' && G.rng.chance(PARTS_HIT.hurt)) t.injured = true; }
-      else if (part) { mult *= 1.3; lab = breakPart(G, t, part); }
+      else if (part) { mult *= 1.3; t.brokeBy = a.ref; if (a.defuse) t.fanatic = false; lab = breakPart(G, t, part); }
       else if (r < 0.15 && a.rank >= 4 && !opt.weak) { mult *= 2; lab = 'GENERATOR'; if (G.rng.chance(0.4)) t.stunT = 2; }
       else if (r < 0.5) { mult *= 1.5; arm /= 2; lab = 'JOINT'; t.slowT = 6; }
       else if (r < 0.75) { mult *= 1.3; lab = 'HEAD'; t.headT = 10; }
@@ -1518,5 +1519,5 @@ export function result(G: Battle): BattleResult {
       surr: u.surr || undefined, blew: u.blew || undefined, broke: u.broke?.size ? [...u.broke] : undefined, destroyed: u.type === 'hero' && u.dead, kia: u.kia, ejected: u.ejected, crashed: u.crashed, injured: u.injured || u.ejected, fled: u.gone || u.routing, eliteKia: u.eliteKia, rec: u.rec, maxHp: u.max, lastM: u.lastM, kind: u.kind, withdrew: u.withdraw && u.gone && !u.dead, pulled: u.pulled, gone: u.gone, morale: u.morale, gen: u.gen, downBy: u.downBy, rank: u.type === 'sq' ? u.sqRank : u.rank, ups: u.ups, grow: u.grow });
   }
   const lost = (s: Side) => G.U.some(u => u.type === 'ship' && u.side === s && u.hp <= 0), hp = (s: Side) => { const sh = G.U.find(u => u.type === 'ship' && u.side === s); return sh ? clamp(sh.hp / sh.max, 0, 1) : -1; };
-  return { outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)], shipHp: [hp(0), hp(1)], swept: !hasForce(G, 1) };
+  return { turn: G.turn, outcome: G.over?.outcome ?? 'draw', why: G.over?.why ?? '', t: G.t, units, duels: G.duels, banked: G.banked, score: G.score, shipLost: [lost(0), lost(1)], shipHp: [hp(0), hp(1)], swept: !hasForce(G, 1) };
 }

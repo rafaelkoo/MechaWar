@@ -64,14 +64,14 @@ export const WEAPONS: Record<string, Weapon> = {
   mlr: w('mlr', 'Lock-on launcher', 18, 0.25, 2, -2, 90, 30, 4, 'artillery', '#fdba74', 14, 10, 5000, { salvo: 4, lock: true, focus: 2 }),
   drone: w('drone', 'Remote drones', 7, 1.2, 1, 0, 90, Infinity, 0.3, 'rifle', '#a5f3fc', 0, 0, 0, { lock: true, focus: 1, pods: 4 }),
   // Later-generation remote weapons. Blade drones hit hard but must get close; beam drones reach far; the tail blade is one heavy strike at one target.
-  fang: w('fang', 'Blade drones', 13, 1.2, 2, 0, 55, Infinity, 0.3, 'rifle', '#fca5a5', 0, 0, 0, { lock: true, focus: 1, pods: 6 }),
+  fang: w('fang', 'Blade drones', 15, 1.2, 2, 0, 55, Infinity, 0.3, 'rifle', '#fca5a5', 0, 0, 0, { lock: true, focus: 1, pods: 6 }),
   bit: w('bit', 'Beam drones', 10, 1.2, 2, 0, 130, Infinity, 0.3, 'rifle', '#c4b5fd', 0, 0, 0, { lock: true, focus: 1, pods: 6 }),
   // More remote weapons (16 Dec). Names are original; the ideas come from the series' logic.
   wire: w('wire', 'Wired claws', 20, 0.8, 2, 1, 40, Infinity, 0.3, 'rifle', '#fcd34d', 0, 0, 0, { lock: true, focus: 1, pods: 2, snare: 1.5 }),
   burst: w('burst', 'Burst drones', 70, 0.5, 3, 0, 100, 6, 0.5, 'artillery', '#fb923c', 0, 0, 0, { lock: true, focus: 1, pods: 6, spend: true, blast: 12 }),
   volley: w('volley', 'Volley pods', 8, 2, 1, 0, 110, Infinity, 0.3, 'rifle', '#93c5fd', 0, 0, 0, { lock: true, focus: 1, pods: 8, volley: 12 }),
   fin: w('fin', 'Fin pods', 11, 1, 2, 0, 110, Infinity, 0.3, 'rifle', '#f0abfc', 0, 0, 0, { lock: true, focus: 1, pods: 6 }),
-  sword: w('sword', 'Sword pods', 22, 1, 2, 2, 70, Infinity, 0.4, 'rifle', '#86efac', 0, 0, 0, { lock: true, focus: 1, pods: 6, ap: 2 }),
+  sword: w('sword', 'Sword pods', 25, 1, 2, 2, 70, Infinity, 0.4, 'rifle', '#86efac', 0, 0, 0, { lock: true, focus: 1, pods: 6, ap: 2 }),
   lbc: w('lbc', 'Long beam cannon', 80, 0.12, 2, 2, 260, 12, 6, 'sniper', '#e0f2fe', 22, 18, 30000, { pierce: 8 }),
   tail: w('tail', 'Tail blade', 34, 0.6, 3, 0, 45, Infinity, 0.3, 'rifle', '#fcd34d', 0, 0, 0),
   art: w('art', 'Artillery cannon', 50, 0.2, 0, -4, 120, 30, 5, 'artillery', '#fb923c', 26, 4, 5000, { min: 40, blast: 10, indirect: true }),
@@ -114,6 +114,8 @@ export const HERO_MELEE = ['knife', 'saber', 'axe', 'claw', 'gsw'];
 /** A shooter kites a blade: it boosts away facing it, guns firing, from `near` metres, and draws the knife only within the blade's reach + `caught`. A blade pilot boosts after a target that runs. */
 export const KITE = { near: 60, caught: 4, step: 70 };
 export const HANDS = { swap: 0.6, heavy: 1.2 };
+/** Blade pods in flight: speed (m/s), how close a pass must come to land its blows, and how far each new pass turns (radians). */
+export const BLADE = { speed: 260, hit: 7, turn: 2.2 };
 /**
  * Suit traits: from Gen 8 a custom suit has one of its own, Gen 9 two, Gen 10 three (`GEN - 7`). Original names; the ideas come from how the series tunes its late machines.
  * They can be drawn again for money, once a week (once after each mission): `TRAIT_ROLL` × (gen − 7).

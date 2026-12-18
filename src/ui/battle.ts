@@ -5,7 +5,7 @@ import { setNames, tr } from './i18n';
 const STYLE_NAME: Record<Style, string> = { shooter: 'Style: Shooter', gunner: 'Style: Gunner', duelist: 'Style: Duelist', raider: 'Style: Raider', heavy: 'Style: Heavy', caster: 'Style: Remote fighter' };
 import { HUMAN, DT, H, LINEAGES, RULES, SHIP, W, clamp, LIMITER, OVERDRIVE, RESONANCE, AWAKEN, SWARM, SWEEP, INFECT, WEAPONS, MAP, SAT } from '../core/config';
 import type { BattleResult, Pursuit, Stance, Lineage } from '../core/types';
-import { STYLES, type Style, Battle, Prompt, Unit, active, alive, beginReturn, chargeBeam, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip, useMap, useSat } from '../sim/battle';
+import { BLADE_POD, STYLES, type Style, Battle, Prompt, Unit, active, alive, beginReturn, chargeBeam, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip, useMap, useSat } from '../sim/battle';
 import { esc } from './dom';
 import { hangarArt } from './art';
 import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
@@ -187,6 +187,12 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
           if (p.gone) continue; const w = WEAPONS[p.w], col = w?.col ?? '#a5f3fc';
           if (p.w === 'wire') { cx.strokeStyle = col; cx.lineWidth = 0.5 * lw; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(p.x, p.y); cx.stroke(); }
           const s = (p.w === 'sword' || p.w === 'fin' ? 3.6 : 2.8) * Math.max(1, lw * 1.2);
+          if (BLADE_POD.has(p.w) && p.t) { // a blade in flight: a thin sliver along its heading, with a short streak behind
+            const a = p.dir ?? 0, ca = Math.cos(a), sa = Math.sin(a), L = s * 1.6, W = s * 0.45;
+            cx.strokeStyle = col; cx.globalAlpha = 0.45; cx.lineWidth = 0.8 * lw; cx.beginPath(); cx.moveTo(p.x - ca * L * 2.6, p.y - sa * L * 2.6); cx.lineTo(p.x, p.y); cx.stroke(); cx.globalAlpha = 1;
+            cx.fillStyle = col; cx.beginPath(); cx.moveTo(p.x + ca * L, p.y + sa * L); cx.lineTo(p.x - sa * W, p.y + ca * W); cx.lineTo(p.x - ca * L * 0.7, p.y - sa * L * 0.7); cx.lineTo(p.x + sa * W, p.y - ca * W); cx.closePath(); cx.fill();
+            continue;
+          }
           cx.fillStyle = col; cx.beginPath(); cx.moveTo(p.x, p.y - s); cx.lineTo(p.x + s * 0.6, p.y); cx.lineTo(p.x, p.y + s); cx.lineTo(p.x - s * 0.6, p.y); cx.closePath(); cx.fill();
         }
         if (u.satT > 0) { const k = 1 - u.satT / SAT.charge, dx = Math.cos(u.satAng), dy = Math.sin(u.satAng); cx.strokeStyle = `rgba(224,242,254,${0.2 + 0.6 * k})`; cx.lineWidth = (SAT.width * 0.15 + SAT.width * 0.35 * k); cx.setLineDash([6 * lw, 6 * lw]); cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(u.x + dx * SAT.range, u.y + dy * SAT.range); cx.stroke(); cx.setLineDash([]); }

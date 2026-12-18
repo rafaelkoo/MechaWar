@@ -49,6 +49,8 @@ const RELS = Object.keys(REL).join('|');
 const FOE = (n: string) => (n === 'your army' ? '你的部隊' : ` ${n} `);
 export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => string][] = [
   [/^Build ([0-9a-f]{6,}|dev)$/, m => `建置 ${m[1]}`],
+  [/^Became (.+)'s student and learned (.+) \(level (\d+)\)$/, (m, t) => `拜 ${m[1]} 為師，學會「${t(m[2])}」（第 ${m[3]} 級）`], // story lines written before v0.0.039
+  [/^It is the successor to (.+)'s machine$/, m => `這是 ${m[1]} 那部機體的後繼機`],
   [/^(.+), the (brother|sister|old wingmate|student|mentor|childhood friend) of (.+?), has sworn revenge on (.+) and taken the field\.$/, m => `${m[3]} 的${REL[m[2]]} ${m[1]} 誓言向${FOE(m[4])}復仇，已經投入戰場。`],
   [/^Avenging (.+?), their (brother|sister|old wingmate|student|mentor|childhood friend), killed in week (\d+) by (.+)\.$/, m => `為${REL[m[2]]} ${m[1]} 復仇。${m[1]} 於第 ${m[3]} 週被${FOE(m[4])}擊殺。`],
   [/^took up arms after (.+) was killed by (.+)$/, m => `${m[1]} 被${FOE(m[2])}擊殺後投身戰場`],
@@ -111,6 +113,16 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  'Became the student of @': '拜 @ 為師',
+  'Became the student of @ @': '拜 @ @ 為師',
+  'Learned from their teacher @ @ (level #)': '向老師 @ @ 學會（第 # 級）',
+  'It is the successor to the machine of @ @': '這是 @ @ 那部機體的後繼機',
+  'Their squad was wiped out.': '他們的小隊全滅。',
+  'Learned from their teacher @ (level #)': '向老師 @ 學會（第 # 級）',
+  'It is the successor to the machine of @': '這是 @ 那部機體的後繼機',
+  'The third great battle of the war was won': '第三場大戰勝利',
+  'The third great battle of the war was lost': '第三場大戰失敗',
+  'Fused talents · #/# found': '融合天賦 · 已發現 #/#',
   'Wiped out. Your main character walked away, so their Road to Ace is kept': '全滅。你的主角安全離開，所以王牌之路進度保留',
   'New fused talent: All-round ace': '新融合天賦：全能王牌',
   'New fused talent: Awakened instinct': '新融合天賦：本能覺醒',

@@ -1697,3 +1697,73 @@
 - id: bv-heart-01 | nature: heart | path: disarm
   en: Despite aiming purely for the thrusters, the enemy core ruptured anyway. {name} gripped the controls tight, haunted by how thin the line between sparing and killing really is.
   zh: 明明只瞄準推進器開火，敵機核心卻依然失控炸裂。{name}緊握操縱桿，深刻體會到留手與奪命之間的界線究竟有多薄弱。
+
+---
+
+## turn.foreshadow
+- id: trn-fs-01 | lean: any
+  en: "[Intel Note]: Recovered {foe} logistics memos show frontline mass-produced frames are now being fitted with mandatory reactor scuttle charges to prevent capture."
+  zh: "［情報備忘］：截獲的{foe}後勤備忘錄顯示，前線量產機近期已被強制加裝反應爐自毀引信，嚴防機體落入敵手。"
+- id: trn-fs-02 | lean: any
+  en: "[Hangar Rumour]: Mechanics found a live dead-man switch wired under a captured {foe} seat—their officers are telling rookies never to come back in a disabled frame."
+  zh: "［機庫傳聞］：整備員在俘獲的{foe}駕駛座下方拆出連動自爆開關——對方軍官正要求新兵絕不准駕駛失去戰力的機體活著回來。"
+- id: trn-fs-03 | lean: mercy
+  en: "[Recovered Enemy Comms]: 'Don't trust their ceasefire broadcasts—HQ locked the ejection hatches on half the vanguard so nobody can surrender.'"
+  zh: "［截獲敵軍通訊］：「別信對面的勸降廣播——司令部鎖死了先鋒半數機體的彈射艙門，誰也別想投降。」"
+- id: trn-fs-04 | lean: any
+  en: A veteran squad leader warned {name} in the mess hall: "If you leave an enemy frame breathing out there, watch your step walking past the wreck."
+  zh: 一名老練小隊長在食堂提醒{name}：「如果你在場上留了敵機一命，從殘骸旁邊經過時千萬要小心。」
+
+## squad.grunts
+- id: grt-01 | result: win
+  en: "[Deck Log — {squad}]: A seventeen-year-old replacement pilot spent twenty minutes asking why their cockpit console still had someone else's tally marks scratched beside the throttle."
+  zh: "［甲板日誌——{squad}］：一名十七歲的新補入機師花了二十分鐘問整備員，為什麼駕駛艙節流閥旁還刻著上一任駕駛員的記號。"
+- id: grt-02 | result: win
+  en: "[Deck Log — {squad}]: Two line pilots shared cold rations on an ammo crate, arguing over whether this contract would finally pay off the farm debt back home."
+  zh: "［甲板日誌——{squad}］：兩名普通機師坐在彈藥箱上分吃冷口糧，爭論這份合約的酬金究竟夠不夠還清家鄉的農地債務。"
+- id: grt-03 | result: lose
+  en: "[Deck Log — {squad}]: Mechanics quietly painted over a rookie's nickname on Bay 4's locker door before the next batch of replacements arrived."
+  zh: "［甲板日誌——{squad}］：整備班在下一批補充兵報到前，安靜地把四號機庫門上那名陣亡新兵的綽號塗掉。"
+- id: grt-04 | result: any
+  en: "[Deck Log — {squad}]: The crew chief bolted a lucky brass washer onto Unit 03's canopy—nobody laughed, because Unit 03 has brought three different pilots home."
+  zh: "［甲板日誌——{squad}］：整備長把一枚幸運黃銅墊片鎖在三號機座艙框上——沒人敢笑，因為這部機已經先後帶回三名不同機師。"
+- id: grt-05 | result: any
+  en: "[Deck Log — {squad}]: Before launch, a sergeant checked every rookie's harness by hand: 'Don't try to be an ace today. Just stay inside the command aura and come back.'"
+  zh: "［甲板日誌——{squad}］：出擊前，士官親手替每個新兵扣緊安全帶：「今天別想著當王牌，待在指揮範圍內活著回來就好。」"
+- id: grt-06 | result: win
+  en: "[Deck Log — {squad}]: Someone hung a faded family photo inside the ready room; half the squad tapped it on their way to the catapult."
+  zh: "［甲板日誌——{squad}］：不知誰在待機室牆上掛了張褪色的全家福；半數小隊成員走向彈射架前都會伸手輕碰一下。"
+
+## life.machinelegacy
+- id: mlg-01
+  en: Stepping into {frame}, {name} noticed the left rudder pedal was worn smooth—the exact habit of the predecessor who used to fly this hull.
+  zh: 坐進{frame}駕駛艙時，{name}發現左腳舵踏板被磨得發亮——那是上一任主人習慣向左側急閃留下的痕跡。
+- id: mlg-02
+  en: The chief mechanic tapped {frame}'s chest plate: "Same reactor core, new paint. The old pilot brought it home through twelve battles—don't break the streak."
+  zh: 整備長輕拍{frame}胸甲：「同一顆反應爐核心，換了新塗裝而已。上一任機師駕著它撐過十二場硬仗——別斷了這份運氣。」
+- id: mlg-03
+  en: Hidden behind the diagnostic panel of {frame}, {name} found a scratched callsign and a single line: 'Keep the squad alive.'
+  zh: 在{frame}檢修面板後方，{name}發現一行用螺絲起子刻下的舊呼號與一句話：「保護好小隊。」
+- id: mlg-04
+  en: The custom {frame} answered {name}'s hands almost before they moved—as if decades of combat memory were still stored in the control bus.
+  zh: 這部專用{frame}幾乎在{name}動手前便已回應——彷彿上一代機師的戰鬥記憶仍殘留在操縱迴路裡。
+
+## villain.doubt
+- id: vil-dbt-av-01 | arch: avenger | lean: mercy
+  en: "{villain} hesitated a half-second when {name} shielded a disabled rookie—'Why are you protecting people who aren't even yours? That wasn't the monster I heard about.'"
+  zh: 見{name}居然替失去戰力的新兵擋下流彈，{villain}慢了半拍：「你為什麼要護著不相干的人？這跟傳聞裡那個怪物不一樣。」"
+- id: vil-dbt-av-02 | arch: avenger | lean: mercy
+  en: "Seeing prisoners returned alive shook {villain} on open comms: 'Don't mess with my head, {name}... I don't know how to fight you if you aren't what I hated.'"
+  zh: 看見俘虜真的活著被送回陣營，{villain}在頻道裡聲音微微動搖：「別動搖我，{name}……如果你不是我恨的那種人，我該怎麼跟你打下去？」"
+- id: vil-dbt-zl-01 | arch: zealot | lean: mercy
+  en: "{villain} watched {ours} pull back instead of shelling a surrendered depot: 'Wait... our own generals ordered that bombardment, and a mercenary stopped it?'"
+  zh: {villain}親眼看見{ours}沒有砲轟已經投降的補給站：「等等……下令無差別轟炸的是我們自己的將軍，反而是一個傭兵停了火？」"
+- id: vil-dbt-zl-02 | arch: zealot | lean: any
+  en: "Half {villain}'s wingmates deserted for {ours} after learning their rations were sold by {foe} officers—leaving {villain} staring at an empty radar screen."
+  zh: 得知軍糧被{foe}軍官私吞倒賣後，{villain}半數僚機倒戈投奔{ours}——只留他一人呆望著空蕩蕩的雷達。"
+- id: vil-dbt-mr-01 | arch: mirror | lean: mercy
+  en: "{villain} watched {name} disarm three frames without a single kill: 'Mercy at Mach speed... maybe I've been measuring strength with the wrong ruler.'"
+  zh: 看著{name}在高速機動中連續癱瘓三部機體卻無一人陣亡，{villain}低聲自語：「高速戰場上的不殺之技……也許我一直用錯了衡量強弱的尺。」"
+- id: vil-dbt-mr-02 | arch: mirror | lean: any
+  en: "'Both our bosses want us dead before the ceasefire, {name},' {villain} murmured over a private band. 'Funny—the only honest thing left in this war is our duel.'"
+  zh: 「停火前兩邊的高層都想我們死乾淨，{name}。」{villain}切入私人頻道低笑：「真諷刺——整場戰爭裡唯一誠實的，只剩我們的對決了。」"

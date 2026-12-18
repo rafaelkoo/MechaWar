@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { SUIT_TRAITS, TRAIT_KEYS, traitCount, PILOT_CAP, SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
+import { WRES, SUIT_TRAITS, TRAIT_KEYS, traitCount, PILOT_CAP, SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
 import { SQUAD_STAT_CAP, newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -145,6 +145,7 @@ export function itemName(id: string): string {
   if (id.startsWith('proto_')) return `Prototype frame — ${LINEAGES[id.slice(6) as Lineage].n} Gen 2`;
   if (id.startsWith('bp_')) return BACKPACKS[id.slice(3)].n;
   if (id.startsWith('w_')) { const [, w, t] = id.split('_'); return `${WEAPONS[w].n} Mk ${'I'.repeat(+t)}`; }
+  if (id.startsWith('wp_')) return `${WEAPONS[id.slice(3)].n} parts`;
   const m = /^(head|gen|legs)(\d)$/.exec(id);
   if (m) return `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[m[1] as 'head']} Mk ${'I'.repeat(+m[2])}`;
   return id;
@@ -153,12 +154,15 @@ export function itemPrice(id: string): number {
   if (id === 'spare') return 800;
   if (id.startsWith('proto_')) return 30000;
   if (id.startsWith('bp_')) return BACKPACKS[id.slice(3)].price;
-  if (id.startsWith('w_')) { const [, w, t] = id.split('_'); return Math.round(WEAPONS[w].price * WEAPON_TIER[+t]!.price); }
+  if (id.startsWith('w_')) { const [, w, t] = id.split('_'); return Math.round(Math.max(WEAPONS[w].price, 2000) * WEAPON_TIER[+t]!.price); } // a knife Mk II is still worth something
+  if (id.startsWith('wp_')) return WRES.pay / ECON.sell;
   const m = /^(head|gen|legs)(\d)$/.exec(id);
   return m ? PARTS[m[1] as 'head'][+m[2]]!.price : 0;
 }
 export const give = (c: Campaign, id: string, n = 1) => { c.inv[id] = (c.inv[id] || 0) + n; if (c.inv[id] <= 0) delete c.inv[id]; };
 export const has = (c: Campaign, id: string) => (c.inv[id] || 0) > 0;
+/** How far the shop has researched a weapon: 0, or the best Mk it sells every week (2 or 3). */
+export const wresLevel = (c: Campaign, w: string) => { const n = c.wres?.[w] ?? 0; return n >= WRES.mk3 ? 3 : n >= WRES.mk2 ? 2 : 0; };
 
 /* ---------- saving ---------- */
 const KEY = 'mechawar.save.1';

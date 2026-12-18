@@ -113,6 +113,16 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  "~ parts": '~零件',
+  "Found: ~ parts ×#": '找到：~零件 ×#',
+  "Weapon research": '武器研究',
+  "Weapon parts come from enemy suits destroyed in a won battle.": '武器零件來自勝利戰鬥中擊毀的敵機。',
+  "Sold to the shop's workshop, they pay # each and teach it to make that weapon better: # parts and its ~ is on sale every week, # and ~ too.": '賣給商店的工房，每件 #，同時讓工房研究更好的版本：賣滿 # 件，該武器的~每週都有得賣；賣滿 # 件，~都有。',
+  "What it learns stays for every run after, and researched weapons turn up whole after battles more often.": '研究成果之後每一局都保留，研究過的武器在戰後也更常完整掉落。',
+  "~ on sale": '~有售',
+  "~ and ~ on sale": '~和~有售',
+  "Sell #": '賣出 #',
+  "Sell # — #": '賣出 # 件 — #',
   'One-hand grip': '單手握持',
   'Two-handed weapons are held in one hand, so the other hand stays free.': '單手就能拿雙手武器，另一隻手仍然空出來。',
   'Long-barrel tuning': '長管調校',

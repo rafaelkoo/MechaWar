@@ -2,9 +2,9 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.041';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.042';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
-import { SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
+import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { fixHands, handTied, rollTraits, restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, FUSED, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
@@ -427,7 +427,7 @@ function factory(c: Campaign): string {
       <p class="small dim">Upkeep ${money(shipUpkeep(c))} a week: every Mk above the first adds ${money(SHIP_RULES.upkeep)}. Speed ${sp.speed} m/s.</p>`;
   }
   else if (cur === 'shop') d = `<div class="lbl">This week's stock</div>${c.shop.map(q => lrow(thumb(q.id) + esc(itemName(q.id)), '', `<b class="price">${money(itemPrice(q.id))}</b>${btn('buy', q.id, 'Buy')}`)).join('') || '<p class="dim">Sold out until next week.</p>'}<p class="small dim">Parts are fitted in the Hangar.</p>`;
-  else if (cur === 'store') d = `${capturedPanel(c)}<div class="lbl">In store</div>${inv.map(k => lrow(thumb(k) + esc(itemName(k)), `×${c.inv[k]} owned`, btn('sell', k, `Sell one — ${money(itemPrice(k) * ECON.sell)}`))).join('') || '<p class="dim">Empty.</p>'}`;
+  else if (cur === 'store') d = `${capturedPanel(c)}${workshopPanel(c, lrow, thumb)}<div class="lbl">In store</div>${inv.filter(k => !k.startsWith('wp_')).map(k => lrow(thumb(k) + esc(itemName(k)), `×${c.inv[k]} owned`, btn('sell', k, `Sell one — ${money(itemPrice(k) * ECON.sell)}`))).join('') || '<p class="dim">Empty.</p>'}`;
   else d = `<div class="lbl">Headquarters</div><p>Level ${c.hq}: ${c.hq} ${c.hq > 1 ? 'aces' : 'ace'} can fly in one mission. You can keep as many aces as you like. ${c.hq < ECON.hqMax ? btn('hq', '', `Upgrade — ${money(hqCost(c))}`) : 'Top level.'}</p><div class="lbl">Flagship blueprints</div><p>${c.blueprints.length ? `Owned: ${c.blueprints.map(l => tag(LINEAGES[l].n + ' Gen 3', 'y')).join('')}<br>` : ''}
     ${c.bpOffer ? `On offer: <b>${LINEAGES[c.bpOffer].n} Gen 3 blueprint</b> — ${money(ECON.blueprint)}. Once owned, the factory can build that flagship for an ace (Hangar). ${btn('bp', '', 'Buy blueprint')}` : c.week < 6 ? '<span class="dim">No one is selling flagship blueprints yet. Check back from week 6.</span>' : '<span class="dim">Nothing on offer.</span>'}</p>`;
   return `<div class="scr-title">Factory &amp; shop<small>Funds ${money(c.funds)}</small></div><div class="duo"><div class="ulist">${secs.map(q => `<button class="mrow ${q[0] === cur ? 'sel' : ''}" data-a="fsel" data-v="${q[0]}"><i>▸</i><span>${q[1]}</span><em>${q[2]}</em></button>`).join('')}</div><div class="pan det">${d}</div></div>`;
@@ -552,6 +552,14 @@ function brief(c: Campaign, m: Mission): string {
       ${fieldPreview(genTerrain(m.seed, m.type === 'scrap')).replace('class="field"', 'class="field big"')}<p class="small dim">Your ship starts on the left, the enemy on the right.</p>
       <div class="lbl">Objective</div><p>${esc(m.desc)}</p>${storyBox(c, m)}<div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}${thirdAlert(c, m)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
+}
+/** Weapon parts from the wrecks, sold to the shop's workshop: enough of one weapon and its Mk II, then Mk III, is on sale every week, in every run after. */
+function workshopPanel(c: Campaign, lrow: (a: string, b: string, cc: string) => string, thumb: (k: string) => string): string {
+  const parts = Object.keys(c.inv).filter(k => k.startsWith('wp_')), done = Object.keys(c.wres ?? {}).filter(w => !parts.includes('wp_' + w));
+  if (!parts.length && !done.length) return '';
+  const prog = (w: string) => { const n = c.wres?.[w] ?? 0; return n >= WRES.mk3 ? 'Mk II and Mk III on sale' : n >= WRES.mk2 ? `Mk II on sale · Mk III ${n}/${WRES.mk3}` : `Mk II ${n}/${WRES.mk2}`; };
+  return `<div class="lbl">Weapon research</div><p class="small dim">Weapon parts come from enemy suits destroyed in a won battle. Sold to the shop's workshop, they pay ${money(WRES.pay)} each and teach it to make that weapon better: ${WRES.mk2} parts and its Mk II is on sale every week, ${WRES.mk3} and Mk III too. What it learns stays for every run after, and researched weapons turn up whole after battles more often.</p>
+    ${parts.map(k => { const w = k.slice(3), n = c.inv[k]; return lrow(thumb(`w_${w}_1`) + esc(itemName(k)), `×${n} · ${prog(w)}`, btn('sellwp', w, `Sell ${n} — ${money(n * WRES.pay)}`)); }).join('')}${done.map(w => lrow(thumb(`w_${w}_1`) + esc(WEAPONS[w]?.n ?? w), prog(w), '')).join('')}`;
 }
 /** Gen 8+ suit traits in the Hangar, with the weekly paid redraw. */
 function traitBox(c: Campaign, h: Hero): string {
@@ -752,6 +760,7 @@ function act(a: string, v: string) {
     const [id, arg] = v.split(':'), h = c.heroes.find(x => x.id === id), s = c.squads.find(x => x.id === v);
     let e = '';
     if (a === 'rolltraits' && h) e = rollTraits(c, h);
+    else if (a === 'sellwp') { const n = c.inv['wp_' + v] ?? 0; if (n) { c.inv['wp_' + v] = 0; delete c.inv['wp_' + v]; c.funds += n * WRES.pay; (c.wres ??= {})[v] = (c.wres[v] ?? 0) + n; const mt = loadMeta(); (mt.wres ??= {})[v] = Math.max(mt.wres[v] ?? 0, c.wres[v]); saveMeta(mt); } }
     else if (a === 'refill' && s) e = refill(c, s);
     else if (a === 'refillall') { for (const q of c.squads) if (q.suits < 5) e = refill(c, q) || e; }
     else if (a === 'disband') e = disband(c, v);
@@ -804,7 +813,7 @@ let lastView = '';
 function render() {
   hideTip();
   if (S.screen === 'battle') return;
-  if (S.c) { settle(S.c); fixHands(S.c); announceFusions(S.c); }
+  if (S.c) { settle(S.c); fixHands(S.c); announceFusions(S.c); if (!S.c.wres) { const mw = loadMeta().wres ?? {}; S.c.wres = { ...mw }; } }
   if (S.screen === 'menu' || !S.c) prepHeir();
   setNames([...LEGENDS.map(l => l.name), ...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0, view = [S.screen, S.tab, S.menu, S.fsel, S.lsel].join('|');

@@ -1,11 +1,11 @@
 // What a finished battle does to the campaign: pay, XP, ranks, scars and triumphs, rivals, salvage, the week turning over.
-import { TYPE, CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
+import { WEAPONS, HERO_WEAPONS, HERO_MELEE, WRES, TYPE, CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
-import { RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
+import { wresLevel, RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
 export interface UnitLine { /** A wiped-out squad whose Road to Ace was kept: the main character flies in it. */ keep?: boolean; kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
@@ -281,7 +281,11 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     for (const l of res.banked) { const v = got(l); if (l.k === 'cash') loot.push(`Jackpot: a sealed cache worth ${v.toLocaleString()}`); else junk += l.k === 'junk' ? 1 : 0; scrap += v; }
     if (junk) loot.push(`${junk} loads of scrap sold`);
     if (m.type === 'scrap') { c.pity = res.banked.some(l => l.k === 'part' || l.k === 'cash' || l.k === 'proto') ? 0 : c.pity + 0.005; c.scrapStreak++; if (c.scrapStreak >= 3) { c.scrapStreak = 0; c.scrapArea++; } } else c.scrapStreak = 0;
-    if (win && m.type !== 'scrap') {
+    if (win && m.type !== 'scrap') { // weapon parts from the wrecks: the shop's workshop buys them to research better versions
+      const parts: Record<string, number> = {}, drop = (w: string, n: number) => { if (!WEAPONS[w] || !(HERO_WEAPONS.includes(w) || HERO_MELEE.includes(w))) return; const lv = wresLevel(c, w); for (let i = 0; i < n; i++) { if (lv && r.chance(WRES.whole * (lv - 1))) got({ k: 'part', id: `w_${w}_${lv}` }); else parts[w] = (parts[w] ?? 0) + 1; } };
+      for (const u of res.units.filter(x => x.side !== 0 && x.type === 'sq')) { const v = VARIANTS[u.kind as VarKey], lost = 5 - u.suits; if (!v) continue; for (let i = 0; i < lost; i++) if (r.chance(WRES.squad)) drop(v.w[0], 1); }
+      for (const u of res.units.filter(x => x.side !== 0 && x.type === 'hero' && x.destroyed)) { const h = c.rivals.find(q => q.id === u.ref); if (h) for (const w of [h.suit.parts.w1, h.suit.parts.w2, h.suit.parts.wm || 'knife']) if (w) drop(w, WRES.ace); }
+      for (const [w, n] of Object.entries(parts)) { give(c, `wp_${w}`, n); loot.push(`Found: ${itemName(`wp_${w}`)} ×${n}`); }
       for (let i = Math.floor(enemyDown / 15); i > 0; i--) got({ k: 'spare' });
       for (const u of res.units.filter(x => x.side !== 0 && x.type === 'hero' && x.destroyed)) {
         const h = c.rivals.find(q => q.id === u.ref); if (!h || !r.chance(h.third ? 1 : 0.5)) continue; // a third-force machine always leaves its weapon behind, and it is the best kind

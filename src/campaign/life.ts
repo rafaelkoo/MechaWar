@@ -6,6 +6,7 @@ import type { BattleResult, Campaign, Hero, Lead, Life, Mission, Squad, Tal, Var
 export type { Life } from '../core/types';
 import { pilotName, recordEffects, statCap } from './state';
 import { fits, leanOf, pickLine } from '../story/deck';
+import { missionSpot } from '../ui/screens';
 const fitsLine = (sec: string, ctx: Record<string, string>) => fits(sec, ctx)[0]?.en;
 
 export type Nature = 'fire' | 'ice' | 'heart';
@@ -394,12 +395,13 @@ export function lifeAfter(c: Campaign, m: Mission, res: BattleResult, snap: Life
   const k0 = N.kills;
   N.kills += asAce ? sum(me.rec.kills) : Math.round(sum(me.rec.kills) / 5);
   if (!k0 && N.kills && !L.fell) voice(c, 'life.firstkill');
-  if (L.fell) { tell(c, m.final ? 'Killed in action in the final battle' : 'Killed in action'); return; }
+  if (L.fell) { tell(c, m.final ? 'Killed in action in the final battle' : 'Killed in action'); voice(c, 'ending.died', { sector: missionSpot(c.seed, m.seed).sector }); return; }
+  N.caught = (N.caught ?? 0) + res.units.filter(u => u.side !== 0 && u.surr).length;
 
   // themselves
   if (asAce) {
     if (me.destroyed) { N.downs++; if (N.downs === 1) { tell(c, 'Shot down for the first time. The suit was lost, the pilot was not'); voice(c, 'life.firstdown'); } }
-    for (const id of new Set(me.rec.heroKills)) { const r = c.rivals.find(q => q.id === id); if (r) { tell(c, `Shot down the enemy ace ${r.pilot.name}`); voice(c, 'life.acekill', { enemy: r.pilot.name }); } }
+    for (const id of new Set(me.rec.heroKills)) { const r = c.rivals.find(q => q.id === id); if (r) { N.aces = (N.aces ?? 0) + 1; tell(c, `Shot down the enemy ace ${r.pilot.name}`); voice(c, 'life.acekill', { enemy: r.pilot.name }); } }
     const h = leadHero(c);
     if (h && h.pilot.rank >= 5 && snap.rank < 5) tell(c, 'Became a Legend');
   } else if (me.suits === 0) {
@@ -464,8 +466,8 @@ export function lifeWeek(c: Campaign): string {
   const L = fullLead(c); if (!L || L.end) return '';
   if (L.fell && !c.over) { const heir = succeed(c); return heir ? `${heir.name} takes up the fight after ${L.name}, in ${c.squads.find(q => q.id === heir.squad)?.name ?? 'a'} squad` : ''; }
   if (L.fell) L.end = { week: c.week, how: 'died' };
-  else if (c.over === 'lost') { tell(c, 'Saw the war lost'); L.end = { week: c.week, how: 'lost' }; }
-  else if (c.over === 'won') { tell(c, 'Saw the war won'); L.end = { week: c.week, how: 'won' }; }
+  else if (c.over === 'lost') { tell(c, 'Saw the war lost'); voice(c, 'ending.lose', {}, { path: L.path ? PATH_TAG[L.path] : 'none' }); L.end = { week: c.week, how: 'lost' }; }
+  else if (c.over === 'won') { tell(c, 'Saw the war won'); voice(c, 'ending.win', {}, { path: L.path ? PATH_TAG[L.path] : 'none' }); L.end = { week: c.week, how: 'won' }; }
   return '';
 }
 const KIN = ['brother', 'sister', 'cousin', 'student', 'childhood friend'];
@@ -503,6 +505,13 @@ export function leadPromoted(c: Campaign, h: Hero) {
 export function lifeTitle(c: Campaign): string {
   const L = fullLead(c); if (!L) return '';
   const fx = recordEffects(c), N = L.n!, friends = Object.values(L.bonds!).filter(b => b.n >= FRIEND), gone = friends.filter(b => b.lost).length;
+  const vf = c.story?.vil?.fate, won = L.end?.how === 'won';
+  if (vf === 'killed' && won) return 'The Broken Mirror';
+  if (vf === 'captured' && won) return 'The Merciful Blade';
+  if (L.path === 'disable' && (N.caught ?? 0) >= 15) return 'The Fuse-Cutter';
+  if (L.path === 'kill' && (N.aces ?? 0) >= 5) return 'The Cockpit Ghost';
+  if (won && L.id && !N.downs) return 'The Unbroken';
+  if ((c.record?.met ?? 0) >= 4 && !L.fell && L.end) return 'Third Witness';
   if (!L.id) return 'The Rank and File';
   if (fx.lean === 'blood' && N.kills >= 100) return 'The Reaper';
   if (fx.lean === 'mercy' && fx.mercy >= 3) return 'The One Who Spared';

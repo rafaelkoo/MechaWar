@@ -153,10 +153,12 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     const fallen = [0, 1, 2].map(s => res.units.filter(x => x.side === s && x.type === 'hero' && x.kia).length);
     const leadFlew = !!c.lead && !c.lead.fell && res.units.some(x => x.side === 0 && (x.ref === c.lead!.id || (!c.lead!.id && x.ref === c.lead!.squad))), drillMul = leadFlew ? 1 + gift(c, 'drill') * 0.1 : 1; // Drill sergeant: squads who fly with the main character learn more
     for (const u of res.units.filter(x => x.side === 0)) {
+      const killer = c.lead?.path === 'kill' && !c.lead.fell && u.ref === (c.lead.id || '\0'); // the kill path: the main character's kills pay and teach half as much again
+      if (killer) { u.rec.killXP *= 1.5; u.rec.assistXP *= 1.5; }
       const early = u.withdrew && !u.pulled; // a squad its AI called back on its last suits fought its fight: full XP
       if (early) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
       enemyDown += u.rec.kills[1] + u.rec.kills[2] + u.rec.kills[3];
-      const b = bountyOf(u.rec) + (m.hunt && u.rec.heroKills.includes(m.hunt) ? Math.round(ECON.bounty[4] * (ECON.rivalHuntMul - 1)) : 0); bounty += b;
+      const b = Math.round(bountyOf(u.rec) * (killer ? 1.5 : 1)) + (m.hunt && u.rec.heroKills.includes(m.hunt) ? Math.round(ECON.bounty[4] * (ECON.rivalHuntMul - 1)) : 0); bounty += b;
       if (u.type === 'sq') {
         const s = c.squads.find(q => q.id === u.ref); if (!s) continue;
         // Win and you hold the field: part of what the squad lost is recovered with its crews. Only suits that have to be replaced bring green pilots.
@@ -225,7 +227,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
         const rate = (q: Hero) => q.pilot.rank * 1e6 + q.pilot.xp, top = !c.rivals.some(q => q !== h && q.status === 'active' && rate(q) > rate(h));
         h.status = 'dead'; h.history.push(`Week ${c.week}: killed in action`); riv.push(`${p.name} is dead.`);
         const d = res.duels.find(x => x.lose === h.id && x.kind === 'destroyed'), killer = d ? c.heroes.find(q => q.id === d.win) : undefined;
-        if (c.rivals.filter(q => q.status === 'active' && !q.third === !h.third).length < (h.third ? ECON.thirdMax : 6) && r.chance(Math.min(1, ECON.avenge[top ? 1 : 0] + fx.avenge))) {
+        if (c.rivals.filter(q => q.status === 'active' && !q.third === !h.third).length < (h.third ? ECON.thirdMax : 6) && r.chance(Math.min(1, (ECON.avenge[top ? 1 : 0] + fx.avenge) * (killer && killer.id === c.lead?.id && c.lead.path === 'kill' ? 1.5 : 1)))) {
           const a = avenger(c, h, killer, r); c.rivals.push(a);
           riv.push(`${a.pilot.name}, the ${a.avenges!.rel} of ${p.name}, has sworn revenge on ${killer ? killer.pilot.name : 'your army'} and taken the field.`);
         }
@@ -352,6 +354,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     if (blood) { R.blood += blood; war.push(`Blood +${blood}: ${[`${enemyDown} enemy suits destroyed`, killed ? `${killed} enemy ${killed > 1 ? 'aces' : 'ace'} killed` : ''].filter(Boolean).join(', ')}`); }
     if (mercy) { R.mercy += mercy; war.push(`Mercy +${mercy}: ${[took ? `${took} enemy suits captured` : '', letGo ? `${letGo} enemy ${letGo > 1 ? 'aces' : 'ace'} driven off and left alive` : ''].filter(Boolean).join(', ')}`); }
     if (tf.length) { R.met++; war.push('The third force broke into this battle'); }
+    if (c.lead?.path === 'disable' && !c.lead.fell) { const n = res.units.filter(u => u.side !== 0 && u.surr).length; if (n) { R.mercy += 2 * n; war.push(`${n} enemies gave up alive on the fuse-cutter's path: Mercy +${2 * n}`); } }
     if (hunted) { R.hunted += hunted; war.push(`You shot down ${hunted} of its aces. It will come for you more often`); }
   }
   // The story script: what this battle meant for the war, and the scene after it

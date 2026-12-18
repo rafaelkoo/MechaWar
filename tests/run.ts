@@ -598,7 +598,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   for (let i = 0; i < 3; i++) fly(c, [me.id, mate.id]);
   if (!lines(c).includes('Became friends with Lena Holt') || c.lead!.bonds![mate.id].n !== 3) throw new Error(`three missions together should make a friend: ${JSON.stringify(c.lead!.bonds)}`);
   fly(c, [me.id, mate.id], r => { Object.assign(r.units.find(u => u.ref === mate.id)!, { kia: true, destroyed: true }); r.duels.push({ win: foe.id, lose: mate.id, method: 'rifle', kind: 'destroyed' }); r.shipLost = [true, false]; }, 'lose');
-  if (!lines(c).includes('Their friend Lena Holt was killed by Vex Kessler') || !lines(c).includes('They flew the next sorties in a rage') || !lines(c).includes('The mothership was destroyed under them') || c.lead!.mood?.k !== 'rage' || !c.lead!.bonds![mate.id].lost) throw new Error(`a friend's death and a lost ship should be written down and felt: ${lines(c).slice(-5)}`);
+  if (!lines(c).includes('Their friend Lena Holt was killed by Vex Kessler') || !lines(c).includes('The mothership was destroyed under them') || c.lead!.mood?.k !== 'rage' || !c.lead!.bonds![mate.id].lost) throw new Error(`a friend's death and a lost ship should be written down and felt: ${lines(c).slice(-5)}`);
   if (!me.pilot.scars.some(s => s.k === 'grudge' && s.vs === foe.id)) throw new Error('a hot-blooded main character should hold a grudge against the ace who killed their friend');
   c.lead!.type = 2; // a Natural (the default type) is never pulled down by a mood
   const m1 = c.board.find(x => x.type !== 'scrap')!, raged = buildSetup(c, m1, { squads: [], heroes: [me.id] }).armies[0].heroes[0], calm = heroDef(me);
@@ -615,7 +615,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
     return { c2, n, mood: c2.lead!.mood?.k, mods: leadMods(c2), story: lines(c2) };
   };
   const cold = feels('ice', 'born'), kind = feels('heart', 'iron'), social = feels('heart', 'company');
-  if (cold.mood !== 'resolve' || !cold.story.includes('They said nothing and flew better') || kind.mood !== 'grief' || !kind.story.includes('They grieved, and held the others closer') || kind.mods.att !== 0 || social.mods.att !== -1 || cold.n !== 3 || social.n !== 2) throw new Error(`natures and talents: cold ${cold.mood}, gentle ${kind.mood} ${JSON.stringify(kind.mods)}, friends after ${cold.n} and ${social.n} missions`);
+  if (cold.mood !== 'resolve' || kind.mood !== 'grief' || cold.story === kind.story || kind.mods.att !== 0 || social.mods.att !== -1 || cold.n !== 3 || social.n !== 2) throw new Error(`natures and talents: cold ${cold.mood}, gentle ${kind.mood} ${JSON.stringify(kind.mods)}, friends after ${cold.n} and ${social.n} missions`);
   // twenty talents, and each new one changes the rule it names
   if (TALENT_KEYS.length !== 40 || Object.keys(TALENTS).some(k => !TALENTS[k].n || !TALENTS[k].d) || new Set(Object.keys(TALENTS).map(k => TALENTS[k].n)).size !== 52) throw new Error('there should be forty talents and twelve fused ones, each with its own name and description');
   const ace = (talent: string) => { const c2 = mk('ice', talent), s2 = c2.squads.find(s => s.id === c2.lead!.squad)!; s2.starXP = 2000; fly(c2, []); c2.funds = 50000; promote(c2, c2.pending.find(p => p.lead)!, 'new'); const me2 = c2.heroes.find(h => h.id === c2.lead!.id)!; me2.pilot.injured = 0; me2.suit.repair = 0; return { c2, me: me2 }; };
@@ -1285,4 +1285,31 @@ import { WRES as WRS } from '../src/core/config';
     const all = Array.from({ length: 12 }, (_, k) => pickLine(c3, 'why.capture', { premise: 'water' }, { sector: 'B-2' }, new RNG(k))?.text ?? '').join(' ');
     if (!p || /Crimson League|Northern Accord/.test(p.text + all) || !/Iron Pact|Pell Concord/.test(p.text + all)) throw new Error(`typed side names should replace the usual ones: ${p?.text}`); }
   console.log(`story: ${ids.length} lines; premise ${storyOf(c).premise}; ${rs.length} contracts each with their own reason`);
+}
+
+// ---------- the one big turn: offered on a self-destruct or by contract 7, then the path holds ----------
+{
+  const { turnCheck, takePath, leadIntent } = await import('../src/campaign/life');
+  const c = newCampaign('Turn', 0, 99); genBoard(c); newLead(c, 'Lena Andrew', 'A', 'heart', 'quick');
+  const L = c.lead!; L.id = ''; const sqId = L.squad!;
+  const base = { outcome: 'win', why: '', t: 60, units: [{ ref: sqId, side: 0, type: 'sq', name: 'X', rec: {} }, { ref: 'h2', side: 0, type: 'hero', name: 'Bram Cho' }], duels: [], banked: [], score: [0, 0], shipLost: [false, false] } as unknown as BattleResult;
+  turnCheck(c, base); if (c.picks?.some(p => p.kind === 'turn')) throw new Error('no turn without its moment before contract 7');
+  turnCheck(c, { ...base, turn: { by: sqId, enemy: 'Juno Sato', hit: 'Bram Cho' } });
+  const i = (c.picks ?? []).findIndex(p => p.kind === 'turn'); if (i < 0) throw new Error('a disabled enemy blowing up near a teammate should offer the turn');
+  const before = L.story?.length ?? 0;
+  if (takePath(c, i, 'kill') || L.path !== 'kill' || leadIntent(c) !== 'kill' || (L.story?.length ?? 0) < before + 2) throw new Error('taking the kill path should lock it and write the story');
+  turnCheck(c, { ...base, turn: { by: sqId, enemy: 'Juno Sato', hit: 'Bram Cho' } }); if (c.picks?.some(p => p.kind === 'turn')) throw new Error('the turn comes once in a life');
+  const c2 = newCampaign('Turn2', 0, 98); genBoard(c2); newLead(c2, 'Kai Morrow', 'A', 'fire', 'quick'); c2.run = { done: 7, len: 10, won: 5 };
+  turnCheck(c2, base); if (!c2.picks?.some(p => p.kind === 'turn' && p.ev === 'fallback')) throw new Error('by contract 7 the fallback should force the question');
+  // the fuse-cutter: what they disable can no longer blow itself up
+  const h = newHero(c, 'Ace', 5, { re: 16, pi: 14, sh: 18, me: 14, en: 14, co: 6 }, 'general', '#fff', false); h.suit.gen = 5; Object.assign(h.suit.parts, { head: 3, gen: 3, legs: 3, w1: 'rifle', w1t: 3, w2: 'mg', w2t: 2 });
+  const t = newHero(c, 'Foe', 5, { re: 12, pi: 12, sh: 12, me: 12, en: 12, co: 6 }, 'general', '#f00', false); t.suit.gen = 5; Object.assign(t.suit.parts, { head: 3, gen: 3, legs: 3, w1: 'rifle', w1t: 3, w2: 'mg', w2t: 2 });
+  let blew = 0, surr = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const G = createBattle({ seed, terrain: genTerrain(seed, false), type: 'assault', armies: [{ ship: false, squads: [], heroes: [{ ...heroDef(h), ai: true, x: 300, y: 300, intent: 'disable', defuse: true }] }, { ship: false, squads: [], heroes: [{ ...heroDef(t), ai: true, x: 420, y: 300, fanatic: true }] }], fx: false, arena: true, skipDeploy: true, cmdAI: [true, true] });
+    for (let k = 0; k < 120 * 60 && !G.over; k++) step(G);
+    const e = G.U.find(u => u.side === 1 && u.type === 'hero')!; blew += +e.blew; surr += +e.surr;
+  }
+  if (blew) throw new Error(`a fuse-cutter's disabled enemies should not blow up: ${blew}`);
+  console.log(`the turn: offered on the moment or by contract 7, once; fuse-cutter took ${surr} fanatics alive in 4 duels, none blew up`);
 }

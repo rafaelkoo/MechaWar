@@ -113,6 +113,7 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  '# pts': '# 點',
   'Became the student of @': '拜 @ 為師',
   'Became the student of @ @': '拜 @ @ 為師',
   'Learned from their teacher @ @ (level #)': '向老師 @ @ 學會（第 # 級）',

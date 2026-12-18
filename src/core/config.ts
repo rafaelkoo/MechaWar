@@ -114,6 +114,13 @@ export const HERO_MELEE = ['knife', 'saber', 'axe', 'claw', 'gsw'];
 /** A shooter kites a blade: it boosts away facing it, guns firing, from `near` metres, and draws the knife only within the blade's reach + `caught`. A blade pilot boosts after a target that runs. */
 export const KITE = { near: 60, caught: 4, step: 70 };
 export const HANDS = { swap: 0.6, heavy: 1.2 };
+/**
+ * Part damage. A weak-point hit lands on a part; on an ace `hits` such hits break it for the rest of the battle, on a squad suit one does.
+ * Head: attack −`headAtt`, sight ×`sight`. Arm: the weapon in that hand (a two-handed weapon needs both arms). Legs: speed ×`legs`, no dash. Backpack: pods and backpack weapons.
+ * Cockpit (aimed only by a pilot who goes for the kill): damage ×`cock`, `hurt` chance the pilot is hurt. A unit with nothing left to fight with surrenders, or blows itself up (`blast` within `blastR` m).
+ */
+export const PARTS_HIT = { sqBreak: 0.25, anyPart: 0.15, hits: 2, headAtt: 3, sight: 0.5, legs: 0.6, cock: 2, hurt: 0.3, sqHead: 1, blast: 260, blastR: 40 };
+export type Intent = 'disable' | 'kill' | 'any';
 /** Blade pods in flight: speed (m/s), how close a pass must come to land its blows, and how far each new pass turns (radians). */
 export const BLADE = { speed: 260, hit: 7, turn: 2.2 };
 /**

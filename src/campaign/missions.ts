@@ -5,7 +5,7 @@ import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
 import { wresLevel, genCeil, heroDef, heroReady, nid, recordEffects, roll, shipOf, sqMaxRank, sqStatCap } from './state';
 import { typicalGains } from '../core/levels';
-import { aceMods, leadFate, leadLend, talBag } from './life';
+import { aceMods, leadFate, leadIntent, leadLend, talBag } from './life';
 import { EVADE } from './meta';
 import { SQUAD_RANK_XP } from '../core/config';
 
@@ -120,6 +120,8 @@ export const LOOT_PARTS = [['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_s
 
 export interface Selection { squads: string[]; heroes: string[] }
 const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, xp: p.rank ? SQUAD_RANK_XP[p.rank - 1] : 0, gains: typicalGains(p.variant, p.rank), elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });
+/** How an enemy ace fights to the end: one with a grudge or a dead relative to avenge goes for the cockpit, and would rather blow up than surrender; the third force too. */
+const foeMind = (h: Hero) => ({ intent: (h.pilot.scars?.some(q => q.k === 'grudge') || h.avenges || h.third ? 'kill' : 'any') as 'kill' | 'any', fanatic: !!(h.avenges || h.third) });
 /** The final battle. The war record weighs on the main character's fate there. */
 export const lastStory = (m: Mission) => !!m.final;
 /** A paragraph for a story contract, chosen by where the war record leans. */
@@ -141,10 +143,10 @@ const STORY: Record<'blood' | 'mercy' | 'even', string>[] = [
 export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup {
   const r = new RNG(m.seed), terrain = genTerrain(m.seed, m.type === 'scrap');
   const mine: ArmyDef = { ship: true, shipSpec: shipOf(c), squads: c.squads.filter(s => sel.squads.includes(s.id) && s.suits > 0).map(s => ({ ref: s.id, name: s.name, variant: s.variant, suits: s.suits, rank: s.rank, maxRank: sqMaxRank(c), statCap: sqStatCap(c), elite: s.elite, ai: s.ai, aggr: s.aggr, gen: c.gens[s.variant], xp: s.xp, gains: s.gains, grow: s.grow })),
-    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = { ...heroDef(h), over: c.meta?.cap ?? 0 }, mine = h.id === c.lead?.id, md = aceMods(c, h, all.map(q => q.id)), lend = !mine && c.lead?.id && !c.lead.fell && all.some(q => q.id === c.lead!.id) ? leadLend(c) : 0, tal = talBag(c, h); md.att += lend; if (!mine && !md.att && !md.def && !tal) return d; return { ...d, ...(tal ? { tal } : {}), spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, ...(mine ? { fate: lastStory(m) ? leadFate(c) : 0, evade: EVADE[c.meta?.evade ?? 0] } : {}) }; }) }; // Headquarters sets how many aces can fly in one mission
+    heroes: c.heroes.filter(h => sel.heroes.includes(h.id) && heroReady(h)).slice(0, c.hq).map((h, _i, all) => { const d = { ...heroDef(h), over: c.meta?.cap ?? 0 }, mine = h.id === c.lead?.id, md = aceMods(c, h, all.map(q => q.id)), intent = mine ? leadIntent(c) : 'any', lend = !mine && c.lead?.id && !c.lead.fell && all.some(q => q.id === c.lead!.id) ? leadLend(c) : 0, tal = talBag(c, h); md.att += lend; if (!mine && !md.att && !md.def && !tal) return d; return { ...d, intent, ...(tal ? { tal } : {}), spec: { ...d.spec, attMod: d.spec.attMod + md.att, defMod: d.spec.defMod + md.def }, ...(mine ? { fate: lastStory(m) ? leadFate(c) : 0, evade: EVADE[c.meta?.evade ?? 0] } : {}) }; }) }; // Headquarters sets how many aces can fly in one mission
   const plan = c.easy ? m.squads.slice(0, Math.max(2, Math.ceil(m.squads.length * 0.75))) : m.squads; // easier setting: a quarter fewer enemy squads
   const fl = Math.max(1, Math.min(3, 1 + Math.floor(m.diff / 3))); // the enemy's mothership: better parts on harder contracts, a main cannon from 4 stars
-  const foe: ArmyDef = { ship: m.type !== 'scrap', shipSpec: shipSpecOf({ hull: fl, guns: fl, beam: m.diff >= 4 ? fl - 1 : 0, engine: 1, hangar: 1 }), squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third })) };
+  const foe: ArmyDef = { ship: m.type !== 'scrap', shipSpec: shipSpecOf({ hull: fl, guns: fl, beam: m.diff >= 4 ? fl - 1 : 0, engine: 1, hangar: 1 }), squads: plan.map((p, i) => sqDef(p, i, r)), heroes: m.rivals.map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h)).map(h => ({ ...heroDef(h), flee: !!h.third, ...foeMind(h) })) };
   const s: BattleSetup = { seed: m.seed, terrain, type: m.type, armies: [mine, foe], fx: true, cmdAI: [false, true], smart: [true, true],
     stance: [m.type === 'scrap' ? 'objective' : c.order && c.order !== 'mission' ? c.order : m.type === 'capture' ? 'objective' : m.type === 'hold' ? 'hold' : 'advance', 'advance'] };
   if (m.type === 'capture') s.cps = [[W / 2, H / 2], [W / 2, 120], [W / 2, H - 120]];
@@ -157,6 +159,6 @@ export function buildSetup(c: Campaign, m: Mission, sel: Selection): BattleSetup
     if (m.event === 'turrets') { const cx = r.range(480, W - 200), cy = r.range(150, H - 150); foe.turrets = [[cx - 30, cy - 30], [cx + 30, cy - 30], [cx - 30, cy + 30], [cx + 30, cy + 30]]; }
   }
   const tf = (m.third ?? []).map(id => c.rivals.find(h => h.id === id)).filter((h): h is Hero => !!h && heroReady(h));
-  if (tf.length) (s.events ??= []).push({ t: r.range(ECON.thirdAt[0], ECON.thirdAt[1]), side: 2, edge: r.chance(0.5) ? 'top' : 'bottom', army: { ship: false, squads: [], heroes: tf.map(heroDef) }, msg: 'A third force has broken into the battle. It is attacking both sides' });
+  if (tf.length) (s.events ??= []).push({ t: r.range(ECON.thirdAt[0], ECON.thirdAt[1]), side: 2, edge: r.chance(0.5) ? 'top' : 'bottom', army: { ship: false, squads: [], heroes: tf.map(h => ({ ...heroDef(h), ...foeMind(h) })) }, msg: 'A third force has broken into the battle. It is attacking both sides' });
   return s;
 }

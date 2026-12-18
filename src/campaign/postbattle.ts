@@ -2,7 +2,7 @@
 import { WEAPONS, HERO_WEAPONS, HERO_MELEE, WRES, TYPE, CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
-import { brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
+import { intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
 import { wresLevel, RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
@@ -214,6 +214,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     // Enemy aces: they grow, get hurt, die or come back changed.
     for (const u of res.units.filter(x => x.side !== 0 && x.type === 'hero')) {
       const h = c.rivals.find(q => q.id === u.ref); if (!h) continue;
+      if (u.surr) { c.rivals = c.rivals.filter(q => q !== h); (c.picks ??= []).push({ kind: 'prisoner', hero: h, week: c.week }); riv.push(`${h.pilot.name} surrendered with nothing left to fight with. Decide at the base what happens to them`); continue; }
       const p = h.pilot; h.scouted = true; fold(p, u, m.diff); rankUp(p, [], true, u.rank, u.ups);
       const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[u.side]);
       if (ft.length) { const n = award(p, ft), cap = p.rank >= 5 ? 12 : 10; for (const k of allocate(p.grow, n, HERO_KEYS, p.stats, cap, ['re', 'sh'])) p.stats[k] = Math.min(cap, Math.floor(p.stats[k]) + 1); riv.push(`${p.name} grew stronger: ${featText(ft)}`); }
@@ -301,8 +302,8 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   if (win && m.type !== 'scrap') {
     const got: Record<string, number> = {};
     for (const u of res.units) {
-      if (u.side !== 1 || u.type !== 'sq' || u.suits <= 0 || u.gone) continue;
-      if (!(u.fled || res.shipLost[1])) continue;
+      if (u.side !== 1 || u.type !== 'sq' || u.suits <= 0 || (u.gone && !u.surr)) continue;
+      if (!(u.fled || res.shipLost[1] || u.surr)) continue; // a squad that gave up with nothing left to fight with is taken too
       const k = `${u.kind}:${u.gen ?? 1}`; got[k] = (got[k] ?? 0) + u.suits;
     }
     for (const [k, n] of Object.entries(got)) { const [v, g] = k.split(':'); c.captured ??= {}; c.captured[k] = (c.captured[k] ?? 0) + n; rep.captured = (rep.captured ?? 0) + n; taken.push(`${n} ${VARIANTS[v as VarKey].name} Gen ${g} suit${n > 1 ? 's' : ''} surrendered`); }
@@ -353,7 +354,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   }
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
-  lifeAfter(c, m, res, snap);
+  lifeAfter(c, m, res, snap); intentTurn(c);
   endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));
   rep.sections.push({ h: 'The war', lines: [finale || (c.final ? `That was contract ${run.done} of ${run.len}. One battle is left: The Last Line` : `That was contract ${run.done} of ${run.len}. ${run.len - run.done} to go before the final battle`)] });
   return rep;

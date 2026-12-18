@@ -294,6 +294,22 @@ export function leadMods(c: Campaign, aces: string[] = []): { att: number; def: 
   if (gift(c, 'loner') && !others.length) { att += gift(c, 'loner'); def += 1; }
   return { att, def };
 }
+/**
+ * Where the main character aims, from their story: Mercy on the record, a teacher and a gentle nature pull towards disabling;
+ * Blood, friends lost, a hot-blooded nature and rage towards the kill. After the one big turn of their life (`path`) it is fixed.
+ */
+export function leadIntent(c: Campaign): 'disable' | 'kill' | 'any' {
+  const L = c.lead; if (!L) return 'any'; if (L.path) return L.path;
+  const fx = recordEffects(c), lost = Object.values(L.bonds ?? {}).filter(b => b.lost).length;
+  const score = fx.blood - fx.mercy + (L.nature === 'fire' ? 1 : L.nature === 'heart' ? -1 : 0) + (L.mood?.k === 'rage' ? 2 : 0) + Math.min(2, lost) - (L.mentor ? 1 : 0);
+  return score >= 2 ? 'kill' : score <= -2 ? 'disable' : 'any';
+}
+/** After a battle: if where they aim has changed, the story says so. */
+export function intentTurn(c: Campaign) {
+  const L = fullLead(c); if (!L || L.end || L.fell) return; const now = leadIntent(c), was = L.intent ?? 'any'; if (now === was) return;
+  L.intent = now;
+  tell(c, now === 'kill' ? 'Stopped aiming for arms and legs. From now on they aim for the cockpit' : now === 'disable' ? 'Started aiming for arms, legs and cameras instead of the pilot' : 'No longer cares where the shot lands, only that the fight ends');
+}
 /** What the main character lends every other ace flying with them: Born leader, Banner of the wing. */
 export const leadLend = (c: Campaign) => (gift(c, 'banner') ? 3 : LEAD_ATT[gift(c, 'leader')]);
 /** The same for any ace of yours: a wingmate who was taught All or nothing fights that way too. */

@@ -1590,3 +1590,110 @@
 - id: nt-05
   en: Free Sky Militia
   zh: 自由天際民兵
+
+---
+
+## debrief.aftermath
+- id: deb-as-w1 | type: assault | result: win
+  en: Smoke hung low over {sector} long after the cannons cooled. Engineering teams moved in with floodlights to weld the breached pipeline while {foe} survivors trudged west under white flags, too exhausted to run.
+  zh: 主砲冷卻後，濃煙仍低低籠罩著{sector}區。工程班打著探照燈搶修破裂管線，幾名{foe}生還機師則舉著白旗朝西面緩步離去，連逃跑的力氣都沒有。
+- id: deb-as-w2 | type: assault | result: win
+  en: The {sector} garrison broke before sundown. Inside their abandoned command trailer, our scouts found half-eaten rations and orders dated three days late—the enemy line was already starving before we fired a shot.
+  zh: {sector}區守軍在日落前徹底潰散。偵察兵在遺棄的指揮車裡發現吃剩一半的口糧與遲了三天的命令書——其實在我們開火之前，對面防線早已斷糧。
+- id: deb-as-l1 | type: assault | result: lose
+  en: Pulling out of {sector} felt like crawling out of a furnace. Every suit came back with scorched skirts and empty racks, while {foe} artillery kept walking shells across our retreat vector until we cleared the ridge.
+  zh: 從{sector}區撤出就像從火爐裡爬出來一樣。每部機體回來時裙甲焦黑、彈艙見底，而{foe}的砲火一路追著我方撤退路線轟炸，直到越過山脊才停歇。
+
+- id: deb-cp-w1 | type: capture | result: win
+  en: Once the {sector} towers switched to our cipher, encrypted traffic flooded the bridge. Half of it wasn't troop movements at all—just {foe} depot clerks begging headquarters for spare leg actuators that didn't exist.
+  zh: {sector}區訊號塔切換成我方密鑰後，大量加密通訊湧入艦橋。裡面半數根本不是調兵命令——只是{foe}後勤官兵不斷向總部哀求調撥根本不存在的腿部零件。
+- id: deb-cp-l1 | type: capture | result: lose
+  en: Leaving {sector}'s beacons in enemy hands left a bitter taste in the briefing room. Mechanics worked through the night swapping transponder codes so {foe} couldn't trace our mothership's jump-off bearings.
+  zh: 把{sector}區的信標拱手讓敵，令簡報室氣氛壓抑無比。整備班連夜更換所有敵我識別碼，只怕{foe}順著訊號追蹤我方母艦的出擊座標。
+
+- id: deb-hd-w1 | type: hold | result: win
+  en: When the evacuation whistle finally blew over {sector}, half the defending suits couldn't even walk back under their own power—tow tractors dragged them onto the deck while civilian buses rolled past waving from below.
+  zh: {sector}區的撤離哨聲終於響起時，半數守軍機體已無法靠自己走回甲板——只能由牽引車拖回艦內，下方公路上撤離巴士裡的平民紛紛向機體揮手。
+- id: deb-hd-l1 | type: hold | result: lose
+  en: The perimeter in {sector} folded under the third wave. On the flight deck afterward, nobody spoke above a whisper while deck crews counted how many empty cradles were left in the hangar.
+  zh: {sector}區防線在第三波攻勢下崩潰。戰後飛行甲板上無人敢大聲說話，地勤人員只是默默清點機庫裡多出了幾個空機位。
+
+- id: deb-hn-w1 | type: hunt | result: win
+  en: {enemy}'s custom frame lay broken in the crater at {sector}. When the salvage crew pried open the cockpit, the pilot's helmet had a scratched-out faction crest—even their best hunters were tired of who they flew for.
+  zh: {enemy}的專用機殘骸倒在{sector}區彈坑裡。回收班撬開駕駛艙時，發現頭盔上的陣營徽章早已被刮花——連敵方最頂尖的獵手都早已厭倦自己效忠的對象。
+- id: deb-sc-w1 | type: scrap | result: win
+  en: Cranes clanked until midnight hauling stripped cores out of {sector}. Between crates of armour plate, recovery teams brought back three intact cockpit voice recorders—reminders that every scrap pile used to be someone's squad.
+  zh: 吊車在{sector}區轟鳴到半夜才把拆解核心全數運回。在成箱裝甲板之間，回收隊帶回了三個完好的駕駛艙語音紀錄儀——提醒眾人每堆廢鐵曾經都是一支活生生的小隊。
+
+## enemy.blackbox
+- id: blk-01 | lean: any
+  en: "[Recovered Enemy Comms — {sector}]: 'Tell the second platoon to stay behind the ridge. Don't waste rookies on a mercenary ace—just buy time for the supply trucks.'"
+  zh: "［截獲敵軍黑盒——{sector}區］：「叫第二小隊守在山脊後方就好。別拿新兵去填傭兵王牌的槍口——只要替補給車隊爭取時間。」"
+- id: blk-02 | lean: any
+  en: "[Recovered Enemy Comms — {sector}]: 'My left leg actuator's gone and brass still won't clear retreat. If I go down here, make sure the kid in Unit 04 makes it back.'"
+  zh: "［截獲敵軍黑盒——{sector}區］：「左腳致動器斷了，高層還是不准撤退。如果我倒在這裡，務必讓四號機那個菜鳥活著飛回去。」"
+- id: blk-03 | lean: blood
+  en: "[Recovered Enemy Comms — {sector}]: 'It's that mercenary from the northern logs! Don't eject in front of them—they shoot straight through the hatch!'"
+  zh: "［截獲敵軍黑盒——{sector}區］：「是北方戰報裡那個傭兵！別在他們面前彈射——那傢伙會直接打穿逃生艙！」"
+- id: blk-04 | lean: mercy
+  en: "[Recovered Enemy Comms — {sector}]: 'Wait—they only took my rifle arm and broke off? Put the weapon down, squad two! They aren't executing disabled suits!'"
+  zh: "［截獲敵軍黑盒——{sector}區］：「等等——他們只打斷我的持槍臂就收手了？二小隊全部放下武器！對面不會處決失去戰力的機體！」"
+- id: blk-05 | lean: any
+  en: "[Recovered Enemy Comms — {sector}]: 'Two more weeks on this contract and my sister's clinic gets its generator. Just hold the line two more minutes...'"
+  zh: "［截獲敵軍黑盒——{sector}區］：「撐完這份合約最後兩週，妹妹診所的發電機就有著落了。再頂住兩分鐘就好……」"
+- id: blk-06 | lean: any
+  en: "[Recovered Enemy Comms — {sector}]: 'Look at that frame's speed—what are they feeding those pilots? Keep shields angled and pray backup reaches {sector}!'"
+  zh: "［截獲敵軍黑盒——{sector}區］：「看那部機體的反應速度——對面到底塞了什麼怪物進駕駛艙？把護盾斜舉，祈禱援軍趕到{sector}區！」"
+
+## enemy.thirdcomms
+- id: thc-01 | lean: any
+  en: "[Third-Force Intercept — {sector}]: 'Both armies are burning this valley to ash. Grab the intact cores and pull out before the heavy cannons warm up!'"
+  zh: "［第三勢力截獲通訊——{sector}區］：「兩邊的正規軍正把整條山谷燒成灰。搶走完好的核心，趁重砲還沒充能前立刻撤離！」"
+- id: thc-02 | lean: blood
+  en: "[Third-Force Intercept — {sector}]: 'That butcher from {ours} is in the air! Split formation—double bounty on whoever clips their reactor!'"
+  zh: "［第三勢力截獲通訊——{sector}區］：「{ours}那個劊子手升空了！散開隊形——誰打爆他的反應爐賞金翻倍！」"
+- id: thc-03 | lean: mercy
+  en: "[Third-Force Intercept — {sector}]: 'Hold fire on the blue lead unless they charge us first. Hit {foe}'s supply line—they're the ones shelling the towns.'"
+  zh: "［第三勢力截獲通訊——{sector}區］：「只要藍色領隊機不先衝過來就別死磕。優先打{foe}的補給線——砲擊城鎮的是他們。」"
+- id: thc-04 | lean: any
+  en: "[Third-Force Intercept — {sector}]: 'Client only paid for thirty seconds of live combat telemetry. Test the new pack, snag a crate, and vanish.'"
+  zh: "［第三勢力截獲通訊——{sector}區］：「金主只付了三十秒的實戰測試費。試完新背包、順手摸一個零件箱就撤。」"
+
+## life.resonance
+- id: res-01 | nature: fire
+  en: Halfway through the dogfight, {name} felt a cold spike at the base of their skull and dodged before the enemy beam even lit on radar—an uncanny sixth sense that left them breathless in the cockpit.
+  zh: 纏鬥到一半時，{name}後頸突然竄起一陣寒意，竟在雷達亮起光束警報前便先一步閃開——那種近乎預知的感應令他在駕駛艙裡大口喘氣。
+- id: res-02 | nature: ice
+  en: Pushing the high-generation frame past limit, {name}'s awareness seemed to widen across the whole battlefield—reading enemy intent half a second before their sticks moved, at the cost of a splitting headache.
+  zh: 把高世代機體推過極限後，{name}的感知彷彿張開覆蓋了整片戰場——在敵人拉動操縱桿前半秒便讀懂對方意圖，代價是太陽穴傳來撕裂般的劇痛。
+- id: res-03 | nature: heart
+  en: For a split second amid crossfire, {name} swore they heard the fear and exhaustion of every pilot on the enemy frequency—as if the battlefield itself had gone transparent.
+  zh: 在交叉火網中有一瞬，{name}彷彿直接聽見敵方頻道上每個機師的恐懼與疲憊——整個戰場在那一刻變得近乎透明。
+- id: res-04 | nature: any
+  en: Two elite pilots clashed so fast the combat computer lagged behind human instinct; when the sparks cleared, {name}'s hands were trembling from the sheer pressure radiating off the other cockpit.
+  zh: 兩名頂尖機師的交鋒快到連作戰電腦都跟不上人類直覺；火花散去時，{name}的手仍因對方駕駛艙傳來的強烈壓迫感而微微發抖。
+- id: res-05 | nature: any
+  en: Strange echoes lingered after the battle—phantom voices of fallen pilots brushing across {name}'s mind whenever the cockpit canopy sealed shut.
+  zh: 戰後奇異的餘韻遲遲不散——每當座艙蓋合上，戰死機師的幻聽與思念便會掠過{name}腦海。
+
+## villain.spared
+- id: vil-spr-av-01 | arch: avenger
+  en: {name} had a clear cockpit shot on {villain} and held fire, letting them limp off the field. {villain} spat over comms: "Keep your pity! Next time I won't leave you the choice!"
+  zh: {name}明明已經鎖定{villain}的駕駛艙卻收住板機，放任對方殘機撤離。{villain}在頻道裡咬牙怒吼：「收起你的憐憫！下次我不會再給你選擇的機會！」
+- id: vil-spr-zl-01 | arch: zealot
+  en: Disabled but alive, {villain} stared as {name} broke off instead of finishing the kill: "Why spare me, mercenary? Does letting one enemy walk wash the blood off your cheque?"
+  zh: 失去戰力卻保住性命的{villain}望著主動脫離的{name}：「為什麼不殺我，傭兵？放走一個敵人就能洗乾淨你酬金上的血嗎？」
+- id: vil-spr-mr-01 | arch: mirror
+  en: Outmanoeuvred and weaponless, {villain} watched {name} turn away: "Sparing a rival in the middle of a war... either you're a fool or you're hiding something terrifying."
+  zh: 被徹底壓制且失去武裝的{villain}看著{name}轉身離去：「在戰場上放過宿敵……你要嘛是個蠢貨，要嘛藏著某種可怕的自信。」
+
+## life.brokenvow
+- id: bv-fire-01 | nature: fire | path: disarm
+  en: In the chaos of crossfire, a precision shot slipped too deep and tore open an enemy cockpit. {name} slammed a fist into the console—"Damn it, I swore I wouldn't take another life!"
+  zh: 在混亂的交叉火力中，一記精準射擊偏差了半寸、直接貫穿敵機駕駛艙。{name}一拳砸向控制台：「可惡……我發過誓不再殺人的！」
+- id: bv-ice-01 | nature: ice | path: disarm
+  en: An enemy ace boosted straight into {name}'s stray beam and detonated. {name} stared at the telemetry error in silence—even the cleanest doctrine breaks when speed outruns control.
+  zh: 一名敵方王牌高速撞上{name}的流彈光束當場殉爆。{name}沉默地盯著誤差數據——再精密的不殺準則，也敵不過戰場上的意外。
+- id: bv-heart-01 | nature: heart | path: disarm
+  en: Despite aiming purely for the thrusters, the enemy core ruptured anyway. {name} gripped the controls tight, haunted by how thin the line between sparing and killing really is.
+  zh: 明明只瞄準推進器開火，敵機核心卻依然失控炸裂。{name}緊握操縱桿，深刻體會到留手與奪命之間的界線究竟有多薄弱。

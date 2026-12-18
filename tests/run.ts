@@ -1260,3 +1260,25 @@ import { WRES as WRS } from '../src/core/config';
   if (!fan.blew) throw new Error(`a fanatical enemy ace with nothing left should blow itself up: ${JSON.stringify(fan)}`);
   console.log(`part damage: disabling broke ${dis.broke} parts and took ${dis.surr} surrenders in 4 battles; killing took none; fanatics blew up ${fan.blew} times`);
 }
+
+// ---------- story script: reasons for battles, no line twice in a run ----------
+{
+  const { storyOf, pickLine, use } = await import('../src/story/deck');
+  const { genBoard } = await import('../src/campaign/missions');
+  const { SCRIPT } = await import('../src/story/script');
+  const ids = Object.values(SCRIPT).flat().map(l => l.id);
+  if (new Set(ids).size !== ids.length || ids.length < 500) throw new Error(`story script: ${ids.length} lines, ids must be unique`);
+  const c = newCampaign('Story', 0, 4242); genBoard(c);
+  const rs = c.board.filter(m => m.type !== 'scrap').map(m => m.reasonId);
+  if (rs.some(x => !x) || new Set(rs).size !== rs.length) throw new Error(`every contract needs its own reason: ${JSON.stringify(rs)}`);
+  const got = new Set<string>();
+  for (let k = 0; k < 3; k++) { const p = pickLine(c, 'why.assault', { premise: storyOf(c).premise, lean: 'neutral', ship: 'ok' }, { sector: 'A-1' }, new RNG(k)); if (!p || got.has(p.id)) throw new Error('a story line came twice in one run'); got.add(p.id); use(c, p.id); }
+  { // a played contract writes its aftermath into the report
+    const c2 = newCampaign('Story2', 0, 777); genBoard(c2); const pick = c2.board.find(m => m.type !== 'scrap')!;
+    const setup = buildSetup(c2, pick, { squads: c2.squads.map(s => s.id), heroes: [] }); setup.fx = false; setup.cmdAI = [true, true]; setup.skipDeploy = true; for (const q of setup.armies[0].squads) q.ai = true;
+    const G = createBattle(setup); let n = 0; while (!G.over && n++ < 20 * 60 * 21) step(G);
+    const rep = applyResult(c2, pick, result(G)), af = rep.sections.find(x => x.h === 'Aftermath');
+    if (!af?.lines.length || af.lines.some(l => /\{\w+\}/.test(l)) || !storyOf(c2).used.includes(pick.reasonId!)) throw new Error(`a played contract should have an aftermath and use its reason: ${JSON.stringify(af)}`);
+  }
+  console.log(`story: ${ids.length} lines; premise ${storyOf(c).premise}; ${rs.length} contracts each with their own reason`);
+}

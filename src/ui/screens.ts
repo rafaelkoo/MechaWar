@@ -125,15 +125,26 @@ export function suitOverlay(gen: number, bp: string, hl: string): string {
   return `<svg class="sov gen${gen >= 7 ? ' od' : ''}" viewBox="0 0 200 200" aria-hidden="true"><g>${g}</g><g class="ovg${k('bp')}">${drones[bp] ?? ''}</g></svg>`;
 }
 
-/** A Pegasus/White-Base-style mothership from above, drawn by its parts (Mk 1 to 3 each). */
-export function shipFigure(lv: Record<string, number>, col: string): string {
+/** A mothership seen from above, drawn by its parts (Mk 1 to 3 each). Set `stealth` for the Arbiters' twin-hull stealth carrier. */
+export function shipFigure(lv: Record<string, number>, col: string, stealth = false): string {
   const h = lv.hull ?? 1, L = 124 + 28 * (h - 1), Wd = 34 + 7 * (h - 1), x0 = 100 - L / 2, cy = 60;
+  const ne = lv.engine ?? 1, b = lv.beam ?? 0, ng = lv.guns ?? 1, nh = (lv.hangar ?? 1) + 1;
+  if (stealth) {
+    const hull = `<path class="sh-hull" d="M${x0} ${cy - 7}h${L - 22}l24 7l-24 7h-${L - 22}z"/><path class="sh-hull" d="M${x0 + 18} ${cy - Wd / 2 - 4}l24 -6h${L * 0.56}l14 10l-18 6h-${L * 0.58}zM${x0 + 18} ${cy + Wd / 2 + 4}l24 6h${L * 0.56}l14 -10l-18 -6h-${L * 0.58}z"/><path class="sh-deck" d="M${x0 + 26} ${cy - 4}h${L - 54}v8h-${L - 54}z"/>`;
+    const wings = `<path class="sh-pod" d="M${x0 + 8} ${cy - 12}l-14 -18h20l14 18zM${x0 + 8} ${cy + 12}l-14 18h20l14 -18z"/>`;
+    const pods = Array.from({ length: nh }, (_, i) => { const x = x0 + 24 + i * 20; return `<rect class="sh-pod" x="${x}" y="${cy - Wd / 2 - 2}" width="13" height="6" rx="1.5"/><rect class="sh-pod" x="${x}" y="${cy + Wd / 2 - 4}" width="13" height="6" rx="1.5"/>`; }).join('');
+    const eng = Array.from({ length: ne }, (_, i) => { const y = cy + (i - (ne - 1) / 2) * (Wd * 0.55); return `<path class="sh-eng" d="M${x0 - 8} ${y - 4}h10v8h-10z"/><path class="sh-fire" d="M${x0 - 8} ${y - 2.5}l-${11 + 3 * ne} 2.5l${11 + 3 * ne} 2.5z"/>`; }).join('');
+    const cannon = b ? `<path class="sh-gun" d="M${x0 + L - 26} ${cy - 2.5 - b * 0.6}h${28 + 9 * b}v${5 + b * 1.2}h-${28 + 9 * b}z"/><circle class="sh-glow" cx="${x0 + L + 2 + 9 * b}" cy="${cy}" r="${2.2 + b}"/>` : '';
+    const turrets = Array.from({ length: 2 * ng }, (_, i) => { const x = x0 + 36 + (i % ng) * ((L - 70) / Math.max(1, ng)), y = cy + (i < ng ? -1 : 1) * (Wd / 2 - 2); return `<circle class="sh-tur" cx="${x}" cy="${y}" r="3.4"/>`; }).join('');
+    const core = `<circle class="sh-glow" cx="${x0 + L * 0.42}" cy="${cy}" r="5.5"/>`;
+    return `<svg class="shipfig" viewBox="0 0 200 120" style="--suit:${col}" role="img" aria-label="Stealth carrier seen from above">${eng}${wings}${pods}${hull}${core}${cannon}${turrets}</svg>`;
+  }
   const arms = `<path class="sh-hull" d="M${x0 + L * 0.45} ${cy - Wd / 2 - 10}h${L * 0.52}l10 8h-${L * 0.56}zM${x0 + L * 0.45} ${cy + Wd / 2 + 10}h${L * 0.52}l10 -8h-${L * 0.56}z"/>`;
   const wings = `<path class="sh-pod" d="M${x0 + 18} ${cy - Wd / 2}l-12 -14h24l12 14zM${x0 + 18} ${cy + Wd / 2}l-12 14h24l12 -14z"/>`;
   const hull = `<path class="sh-hull" d="M${x0} ${cy - Wd / 2}h${L - 28}l28 ${Wd / 2}l-28 ${Wd / 2}h-${L - 28}z"/><path class="sh-deck" d="M${x0 + 16} ${cy - Wd / 4}h${L - 54}v${Wd / 2}h-${L - 54}z"/><rect class="sh-glow" x="${x0 + L * 0.36}" y="${cy - 5}" width="14" height="10" rx="2"/>`;
-  const ne = lv.engine ?? 1, eng = Array.from({ length: ne }, (_, i) => { const y = cy + (i - (ne - 1) / 2) * (Wd / (ne + 1)) * 1.4; return `<path class="sh-eng" d="M${x0 - 10} ${y - 5}h10v10h-10z"/><path class="sh-fire" d="M${x0 - 10} ${y - 3}l-${9 + 3 * ne} 3l${9 + 3 * ne} 3z"/>`; }).join('');
-  const b = lv.beam ?? 0, cannon = b ? `<path class="sh-gun" d="M${x0 + L - 34} ${cy - 3 - b}h${34 + 10 * b}v${6 + 2 * b}h-${34 + 10 * b}z"/><circle class="sh-glow" cx="${x0 + L + 10 * b}" cy="${cy}" r="${2 + b}"/>` : '';
-  const pods = Array.from({ length: (lv.hangar ?? 1) + 1 }, (_, i) => { const x = x0 + 20 + i * 20; return `<path class="sh-pod" d="M${x} ${cy - Wd / 2 - 7}h14v7h-14z"/><path class="sh-pod" d="M${x} ${cy + Wd / 2}h14v7h-14z"/>`; }).join('');
-  const ng = lv.guns ?? 1, turrets = Array.from({ length: 2 * ng }, (_, i) => { const x = x0 + 26 + (i % ng) * ((L - 60) / Math.max(1, ng)), y = cy + (i < ng ? -1 : 1) * (Wd / 2 - 6); return `<circle class="sh-tur" cx="${x}" cy="${y}" r="4"/>`; }).join('');
+  const eng = Array.from({ length: ne }, (_, i) => { const y = cy + (i - (ne - 1) / 2) * (Wd / (ne + 1)) * 1.4; return `<path class="sh-eng" d="M${x0 - 10} ${y - 5}h10v10h-10z"/><path class="sh-fire" d="M${x0 - 10} ${y - 3}l-${9 + 3 * ne} 3l${9 + 3 * ne} 3z"/>`; }).join('');
+  const cannon = b ? `<path class="sh-gun" d="M${x0 + L - 34} ${cy - 3 - b}h${34 + 10 * b}v${6 + 2 * b}h-${34 + 10 * b}z"/><circle class="sh-glow" cx="${x0 + L + 10 * b}" cy="${cy}" r="${2 + b}"/>` : '';
+  const pods = Array.from({ length: nh }, (_, i) => { const x = x0 + 20 + i * 20; return `<path class="sh-pod" d="M${x} ${cy - Wd / 2 - 7}h14v7h-14z"/><path class="sh-pod" d="M${x} ${cy + Wd / 2}h14v7h-14z"/>`; }).join('');
+  const turrets = Array.from({ length: 2 * ng }, (_, i) => { const x = x0 + 26 + (i % ng) * ((L - 60) / Math.max(1, ng)), y = cy + (i < ng ? -1 : 1) * (Wd / 2 - 6); return `<circle class="sh-tur" cx="${x}" cy="${y}" r="4"/>`; }).join('');
   return `<svg class="shipfig" viewBox="0 0 200 120" style="--suit:${col}" role="img" aria-label="Mothership seen from above">${eng}${wings}${pods}${arms}${hull}${cannon}${turrets}</svg>`;
 }

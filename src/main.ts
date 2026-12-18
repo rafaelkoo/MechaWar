@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.044';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.045';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -25,6 +25,8 @@ import { STAT_LABEL, squadStats } from './core/levels';
 
 import { SLOT_ICON, fieldPreview, missionSpot, suitFigure, theatre, suitOverlay, shipFigure } from './ui/screens';
 import { getLang, initI18n, setNames, toggleLang } from './ui/i18n';
+import { pickLine, storyOf } from './story/deck';
+import { SECTORS } from './story/script';
 import { hideTip, initTips } from './ui/tips';
 import { sprite } from './ui/sprites';
 const root = document.getElementById('app')!;
@@ -293,6 +295,7 @@ function missions(c: Campaign): string {
       ${pts.lines.filter(l => l[1]).map(l => `<div class="sr"><span>${l[0]}</span><b>+${l[1]}</b></div>`).join('')}${warOpens(c) ? `<p class="small"><b>War level ${warOpens(c)} is open.</b> A harder war that pays more points. You choose the level when you start a campaign.</p>` : ''}<div class="row">${nextBtn}${btn('tometa', '', 'Spend points on upgrades')}</div></div>`;
   } else if (c.final) h += `<div class="pan note alert"><b>The final battle: The Last Line.</b> Every contract of this run is done. Win and the war is won. Lose and the war is lost. ${c.lead && !c.lead.fell ? `${esc(c.lead.name)} can be killed here like anyone else.` : ''}</div>`;
   h += runBar(c);
+  if (c.story?.open && !c.log.length) h += `<div class="pan note"><b>The war</b><p class="small">${esc(c.story.open)}</p></div>`;
   const cur = c.board.find(m => m.id === S.msel) ?? c.board[0], spots = new Map(c.board.map(m => [m.id, missionSpot(c.seed, m.seed)]));
   const kv = (k: string, v: string, cls = '') => `<div class="sr"><span>${k}</span><b class="${cls}">${v}</b></div>`;
   h += `<div class="scr-title">Missions<small>One mission per week. Wages and upkeep this week: ${money(w.wages + w.upkeep)}. War budget from your faction: ${money(w.budget)}. Aces are paid only for the missions they fly.</small></div><div class="mi"><div class="mi-map">
@@ -307,7 +310,7 @@ function missions(c: Campaign): string {
       <div>${tag(TYPE_NAMES[cur.type], cur.type === 'story' ? 'y' : cur.type === 'hunt' ? 'r' : '')}${cur.diff ? tag('Difficulty ' + starText(stars(c, cur)), cur.diff >= 4 ? 'r' : '') : tag('Low risk', 'g')}</div>
       ${fieldPreview(genTerrain(cur.seed, cur.type === 'scrap'))}
       <div class="lbl">Location</div>${kv('Sector', sp.sector)}${kv('Ground', cur.type === 'scrap' ? 'Junkyard' : 'Open field')}
-      <div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>${storyBox(c, cur)}
+      ${cur.reason ? `<div class="lbl">Why this fight</div><p class="small">${esc(cur.reason)}</p>` : ''}<div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>${storyBox(c, cur)}
       <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}${thirdAlert(c, cur)}
       ${cur.final ? `<div class="lbl">What it decides</div>${kv('If you win', 'The war is won', 'good')}${kv('If you lose or retreat', 'The war is lost', 'bad')}` : ''}
       <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${cur.loot ? kv('Reward for winning', lootText(cur), 'good') : ''}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
@@ -728,7 +731,7 @@ function act(a: string, v: string) {
   else if (a === 'reroll') S.talents = [];
   else if (a === 'easy' && S.screen === 'menu') S.easy = v === '1';
   else if (a === 'war') S.war = +v;
-  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
+  else if (a === 'new') { const name = S.cname.trim(), seed = (Math.random() * 2 ** 31) | 0; const mt = loadMeta(), open = Math.min(WAR.max, mt.war ?? 0); S.c = newCampaign(name, S.faction, seed, false, mt.up, S.war < 0 || S.war > open ? open : S.war); S.c.easy = S.easy; { const st = storyOf(S.c); st.seen = [...(mt.seen ?? [])]; st.open = pickLine(S.c, 'premise.open', { premise: st.premise }, {}, new RNG(seed ^ 0x09e7))?.text; } { const heir = S.heirOn ? S.heir : null; if (heir) newLead(S.c, S.lname.trim() || S.heirName, S.origin, S.nature, S.talent, { name: heir.name, life: heir.life, suit: heir.suit }, heir.type ?? 0); else newLead(S.c, S.lname.trim() || pilotName(new RNG(seed ^ 0x5bd1)), S.origin, S.nature, S.talent, undefined, typesOpen().includes(S.htype) ? S.htype : 0); } S.talents = []; S.lname = ''; S.heirFor = ''; genBoard(S.c); save(S.c); S.tab = 'missions'; S.screen = 'base'; }
   else if (a === 'skirmish') { S.c = null; skirmish(); return; }
   else if (a === 'swarm') { S.c = null; swarmFight(); return; }
   else if (a === 'fuseopen') { S.fuseOpen = !S.fuseOpen; }
@@ -822,7 +825,7 @@ function render() {
   if (S.screen === 'battle') return;
   if (S.c) { settle(S.c); fixHands(S.c); announceFusions(S.c); if (!S.c.wres) { const mw = loadMeta().wres ?? {}; S.c.wres = { ...mw }; } }
   if (S.screen === 'menu' || !S.c) prepHeir();
-  setNames([...LEGENDS.map(l => l.name), ...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
+  setNames([...SECTORS, ...LEGENDS.map(l => l.name), ...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0, view = [S.screen, S.tab, S.menu, S.fsel, S.lsel].join('|');
   const inner = view === lastView ? [...root.querySelectorAll<HTMLElement>(SCROLLERS)].map(e => e.scrollTop) : []; // panels that scroll on their own keep their place when the same screen is redrawn
   lastView = view;

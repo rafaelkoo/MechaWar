@@ -1,13 +1,15 @@
 {
   "name": "mechawar",
   "private": true,
-  "version": "0.0.044",
+  "version": "0.0.045",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "test": "tsx tests/run.ts"
+    "test": "tsx tests/run.ts",
+    "story": "node scripts/story.mjs",
+    "story:check": "tsx scripts/story-check.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.0",

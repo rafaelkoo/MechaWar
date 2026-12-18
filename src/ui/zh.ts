@@ -113,6 +113,7 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  'Why this fight': '為何而戰', Aftermath: '戰後',
   'RIGHT ARM': '右臂',
   'LEFT ARM': '左臂',
   'LEGS': '腿部',

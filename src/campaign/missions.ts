@@ -7,6 +7,8 @@ import { wresLevel, genCeil, heroDef, heroReady, nid, recordEffects, roll, shipO
 import { typicalGains } from '../core/levels';
 import { aceMods, leadFate, leadIntent, leadLend, talBag } from './life';
 import { EVADE } from './meta';
+import { missionSpot } from '../ui/screens';
+import { leanOf, pickLine, storyOf } from '../story/deck';
 import { SQUAD_RANK_XP } from '../core/config';
 
 const ADJ = ['Iron', 'Silent', 'Broken', 'Amber', 'Winter', 'Hollow', 'Red', 'Pale', 'Burning', 'Last', 'Granite', 'Midnight'];
@@ -82,6 +84,17 @@ export const lootTier = (m: Mission) => (m.diff <= 2 ? 0 : m.diff === 3 ? 1 : 2)
  * Every contract but a salvage run and the final battle shows a reward before it is taken: funds, a rare part, or a talent for the main character.
  * It is fixed from the contract's own seed. While the main character lives there is always at least one talent on the board.
  */
+/** Why each contract on the board is being fought, from the story script; the line counts as used once the contract is taken. */
+export function setReasons(c: Campaign) {
+  const s = storyOf(c), onBoard = c.board.map(m => m.reasonId).filter((x): x is string => !!x);
+  for (const m of c.board) {
+    if (m.reasonId || m.final) continue;
+    const sec = m.third?.length ? 'why.third' : m.type === 'story' ? 'why.assault' : `why.${m.type}`;
+    const foe = m.hunt ? c.rivals.find(h => h.id === m.hunt)?.pilot.name : undefined;
+    const p = pickLine(c, sec, { premise: s.premise, lean: leanOf(c), ship: 'ok', villain: 'none' }, { sector: missionSpot(c.seed, m.seed).sector, enemy: foe }, new RNG(m.seed ^ 0x5707), { mark: false, avoid: onBoard });
+    if (p) { m.reason = p.text; m.reasonId = p.id; onBoard.push(p.id); }
+  }
+}
 function setLoot(c: Campaign) {
   const alive = !!c.lead && !c.lead.fell && !c.lead.end, fresh = c.board.filter(m => m.type !== 'scrap' && !m.final && !m.loot);
   for (const m of fresh) { const x = new RNG(m.seed ^ 0x10075).next(); m.loot = { k: alive && (m.type === 'story' || x < 0.4) ? 'talent' : x < 0.7 ? 'part' : 'funds', tier: lootTier(m) }; }
@@ -113,7 +126,7 @@ export function genBoard(c: Campaign) {
     c.shop = basics.map(id => ({ id, price: 0 }));
     while (c.shop.length < basics.length + 5) { const id = c.week >= 6 && r.chance(0.2) ? r.pick(top) : r.pick(stock); if (!seen.has(id)) { seen.add(id); c.shop.push({ id, price: 0 }); } }
   });
-  setLoot(c);
+  setLoot(c); setReasons(c);
 }
 /** The parts a contract can give as its reward, by tier. */
 export const LOOT_PARTS = [['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2'], ['w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3']];

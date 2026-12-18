@@ -2,6 +2,8 @@
 import { WEAPONS, HERO_WEAPONS, HERO_MELEE, WRES, TYPE, CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
+import { pickLine, use } from '../story/deck';
+import { missionSpot } from '../ui/screens';
 import { intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
@@ -351,6 +353,15 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     if (mercy) { R.mercy += mercy; war.push(`Mercy +${mercy}: ${[took ? `${took} enemy suits captured` : '', letGo ? `${letGo} enemy ${letGo > 1 ? 'aces' : 'ace'} driven off and left alive` : ''].filter(Boolean).join(', ')}`); }
     if (tf.length) { R.met++; war.push('The third force broke into this battle'); }
     if (hunted) { R.hunted += hunted; war.push(`You shot down ${hunted} of its aces. It will come for you more often`); }
+  }
+  // The story script: what this battle meant for the war, and the scene after it
+  if (m.reasonId) use(c, m.reasonId);
+  if (m.type !== 'skirmish' && m.type !== 'swarm' && !m.final) {
+    const t = m.third?.length ? 'third' : m.type === 'story' ? 'assault' : m.type, result = win ? 'win' : 'lose', r = new RNG(m.seed ^ 0x0e7c), sector = missionSpot(c.seed, m.seed).sector;
+    const foe = m.hunt ? c.rivals.find(h => h.id === m.hunt)?.pilot.name : undefined, name = c.lead && !c.lead.end ? c.lead.name : undefined;
+    const lines = [pickLine(c, `outcome.${t}`, { result }, { sector, enemy: foe, name }, r), pickLine(c, 'debrief.aftermath', { result, type: t }, { sector, enemy: foe, name }, r)]
+      .filter((x): x is { id: string; text: string } => !!x && !/\{\w+\}/.test(x.text)).map(x => x.text);
+    if (lines.length) rep.sections.unshift({ h: 'Aftermath', lines });
   }
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs

@@ -4,6 +4,7 @@
 // Anything not found stays in English, so a missing line never breaks the game. `missed` lists those patterns.
 import { FIRST, LAST } from '../campaign/state';
 import { MISSION_A, MISSION_N, RULES, TERMS, ZH } from './zh';
+import { NAME_KEYS, SAMPLE, SAMPLE_TYPED, SCRIPT, SECTORS } from '../story/script';
 
 export type Lang = 'en' | 'zh';
 let lang: Lang = 'en', names: string[] = [], re: RegExp | null = null;
@@ -46,19 +47,56 @@ function cut(s: string, colon: boolean): string[] {
   out.push(s.slice(from));
   return out.filter(x => x.trim());
 }
+/** A line as a pattern: names → @, game terms → ~, numbers → #, with what each stood for (in Chinese where known) and where it was. */
+function reduce(s: string) {
+  const T: Record<string, string[]> = { '#': [], '@': [], '~': [] }, at: { a: number; b: number; m: string; i: number }[] = [];
+  const k = s.replace(re!, (m: string, op?: string, nm?: string, term?: string, _n?: string, off?: number) => {
+    const mk = op || nm ? '@' : term ? '~' : '#';
+    at.push({ a: off!, b: off! + m.length, m: mk, i: T[mk].length });
+    if (op) { const [, a, n] = op.split(' '); T['@'].push(MISSION_A[a] && MISSION_N[n] ? `「${MISSION_A[a]}${MISSION_N[n]}」作戰` : op); }
+    else if (nm) T['@'].push(nm);
+    else if (term) T['~'].push(TERMS[term]);
+    else T['#'].push(m);
+    return mk;
+  });
+  return { k, T, at };
+}
+/**
+ * Teach the translator every line of the story script: each line is filled with sample values, reduced to its pattern,
+ * and its Chinese gets the matching numbered marks (@1, ~2, #1…) where the script has {name}, {foe}, {time}…
+ */
+let storyReady = false;
+function storyLines() {
+  storyReady = true;
+  const keep = names;
+  names = [...new Set([...keep, ...NAME_KEYS.map(k => SAMPLE[k]), ...Object.values(SAMPLE_TYPED), ...SECTORS])]; build();
+  const variants = [SAMPLE, { ...SAMPLE, foe: SAMPLE_TYPED.foe }, { ...SAMPLE, ours: SAMPLE_TYPED.ours }, { ...SAMPLE, ...SAMPLE_TYPED }]; // the sides' names: built-in (game terms) or typed by the player (names)
+  for (const [sec, lines] of Object.entries(SCRIPT)) for (const l of lines) for (const vals of variants) {
+    if (sec.startsWith('names.') || sec === 'titles') continue; // names and titles are looked up on their own (story/deck.ts)
+    if (vals !== SAMPLE && !/\{(foe|ours)\}/.test(l.en)) continue;
+    let en = ''; const occ: Record<string, [number, number]> = {}; let last = 0;
+    l.en.replace(/\{(\w+)\}/g, (all, key: string, off: number) => { en += l.en.slice(last, off); const v = vals[key] ?? all; occ[key] ??= [en.length, en.length + v.length]; en += v; last = off + all.length; return all; });
+    en += l.en.slice(last);
+    const { k, at } = reduce(en);
+    let bad = false;
+    const zh = l.zh.replace(/\{(\w+)\}/g, (all, key: string) => {
+      const o = occ[key]; if (!o) { bad = true; return all; }
+      let v = en.slice(o[0], o[1]);
+      for (const x of at.filter(x => x.a >= o[0] && x.b <= o[1]).reverse()) { if (x.i >= 9) bad = true; v = v.slice(0, x.a - o[0]) + x.m + (x.i + 1) + v.slice(x.b - o[0]); }
+      return v;
+    });
+    if (!bad && /[A-Za-z]{3}/.test(k) && !(k in ZH)) ZH[k] = zh; // a line that is nothing but names would match every name
+  }
+  names = keep; build();
+}
 function core(s: string, quiet = false): string {
+  if (!storyReady) storyLines();
   if (!/[A-Za-z]/.test(s) || /^[A-Z]$/.test(s) || /[\u4e00-\u9fff]/.test(s)) return s; // nothing to do, or already Chinese
   const hit = memo.get(s); if (hit !== undefined) return hit;
   let out = ZH[s];
   if (out === undefined) for (const [rx, fn] of RULES) { const m = rx.exec(s); if (m) { out = fn(m, core); break; } }
   if (out === undefined) {
-    const T: Record<string, string[]> = { '#': [], '@': [], '~': [] };
-    const k = s.replace(re!, (m, op?: string, nm?: string, term?: string) => {
-      if (op) { const [, a, n] = op.split(' '); T['@'].push(MISSION_A[a] && MISSION_N[n] ? `「${MISSION_A[a]}${MISSION_N[n]}」作戰` : op); return '@'; }
-      if (nm) { T['@'].push(nm); return '@'; }
-      if (term) { T['~'].push(TERMS[term]); return '~'; }
-      T['#'].push(m); return '#';
-    });
+    const { k, T } = reduce(s);
     // also accept the same line with a capital first letter or a full stop added ("you held the line" / "You held the line.")
     const dot = k.endsWith('.'), bare = dot ? k.slice(0, -1) : k, low = bare[0].toLowerCase() + bare.slice(1);
     const v = ZH[k] ?? ZH[bare] ?? ZH[low] ?? ZH[low + '.'];

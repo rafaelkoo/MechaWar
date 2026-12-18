@@ -62,6 +62,8 @@ export interface EnemySquadPlan { variant: VarKey; rank: number; elite?: boolean
 export interface Mission {
   id: string; seed: number; type: MType; diff: number; pay: number; name: string; desc: string; intel: number;
   squads: EnemySquadPlan[]; rivals: string[]; hunt?: string; story?: number;
+  /** Why this battle happens, from the story script (filled in, English), and its line id. */
+  reason?: string; reasonId?: string;
   /** Third-force aces expected to break into this battle. */
   third?: string[];
   piles?: Loot[]; event?: 'none' | 'scavengers' | 'ambush' | 'turrets'; area?: number;
@@ -124,6 +126,8 @@ export interface Campaign {
   lead?: Lead;
   /** The war record: what the way you fight adds up to. Blood and Mercy steer who comes after you and who comes over; `met` and `hunted` are the third force breaking into your battles and its aces you shot down. */
   record?: { blood: number; mercy: number; met: number; hunted: number };
+  /** The story script's state: the war's premise, the line ids used this run, those seen in the last runs, the sides' names. */
+  story?: { premise: string; used: string[]; seen: string[]; ours?: string; foe?: string; open?: string };
   /** Set when the final battle has been fought. `settled`: the run's points have been paid out and its lives filed. */
   over?: 'won' | 'lost'; settled?: boolean;
   /** Set when the run's contracts are done: only the final battle is left. */

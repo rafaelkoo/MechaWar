@@ -2,7 +2,7 @@
 import { WEAPONS, HERO_WEAPONS, HERO_MELEE, WRES, TYPE, CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
-import { pickLine, use } from '../story/deck';
+import { leanOf, pickLine, use } from '../story/deck';
 import { missionSpot } from '../ui/screens';
 import { intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
@@ -361,7 +361,12 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
     const foe = m.hunt ? c.rivals.find(h => h.id === m.hunt)?.pilot.name : undefined, name = c.lead && !c.lead.end ? c.lead.name : undefined;
     const lines = [pickLine(c, `outcome.${t}`, { result }, { sector, enemy: foe, name }, r), pickLine(c, 'debrief.aftermath', { result, type: t }, { sector, enemy: foe, name }, r)]
       .filter((x): x is { id: string; text: string } => !!x && !/\{\w+\}/.test(x.text)).map(x => x.text);
-    if (lines.length) rep.sections.unshift({ h: 'Aftermath', lines });
+    // voices from the field: an enemy recording, the third force's chatter, a line from one of your squads' deck logs
+    const ok = (x: { id: string; text: string } | null) => (x && !/\{\w+\}/.test(x.text) ? x.text : '');
+    const mine = res.units.filter(u => u.side === 0 && u.type === 'sq'), sq = mine.length ? c.squads.find(q => q.id === r.pick(mine).ref)?.name : undefined;
+    const voices = [r.chance(0.6) ? ok(pickLine(c, 'enemy.blackbox', { lean: leanOf(c) }, { sector }, r)) : '', m.third?.length ? ok(pickLine(c, 'enemy.thirdcomms', { lean: leanOf(c) }, { sector }, r)) : '',
+      sq && r.chance(0.6) ? ok(pickLine(c, 'squad.grunts', { result }, { squad: sq }, r)) : ''].filter(Boolean);
+    if (lines.length) rep.sections.unshift({ h: 'Aftermath', lines: [...lines, ...voices] });
   }
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs

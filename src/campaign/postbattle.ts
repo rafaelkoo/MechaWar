@@ -5,7 +5,7 @@ import { LOOT_PARTS, genBoard, tooEasy } from './missions';
 import { leanOf, pickLine, use } from '../story/deck';
 import { villainAfter } from '../story/villain';
 import { missionSpot } from '../ui/screens';
-import { intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
+import { fightReview, intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
 import { wresLevel, RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
@@ -374,6 +374,8 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   }
   rep.sections = rep.sections.filter(s => s.lines.length);
   rep.earned = rep.net; // what the mission itself made, before the week's running costs
+  const review = fightReview(c, m, res);
+  if (review) rep.sections.push({ h: 'Review the fight', lines: [...review.lines, ...(review.style ? [review.style] : [])] });
   lifeAfter(c, m, res, snap); intentTurn(c); villainAfter(c, m, res);
   endWeek(c, rep, res.units.filter(u => u.side === 0 && u.type === 'hero').map(u => u.ref));
   rep.sections.push({ h: 'The war', lines: [finale || (c.final ? `That was contract ${run.done} of ${run.len}. One battle is left: The Last Line` : `That was contract ${run.done} of ${run.len}. ${run.len - run.done} to go before the final battle`)] });

@@ -79,9 +79,12 @@ export interface Life {
   suit?: { lineage: Lineage; gen: number }; aces?: { name: string; rank: number; lineage: Lineage; gen: number; stats: Stats; learned?: string; parts?: SuitParts; human?: number; hl?: number }[];
   /** The main character as a pilot when the life ended (alive, or at the moment they were killed), for the swarm battle. */
   pilot?: PilotSnap;
+  /** Their fight reviews. Hidden from the History list and the special modes when `hidden`. */ fights?: Fight[]; hidden?: boolean;
   /** If this life became a past character's student during their run. */
   mentor?: { id: string; name: string; co: number };
 }
+/** One battle as the main character lived it: week, mission, the moments in order and how they fought. */
+export interface Fight { w: number; m: string; lines: string[]; style?: string; weapon?: string }
 export interface PilotSnap { rank: number; stats: Stats; lineage: Lineage; gen: number; parts: SuitParts; human?: number; hl?: number }
 /** A choice waiting for the player at the base: a talent for the main character, a wingmate lesson, or an old legend offering to become their teacher. */
 export type Pick =
@@ -109,6 +112,7 @@ export interface Lead { /** How they fight now, worked out from their story afte
   last?: { lineage: Lineage; gen: number }; suit?: { lineage: Lineage; gen: number }; /** The main character as a pilot at the moment they were killed. */ lastPilot?: PilotSnap;
   bonds?: Record<string, { name: string; n: number; lost?: number }>; mood?: { k: string; left: number }; story?: { w: number; t: string }[];
   mentor?: { id: string; name: string; co: number };
+  /** Fight reviews: their moments in each battle (last 30). */ fights?: Fight[];
   n?: { missions: number; kills: number; downs: number; saved: number; lost: number; /** enemies who surrendered in their battles, enemy aces they shot down */ caught?: number; aces?: number }; end?: { week: number; how: 'died' | 'won' | 'lost'; seen?: boolean };
 }
 export interface Campaign {
@@ -177,7 +181,7 @@ export interface HeroDef {
   flee?: boolean;
   /** What the main character's talents do in a battle (shares: 0.1 = 10%). */
   tal?: Tal;
-  /** Where this pilot aims a weak-point hit, from their story: limbs and head only, the cockpit, or wherever. And whether they would rather blow themselves up than surrender. */ intent?: 'disable' | 'kill' | 'any'; fanatic?: boolean; /** The main character on the fuse-cutter's path: whatever they disable can no longer blow itself up. */ defuse?: boolean;
+  /** Where this pilot aims a weak-point hit, from their story: limbs and head only, the cockpit, or wherever. And whether they would rather blow themselves up than surrender. */ intent?: 'disable' | 'kill' | 'any'; fanatic?: boolean; /** The main character on the fuse-cutter's path: whatever they disable can no longer blow itself up. */ defuse?: boolean; /** The main character (fight review). */ star?: boolean;
   /** Added to the roll that decides whether a pilot gets out of a destroyed suit alive (the main character in the last story contract). */
   fate?: number;
 }
@@ -193,6 +197,7 @@ export interface UnitResult {
 }
 export interface Duel { win: string; lose: string; method: Method; kind: 'destroyed' | 'drove' }
 export interface BattleResult {
+  /** The main character's big moments (seconds into the battle, kind, who, which weapon). */ hl?: { t: number; ev: string; enemy?: string; weapon?: string; mate?: string }[];
   /** A disabled enemy blew itself up and hit one of your units (who disabled it, who it was, who it hit). */ turn?: { by: string; enemy: string; hit: string };
   outcome: 'win' | 'lose' | 'retreat' | 'draw'; why: string; t: number; units: UnitResult[]; duels: Duel[]; banked: Loot[];
   score: [number, number]; shipLost: [boolean, boolean]; shipHp?: [number, number]; swept?: boolean;

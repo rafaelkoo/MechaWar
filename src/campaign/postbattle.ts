@@ -2,13 +2,13 @@
 import { TYPE, CMD_XP, EASY_SHARE, ECON, KILL_XP, LINEAGES, LINEAGE_KEYS, METHOD_NAMES, PROMOTE_XP, RANK_NAMES, RANK_POINTS, RANK_XP, RNG, RULES, SQUAD_RANK_XP, TRIUMPH_STEP, VARIANTS, clamp, PILOT_CAP } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Loot, Method, Mission, Pilot, Profile, Rec, UnitResult, VarKey } from '../core/types';
 import { LOOT_PARTS, genBoard, tooEasy } from './missions';
-import { giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
+import { brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
 import { RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
-export interface UnitLine { kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
+export interface UnitLine { /** A wiped-out squad whose Road to Ace was kept: the main character flies in it. */ keep?: boolean; kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
 export interface Report { captured?: number; units?: UnitLine[]; title: string; outcome: BattleResult['outcome']; why: string; sections: { h: string; lines: string[] }[]; money: [string, number][]; costs: [string, number][]; net: number; earned: number }
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const bountyOf = (rec: Rec) => sum(rec.kills.map((n, cls) => n * ECON.bounty[cls]));
@@ -139,7 +139,7 @@ function triumph(w: Hero, method: Method): string {
 export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report {
   const rep: Report = { title: m.name, outcome: res.outcome, why: res.why, sections: [], money: [], costs: [], net: 0, earned: 0, units: [] };
   const sec = (h: string) => { const s = { h, lines: [] as string[] }; rep.sections.push(s); return s.lines; };
-  const win = res.outcome === 'win', pay = win ? m.pay : res.outcome === 'lose' ? 0 : Math.round(m.pay * ECON.retreatFee);
+  const win = res.outcome === 'win', pay = win ? Math.round(m.pay * (1 + gift(c, 'scavenger') * 0.05)) : res.outcome === 'lose' ? 0 : Math.round(m.pay * ECON.retreatFee); // Scavenger: a won contract pays more
   const army = sec('Your army'), pilots = sec('Pilots'), riv = sec('Rivals'), loot = sec('Salvage'), taken = sec('Captured');
   const roadShare = tooEasy(c, m) ? EASY_SHARE : 1; // worked out before the win record changes
   if (roadShare < 1) army.push('This contract was well below your army\'s level: Road to Ace progress was halved');
@@ -149,6 +149,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   const all = (id: string) => c.heroes.find(h => h.id === id) ?? c.rivals.find(h => h.id === id) ?? null;
   roll(c, r => {
     const fallen = [0, 1, 2].map(s => res.units.filter(x => x.side === s && x.type === 'hero' && x.kia).length);
+    const leadFlew = !!c.lead && !c.lead.fell && res.units.some(x => x.side === 0 && (x.ref === c.lead!.id || (!c.lead!.id && x.ref === c.lead!.squad))), drillMul = leadFlew ? 1 + gift(c, 'drill') * 0.1 : 1; // Drill sergeant: squads who fly with the main character learn more
     for (const u of res.units.filter(x => x.side === 0)) {
       const early = u.withdrew && !u.pulled; // a squad its AI called back on its last suits fought its fight: full XP
       if (early) { u.rec.killXP *= 0.5; u.rec.assistXP *= 0.5; u.rec.taken *= 0.5; u.rec.part = false; } // pulled out early: half XP, no survival bonus
@@ -157,13 +158,14 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       if (u.type === 'sq') {
         const s = c.squads.find(q => q.id === u.ref); if (!s) continue;
         // Win and you hold the field: part of what the squad lost is recovered with its crews. Only suits that have to be replaced bring green pilots.
-        const fell = s.suits - u.suits, back = win ? Math.floor(fell * ECON.recover) : 0, lost = fell - back, gain = u.rec.killXP + u.rec.assistXP + (RULES.takenXP * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0);
+        const fell = s.suits - u.suits, back = win ? Math.floor(fell * ECON.recover) : 0, lost = fell - back, gain = (u.rec.killXP + u.rec.assistXP + (RULES.takenXP * u.rec.taken) / u.maxHp + (u.rec.part && u.suits > 0 ? ECON.surviveXP * Math.max(1, m.diff) : 0)) * drillMul;
         const before = s.rank, line: UnitLine = { kind: 'sq', name: s.name, type: VARIANTS[s.variant].name, was: s.suits, now: u.suits, back, lv0: before, lv1: before, ups: [], kills: sum(u.rec.kills), xp: Math.round(gain), notes: [] };
         rep.units!.push(line); if (early) line.notes.push('Withdrew early: half XP'); else if (u.withdrew) line.notes.push('Called back on its last suits');
         s.kills += sum(u.rec.kills); s.suits = u.suits + back;
         s.xp = Math.round((s.xp + gain) * (1 - (0.6 * lost) / 5));
         const mine = !!c.lead && !c.lead.id && c.lead.squad === s.id, fast = (mine ? quickMul(c) : 1) * (1 + 0.25 * (c.meta?.ace ?? 0)); // the main character is this squad's pilot on the Road to Ace
-        if (u.suits === 0) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare * fast; s.starKill += u.rec.killXP * roadShare * fast; }
+        if (u.suits === 0 && mine) line.keep = true; // the main character walks away from a wiped-out squad, and so does their Road to Ace
+        if (u.suits === 0 && !mine) { s.starXP = 0; s.starKill = 0; } else { s.starXP += gain * roadShare * fast; s.starKill += u.rec.killXP * roadShare * fast; }
         if (s.elite && u.suits > 0) { // the commander learns from the squad's battles
           const e = s.elite; e.xp = (e.xp ?? 0) + gain; e.lvl ??= 0; e.gains ??= [];
           while (e.lvl < CMD_XP.length && e.xp >= CMD_XP[e.lvl]) {
@@ -194,7 +196,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
       line.out = u.kia ? 'kia' : u.destroyed ? 'destroyed' : undefined; line.hurt = hurt;
       rankUp(p, pilots, false, u.rank, u.ups, c.meta?.cap ?? 0, true); line.lv1 = p.rank; line.ups = [...u.ups];
       const ft = featsOf(u, p.kills - sum(u.rec.kills), p.kills, fallen[0] - (u.kia ? 1 : 0));
-      if (ft.length) { const n = award(p, ft) + (ft.some(f => f[0] === 'brink') ? giftOf(c, h, 'survivor') : 0) + giftOf(c, h, 'hunter') * u.rec.heroKills.length; const g = grit(p, n); p.points += n + g; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
+      if (ft.length) { const n = award(p, ft) + (ft.some(f => f[0] === 'brink') ? brinkPts(c, h) : 0) + huntPts(c, h) * u.rec.heroKills.length; const g = grit(p, n); p.points += n + g; pilots.push(`${p.name} earned ${n} free stat point${n > 1 ? 's' : ''}: ${featText(ft)}`); line.notes.push(`free stat points: ${n}`); }
       const value = suitSpec(p, h.suit).value;
       if (u.kia) {
         // A dead ace is not replaced: the custom suit is lost with its pilot and the Headquarters place is free again. Aces only come from squads (or, later, recruiting).

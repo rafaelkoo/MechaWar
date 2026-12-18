@@ -1,7 +1,7 @@
 // Headless checks: AI vs AI battles and an auto-played campaign. Run with `npm test`.
 import { DT, RNG, RULES } from '../src/core/config';
 import type { ArmyDef, BattleResult, Campaign, Life, Mission, SquadDef, VarKey } from '../src/core/types';
-import { RICH, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, aceMods, gainTalent, gift, giftOf, inherit, leadFate, leadMods, lifeRecord, lifeTitle, mentorOffers, mentorTeachCap, newLead, talentOffer, teach } from '../src/campaign/life';
+import { FUSED, RICH, TALENTS, leadLend, talBag, TALENT_CAP, TALENT_KEYS, acceptMentor, aceMods, gainTalent, gift, giftOf, inherit, leadFate, leadMods, lifeRecord, lifeTitle, mentorOffers, mentorTeachCap, newLead, talentOffer, teach } from '../src/campaign/life';
 import { createBattle, result, step } from '../src/sim/battle';
 import { LEGENDS, arenaSetup, bondsOf } from '../src/campaign/legends';
 import { RUN_PTS } from '../src/campaign/meta';
@@ -617,7 +617,7 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   const cold = feels('ice', 'born'), kind = feels('heart', 'iron'), social = feels('heart', 'company');
   if (cold.mood !== 'resolve' || !cold.story.includes('They said nothing and flew better') || kind.mood !== 'grief' || !kind.story.includes('They grieved, and held the others closer') || kind.mods.att !== 0 || social.mods.att !== -1 || cold.n !== 3 || social.n !== 2) throw new Error(`natures and talents: cold ${cold.mood}, gentle ${kind.mood} ${JSON.stringify(kind.mods)}, friends after ${cold.n} and ${social.n} missions`);
   // twenty talents, and each new one changes the rule it names
-  if (TALENT_KEYS.length !== 20 || TALENT_KEYS.some(k => !TALENTS[k].n || !TALENTS[k].d) || new Set(TALENT_KEYS.map(k => TALENTS[k].n)).size !== 20) throw new Error('there should be twenty talents, each with its own name and description');
+  if (TALENT_KEYS.length !== 40 || Object.keys(TALENTS).some(k => !TALENTS[k].n || !TALENTS[k].d) || new Set(Object.keys(TALENTS).map(k => TALENTS[k].n)).size !== 52) throw new Error('there should be forty talents and twelve fused ones, each with its own name and description');
   const ace = (talent: string) => { const c2 = mk('ice', talent), s2 = c2.squads.find(s => s.id === c2.lead!.squad)!; s2.starXP = 2000; fly(c2, []); c2.funds = 50000; promote(c2, c2.pending.find(p => p.lead)!, 'new'); const me2 = c2.heroes.find(h => h.id === c2.lead!.id)!; me2.pilot.injured = 0; me2.suit.repair = 0; return { c2, me: me2 }; };
   const eq = (a: { att: number; def: number }, att: number, def: number) => a.att === att && a.def === def;
   if (mk('ice', 'rich').funds - mk('ice', 'star').funds !== RICH) throw new Error('a Rich family should start the army with more funds');
@@ -697,6 +697,25 @@ import { aceWage, endWeek, weeklyCost } from '../src/campaign/postbattle';
   const me0 = h1.pilot.stats.me; gainTalent(one, 'duelist'); if (h1.pilot.stats.me !== Math.min(10, me0 + 2)) throw new Error('a talent gained as an Ace should count at once');
   gainTalent(one, 'glass'); gainTalent(one, 'glass'); if (leadMods(one, [h1.id]).att !== 2 || leadMods(one, [h1.id]).def !== -1) throw new Error('All or nothing at level 2 should be +2 attack and -1 defence');
   // six at most: after that only the ones held are offered
+  // fusion: two talents at their highest level become one stronger talent and free a place
+  { const fz = start(8350), hz = ace(fz), sh0 = hz.pilot.stats.sh, me0f = hz.pilot.stats.me;
+    for (let i = 0; i < 3; i++) { gainTalent(fz, 'eye'); gainTalent(fz, 'duelist'); }
+    const tl = fz.lead!.talents!; if (!tl.allround || tl.eye || tl.duelist) throw new Error(`Sharp eye 3 and Duelist 3 should fuse into All-round ace: ${JSON.stringify(tl)}`);
+    if (!fz.fused?.includes('allround') || !fz.fuseNew?.includes('allround') || !fz.lead!.story!.some(e => e.t.startsWith('New fused talent'))) throw new Error('a fusion should be recorded and written into the story');
+    if (hz.pilot.stats.sh < Math.min(10, sh0 + 1) || hz.pilot.stats.me < Math.min(10, me0f + 1)) throw new Error(`the fused talent should be stronger than the two: ${sh0}->${hz.pilot.stats.sh} ${me0f}->${hz.pilot.stats.me}`);
+    for (let i = 0; i < 40; i++) { const o = talentOffer(fz, 2, new RNG(i)); if (o.includes('eye') || o.includes('duelist') || o.some(k => TALENTS[k].from)) throw new Error('neither the parts of a held fused talent nor fused talents themselves should be offered'); }
+    const kid = inherit({ allround: 1, star: 2 }, new RNG(9)); if (kid.eye !== 1 || kid.duelist !== 1 || kid.allround) throw new Error(`a successor should get a fused talent back as its two parts at level 1: ${JSON.stringify(kid)}`);
+    if (FUSED.length !== 12 || (TALENT_KEYS.length as number) !== 40) throw new Error(`there should be 40 talents to find and 12 fused ones: ${TALENT_KEYS.length} ${FUSED.length}`);
+    for (const k of FUSED) for (const q of TALENTS[k].from!) if (!TALENT_KEYS.includes(q)) throw new Error(`${k} is made from ${q}, which is not a talent`);
+  }
+  // battle talents: carried into the battle and felt there
+  { const bt = start(8360), hb = ace(bt); for (const k of ['armour', 'armour', 'armour', 'regen', 'regen', 'regen']) gainTalent(bt, k);
+    if (!bt.lead!.talents!.fortress) throw new Error('Thick skin 3 and Field repairs 3 should fuse into Living fortress');
+    const bag = talBag(bt, hb); if (bag?.hp !== 0.4 || bag?.regen !== 0.012) throw new Error(`Living fortress should carry +40% health and regain 1.2%: ${JSON.stringify(bag)}`);
+    const def = { ...heroDef(hb), ai: true, x: 300, y: 300 }, B0 = createBattle({ seed: 5, terrain: genTerrain(5, false), type: 'assault', armies: [{ ship: false, squads: [], heroes: [def] }, { ship: false, squads: [], heroes: [] }], fx: false, skipDeploy: true, cmdAI: [true, true] }), B1 = createBattle({ seed: 5, terrain: genTerrain(5, false), type: 'assault', armies: [{ ship: false, squads: [], heroes: [{ ...def, tal: bag }] }, { ship: false, squads: [], heroes: [] }], fx: false, skipDeploy: true, cmdAI: [true, true] });
+    const u0 = B0.U.find(u => u.type === 'hero')!, u1 = B1.U.find(u => u.type === 'hero')!; if (Math.abs(u1.max / u0.max - 1.4) > 0.01) throw new Error(`Living fortress should give 40% more suit health: ${u0.max} ${u1.max}`);
+    const lt = start(8370); ace(lt); gainTalent(lt, 'leader'); gainTalent(lt, 'leader'); gainTalent(lt, 'leader'); if (leadLend(lt) !== 2) throw new Error('Born leader 3 should lend +2 attack to the other aces');
+  }
   for (const k of ['tough', 'light', 'memory', 'star']) gainTalent(one, k);
   if (Object.keys(one.lead!.talents!).length !== TALENT_CAP || gainTalent(one, 'born')) throw new Error(`a main character should hold ${TALENT_CAP} talents at most`);
   for (let i = 0; i < 30; i++) if (talentOffer(one, 2, new RNG(900 + i)).some(k => !gift(one, k))) throw new Error('with six talents held, only levels of those should be offered');

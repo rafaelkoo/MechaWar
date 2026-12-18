@@ -134,6 +134,7 @@ export interface Campaign {
   past?: Life[];
   /** Choices waiting at the base (see Pick). */
   picks?: Pick[];
+  /** Fused talents made in this campaign (kept in the browser's upgrade save too, so a recipe once found stays shown), and the ones not yet announced. */ fused?: string[]; fuseNew?: string[];
 }
 
 /* ---------- battle setup / result ---------- */
@@ -149,6 +150,8 @@ export interface LegendSpec {
   id: string; move: string; /** The move's name, called out on the field. */ call: string; col: string; /** Seconds between moves, and before the first. */ cd: number; first: number;
   /** Suit health ×, attack and defence added, fire rate ×, move speed ×, cooldown × (bond buffs land here too). */ hp: number; att: number; def: number; rof: number; spd: number; cdm: number;
 }
+/** Talent effects carried into a battle: suit health, speed and fire rate up by a share; weak-point chance; attack for the first 20 s; attack and defence below 30% health; health back a second (share of the most); attack against aces; heat built up less by a share. */
+export interface Tal { hp?: number; spd?: number; rof?: number; weak?: number; open?: number; lastA?: number; lastD?: number; regen?: number; aceAtt?: number; heat?: number }
 export interface HeroDef {
   /** A legend of the Legends' Arena. */ legend?: LegendSpec;
   /** What kind of human the pilot is (an index into `HUMAN.names`); by Reaction when not set. `hl`: the level of their type's specialty (1 to 3). */ human?: number; hl?: number;
@@ -160,6 +163,8 @@ export interface HeroDef {
   evade?: number;
   /** Leaves the battle when badly hurt, having no ship to go back to (third-force aces, whichever side they are fought as). */
   flee?: boolean;
+  /** What the main character's talents do in a battle (shares: 0.1 = 10%). */
+  tal?: Tal;
   /** Added to the roll that decides whether a pilot gets out of a destroyed suit alive (the main character in the last story contract). */
   fate?: number;
 }

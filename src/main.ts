@@ -2,12 +2,12 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.037';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.038';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
-import { FRIEND, Life, NATURES, Nature, RARITY, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
+import { FRIEND, Life, NATURES, Nature, RARITY, FUSED, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
 import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { aceParts, swarmRoster, swarmSetup } from './campaign/swarm';
 import { leadLevel } from './campaign/life';
@@ -45,7 +45,7 @@ const btn = (a: string, v: string, label: string, cls = '', dis = false, title =
 const tipAttr = (t: string) => ` data-tip="${esc(t)}" tabindex="0"`;
 const tagT = (s: string, tip: string, cls = '') => `<span class="tag ${cls}"${tipAttr(tip)}>${esc(s)}</span>`;
 /** A talent as a tag: its name and level, with what it does at that level on hover or hold. Rarity is written out, not only coloured. */
-const talentTag = (k: string, lv: number) => { const T = TALENTS[k]; return T ? tagT(T.max > 1 ? `${T.n} · Lv ${lv}` : T.n, `${T.n}\n${RARITY[T.r]}${T.max > 1 ? `, level ${lv} of ${T.max}` : ''}\n${T.d(lv)}`, T.r === 2 ? 'y' : T.r === 1 ? 'g' : '') : ''; };
+const talentTag = (k: string, lv: number) => { const T = TALENTS[k]; return T ? tagT(T.max > 1 ? `${T.n} · Lv ${lv}` : T.n, `${T.n}\n${RARITY[T.r]}${T.max > 1 ? `, level ${lv} of ${T.max}` : ''}\n${T.d(lv)}`, T.r >= 2 ? 'y' : T.r === 1 ? 'g' : '') : ''; };
 /** Finished lives are kept outside the campaign save, so the next campaign can follow on from them. */
 const LEGACY = 'mechawar.legacy';
 /** The kinds of human the main character can be made: Natural, and each one unlocked. */
@@ -460,6 +460,7 @@ function lifePage(c: Campaign): string {
     <div class="cols"><div>${sr('Now', now)}${sr('Nature', tagT(nat.n, `${nat.n}\n${nat.d}`))}${(L.life ?? 1) > 1 ? sr('Line', `Life ${L.life}, after ${esc(L.heirOf ?? '')}`) : ''}${L.mentor ? sr('Teacher', esc(L.mentor.name)) : ''}${sr('Kind of human', `${HUMAN.names[L.type ?? 0]} · ${HUMAN.spec[L.type ?? 0]} level ${leadLevel(c)}`)}${L.suit ? sr('Successor machine', `${LINEAGES[L.suit.lineage].n} frame, Gen ${L.suit.gen}, when they earn a suit`) : ''}${sr('Feeling', L.mood ? moodTag(c, L.mood.k) : 'Steady')}</div>
     <div>${sr('Missions flown', N.missions)}${sr('Kills', N.kills)}${sr('Times shot down', N.downs)}</div></div>
     <div class="lbl">Talents ${held.length}/${TALENT_CAP}</div><p>${held.length ? held.map(([k, lv]) => talentTag(k, lv)).join(' ') : '<span class="small dim">None yet.</span>'}</p><p class="small dim">More are won as contract rewards. The same talent again raises its level.${h ? '' : ' Most start to work once they are an Ace.'}</p>
+    ${fusionBox(c)}
     ${L.end ? `<div class="row">${btn('nextlife', '', 'Start the next life', 'go', false, 'A new campaign. A successor inherits a version of the talents')}</div><p class="small dim">A successor takes up the fight in a new campaign and inherits a version of these talents.</p>` : ''}
     ${c.past?.length ? `<div class="lbl">Before them in this war</div>${c.past.map(l => `<div class="sr"><span>${esc(l.name)} · ${l.title}</span><b>killed in week ${l.week}</b></div>`).join('')}` : ''}
     <div class="lbl">Friends</div>${friends.length ? `<p>${friends.map(b => tag(`${b.name} · ${b.n} missions${b.lost ? ` · killed in week ${b.lost}` : ''}`, b.lost ? 'r' : 'g')).join(' ')}</p>` : `<p class="small dim">${gift(c, 'loner') ? 'A lone wolf makes no friends.' : `Nobody yet. Flying ${FRIEND} missions with the same ace, or under the same commander, makes a friend.`}</p>`}
@@ -550,6 +551,19 @@ function brief(c: Campaign, m: Mission): string {
       <div class="lbl">Objective</div><p>${esc(m.desc)}</p>${storyBox(c, m)}<div class="lbl">Opposition</div><p class="small dim">${intel(c, m)}</p>${genAlert(c, m, S.sel.squads)}${thirdAlert(c, m)}
       <div class="row">${btn('back', '', 'Back')}${btn('deploy', '', 'Go to deployment', 'go', n === 0, n === 0 ? 'Pick at least one unit' : '')}</div></div></div></div>`;
 }
+/** The fused talents: found recipes shown in full, the rest as question marks, so there is something to look for. */
+function fusionBox(c: Campaign): string {
+  const found = new Set([...(loadMeta().fused ?? []), ...(c.fused ?? [])]), held = fullLead(c)?.talents ?? {};
+  const row = (k: string) => { const T = TALENTS[k], [a, b] = T.from!; if (!found.has(k)) return `<div class="sr"><span class="dim">??? + ??? → ???</span><b class="dim">Not found yet</b></div>`; const near = (q: string) => `<span>${TALENTS[q].n}</span>${held[q] ? ` <small class="dim">${held[q]}/${TALENTS[q].max}</small>` : ''}`; return `<div class="sr"><span>${near(a)} + ${near(b)} → ${talentTag(k, 1)}</span><b>${held[k] ? 'Held' : 'Found'}</b></div>`; };
+  return `<div class="lbl">Fused talents · ${found.size}/${FUSED.length} found</div><p class="small dim">Two talents that both reach their highest level can fuse into one stronger talent and free a place. Which ones fuse is found by doing it; once found, a recipe stays shown in every run.</p>${FUSED.map(row).join('')}`;
+}
+/** A fusion just happened: say so once, and remember the recipe for every run after. */
+function announceFusions(c: Campaign | null) {
+  if (!c?.fuseNew?.length) return;
+  const m = loadMeta(); m.fused = [...new Set([...(m.fused ?? []), ...c.fuseNew])]; saveMeta(m);
+  const msg = c.fuseNew.map(k => `New fused talent: ${TALENTS[k].n}`).join(' · ');
+  c.fuseNew = []; S.toast = msg; setTimeout(() => { if (S.toast === msg) { S.toast = ''; render(); } }, 4000);
+}
 const LEAD_TIP = 'Main character\nThe pilot whose life this run follows.\nThey can be killed in any battle, like anyone else.\nIf they are, someone close to them takes up the fight and inherits a version of their talents.';
 const FEAT_TIP: Record<string, string> = {
   acekill: 'Shot down a named enemy ace.', brink: 'Ended a battle below 20% suit health, or was shot down and lived.', kills: `Reached ${RULES.killFeats.slice(0, -1).join(', ')} or ${RULES.killFeats[RULES.killFeats.length - 1]} suits destroyed over a career.`,
@@ -580,7 +594,8 @@ function unitRow(u: UnitLine): string {
   } else {
     const tip = ['Suits', `${u.now + u.back} of 5 ready for the next battle.`, ...(u.back ? [`${u.back} shot down, then recovered after the win.`] : []), ...(gone ? [`${gone} destroyed for good: replace them with Refill at the base.`] : []), ...(u.was < 5 ? [`${5 - u.was} places were already empty.`] : [])].join('\n');
     state = `<span class="pips" role="img" aria-label="${u.now} of 5 suits left, ${fell} lost, ${u.back} recovered"${tipAttr(tip)}>${[0, 1, 2, 3, 4].map(i => `<i class="${i < u.now ? 'on' : i < u.now + u.back ? 'back' : i < u.was ? 'lost' : ''}"></i>`).join('')}</span>${gone ? `<b class="bad">−${gone}</b>` : ''}${u.back ? `<b class="good">+${u.back}</b>` : ''}`;
-    if (u.now === 0 && u.was > 0) notes.unshift(u.back ? 'Wiped out in the fight. The recovered suits keep the squad going; its Road to Ace starts again' : 'Wiped out. The squad keeps its name: refill it at the base. Its Road to Ace starts again');
+    if (u.now === 0 && u.was > 0 && u.keep) notes.unshift('Wiped out. Your main character walked away, so their Road to Ace is kept');
+    else if (u.now === 0 && u.was > 0) notes.unshift(u.back ? 'Wiped out in the fight. The recovered suits keep the squad going; its Road to Ace starts again' : 'Wiped out. The squad keeps its name: refill it at the base. Its Road to Ace starts again');
   }
   const chips = [...n].map(([k, c]) => `<em${tipAttr((ace ? STAT_TIP : SQ_TIP)[k])}>+${c} ${ace ? STAT_NAMES[k] : STAT_LABEL[k]}</em>`).join('') + (ace && u.xp ? `<em class="n">+${u.xp} XP</em>` : '');
   const quiet = !fell && u.lv1 === u.lv0 && !notes.length && !u.out && !ace, wiped = !ace && u.now === 0 && u.was > 0;
@@ -778,7 +793,7 @@ let lastView = '';
 function render() {
   hideTip();
   if (S.screen === 'battle') return;
-  if (S.c) settle(S.c);
+  if (S.c) { settle(S.c); announceFusions(S.c); }
   if (S.screen === 'menu' || !S.c) prepHeir();
   setNames([...LEGENDS.map(l => l.name), ...legacy().flatMap(l => [l.name, ...(l.aces ?? []).map(a => a.name)]), S.heirName, S.heir?.name ?? '', S.screen === 'menu' || !S.c ? load()?.name ?? '' : '', ...(!S.c ? [] : [...S.c.heroes.map(h => h.pilot.name), ...S.c.rivals.map(h => h.pilot.name), ...S.c.squads.flatMap(q => [q.name, q.elite?.name ?? '']), ...S.c.memorial, ...S.c.pending.map(p => p.name), S.c.lead?.name ?? '', S.c.lead?.heirOf ?? '', S.c.name, ...Object.values(S.c.lead?.bonds ?? {}).map(b => b.name), ...(S.c.picks ?? []).map(p => (p as { name?: string }).name ?? '')])]);
   const y = root.querySelector('.page')?.scrollTop ?? 0, view = [S.screen, S.tab, S.menu, S.fsel, S.lsel].join('|');

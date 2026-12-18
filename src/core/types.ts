@@ -135,6 +135,7 @@ export interface Campaign {
   past?: Life[];
   /** Choices waiting at the base (see Pick). */
   picks?: Pick[];
+  /** The shop's weapon research, copied from the browser's upgrade save at the start and raised as parts are sold. */ wres?: Record<string, number>;
   /** Fused talents made in this campaign (kept in the browser's upgrade save too, so a recipe once found stays shown), and the ones not yet announced. */ fused?: string[]; fuseNew?: string[];
 }
 

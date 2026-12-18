@@ -137,6 +137,13 @@ export const SUIT_TRAITS: Record<string, { n: string; d: string }> = {
   quick: { n: 'Quick-change arms', d: 'Switching weapons takes a third of the time.' },
 };
 export const TRAIT_KEYS = Object.keys(SUIT_TRAITS), TRAIT_ROLL = 20000;
+/**
+ * Weapon research by the shop, kept between runs: weapon parts picked up from destroyed enemies are sold to the shop's workshop.
+ * `mk2`/`mk3` parts sold of one weapon put its Mk II / Mk III on sale every week from then on. Each destroyed enemy squad suit leaves its weapon's parts
+ * `squad` of the time, a destroyed enemy ace `ace` parts of each weapon it carried. A part sells for `pay`. Once researched, a dropped part comes as a whole weapon
+ * `whole` of the time for each level researched.
+ */
+export const WRES = { mk2: 20, mk3: 60, squad: 0.12, ace: 2, pay: 200, whole: 0.08 };
 /** How many traits a suit of this generation carries. */
 export const traitCount = (gen: number) => Math.max(0, Math.min(3, gen - 7));
 export const SHIP = {

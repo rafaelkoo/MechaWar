@@ -45,7 +45,8 @@ export const META: Record<string, MetaDef> = {
 export const META_KEYS = Object.keys(META);
 /** What is kept between runs: points earned, and the level bought of each upgrade. */
 /** `war` is the highest war level opened so far. */
-export interface MetaSave { pts: number; up: Record<string, number>; war?: number; /** Fused talents found in any run: their recipes are shown from then on. */ fused?: string[] }
+export interface MetaSave { pts: number; up: Record<string, number>; war?: number; /** Fused talents found in any run: their recipes are shown from then on. */ fused?: string[];
+  /** Weapon parts sold to the shop's workshop, by weapon: past `WRES.mk2`/`mk3` its Mk II/III are always on sale. */ wres?: Record<string, number> }
 /** Why the next level of an upgrade cannot be bought yet because of the war level, or ''. */
 export const warLock = (m: MetaSave, k: string) => { const D = META[k], lv = m.up[k] ?? 0, need = D?.needWar?.[lv] ?? 0, up = D?.needUp, ul = up?.lv[lv] ?? 0; return need && (m.war ?? 0) <= need ? `Win war level ${need} first.` : up && ul && (m.up[up.k] ?? 0) < ul ? `Needs ${META[up.k].n} level ${ul} first.` : ''; };
 export const blankMeta = (): MetaSave => ({ pts: 0, up: {} });

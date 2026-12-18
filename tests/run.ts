@@ -1216,3 +1216,25 @@ import { traitCount as tCount, TRAIT_ROLL as TROLL } from '../src/core/config';
   h.suit.traits = ['grip', 'light', 'sensors']; if (tied(h) || setPart(c, h, 'w2', 'rifle:1')) throw new Error('with a heavy grip a two-handed main weapon should leave the second hand free');
   console.log(`two-handed: one a suit, the second hand closed; suit traits: Gen 8-10 carry 1-3, redraw once a week (was ${before.join(', ')})`);
 }
+
+// The shop's weapon research: parts from wrecks, sold to its workshop, put Mk II and Mk III on sale for good.
+import { genBoard as gb2, buildSetup as bs2 } from '../src/campaign/missions';
+import { applyResult as ar2 } from '../src/campaign/postbattle';
+import { WRES as WRS } from '../src/core/config';
+{
+  const c = newCampaign('Lab', 0, 9191, true); c.wres = {}; gb2(c);
+  if (c.shop.some(s => s.id === 'w_snp_2')) c.shop = c.shop.filter(s => s.id !== 'w_snp_2');
+  let parts = 0;
+  for (let i = 0; i < 8 && parts === 0; i++) {
+    const m = c.board.filter(x => x.type === 'assault' || x.type === 'hold' || x.type === 'capture').sort((a, b) => a.diff - b.diff)[0] ?? c.board[0];
+    const set = bs2(c, m, { squads: c.squads.map(s => s.id), heroes: c.heroes.map(h => h.id) }); set.fx = false; set.cmdAI = [true, true]; set.skipDeploy = true;
+    const G = createBattle(set); let k = 0; while (!G.over && k++ < 20 * 60 * 21) step(G);
+    ar2(c, m, result(G)); parts = Object.keys(c.inv).filter(x => x.startsWith('wp_')).reduce((n, x) => n + c.inv[x], 0);
+    for (const s of c.squads) s.suits = 5;
+  }
+  if (!parts) throw new Error('won battles should leave weapon parts from destroyed enemy suits');
+  c.wres = { snp: WRS.mk2 }; gb2(c); if (!c.shop.some(s => s.id === 'w_snp_2') || c.shop.some(s => s.id === 'w_snp_3')) throw new Error('a weapon researched to Mk II should be on sale every week, and not its Mk III yet');
+  c.wres = { snp: WRS.mk3, gsw: WRS.mk3 }; gb2(c); if (!c.shop.some(s => s.id === 'w_snp_3')) throw new Error('Mk III should be on sale once researched');
+  if (c.shop.some(s => s.id.startsWith('w_gsw')) !== (genCeil(c) >= 4)) throw new Error('a great sword is only on sale once Gen 4 is open');
+  console.log(`weapon research: ${parts} parts picked up; Mk II at ${WRS.mk2} parts and Mk III at ${WRS.mk3} put them on sale every week`);
+}

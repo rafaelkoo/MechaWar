@@ -1,5 +1,6 @@
 // Upgrades bought between runs. They are kept outside the campaign save, paid for with the points a finished run earns,
 // and copied into each new campaign as `Campaign.meta` so a run plays the same from its own save.
+import { remember } from '../story/deck';
 import { HUMAN, WAR, SQUAD_RANK_NAMES } from '../core/config';
 import type { Campaign } from '../core/types';
 
@@ -45,7 +46,7 @@ export const META: Record<string, MetaDef> = {
 export const META_KEYS = Object.keys(META);
 /** What is kept between runs: points earned, and the level bought of each upgrade. */
 /** `war` is the highest war level opened so far. */
-export interface MetaSave { pts: number; up: Record<string, number>; war?: number; /** Fused talents found in any run: their recipes are shown from then on. */ fused?: string[];
+export interface MetaSave { /** Story line ids used in the last runs, oldest first (story/deck.ts). */ seen?: string[]; pts: number; up: Record<string, number>; war?: number; /** Fused talents found in any run: their recipes are shown from then on. */ fused?: string[];
   /** Weapon parts sold to the shop's workshop, by weapon: past `WRES.mk2`/`mk3` its Mk II/III are always on sale. */ wres?: Record<string, number> }
 /** Why the next level of an upgrade cannot be bought yet because of the war level, or ''. */
 export const warLock = (m: MetaSave, k: string) => { const D = META[k], lv = m.up[k] ?? 0, need = D?.needWar?.[lv] ?? 0, up = D?.needUp, ul = up?.lv[lv] ?? 0; return need && (m.war ?? 0) <= need ? `Win war level ${need} first.` : up && ul && (m.up[up.k] ?? 0) < ul ? `Needs ${META[up.k].n} level ${ul} first.` : ''; };
@@ -79,7 +80,7 @@ export function runPoints(c: Campaign): { n: number; lines: [string, number][] }
 /** The war level a won run opens: the one above it, when there is one. 0 when it opens nothing. */
 export const warOpens = (c: Campaign) => (c.over === 'won' && (c.war ?? 0) < WAR.max ? (c.war ?? 0) + 1 : 0);
 /** A finished run is paid once: its points, and the next war level when it was won. */
-export function settleRun(m: MetaSave, c: Campaign) { m.pts += runPoints(c).n; m.war = Math.max(m.war ?? 0, warOpens(c)); }
+export function settleRun(m: MetaSave, c: Campaign) { m.seen = remember(m.seen, c.story?.used ?? []); m.pts += runPoints(c).n; m.war = Math.max(m.war ?? 0, warOpens(c)); }
 /** What a war level adds to the enemy, as sentences. */
 export function warText(L: number): string[] {
   if (!L) return ['The ordinary war. Both armies start as recruits, and aces rise from squads that fight well.'];

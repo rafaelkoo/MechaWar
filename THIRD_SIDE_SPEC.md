@@ -61,3 +61,24 @@ Third-side missions do **not** always require wiping the entire map:
 2. **Enable 3-way hostility in `sim/battle.ts`** (`side 1` vs `side 2` when `threeWay: true`, plus `coalition` flag).
 3. **Add `quota`, `flagship`, and `pacify` win conditions** in `sim/battle.ts` + HUD objective tracker in `ui/battle.ts`.
 4. **Add Playable Third Side (`faction: 2`)** in `campaign/state.ts`, `campaign/missions.ts` (Suggested Mission + `balance` tracker), and `main.ts` (New Campaign + 3 ending branches).
+
+---
+
+## 6. Combat Storytelling, Fight Review Timeline & Next-Gen Legacy (for Claude)
+
+Stories should never read as pure emotion without action. Every battle should generate **both** tactical fight scenes and emotional beats, and let the player **review the fight** afterward:
+
+1. **In-Battle Highlight Recorder (`Battle.highlights` in `src/sim/battle.ts`)**:
+   - Record up to **6–8 timestamped combat events** during a fight (`{ t, kind, actor, target, weapon, detail }`):
+     - `dash_pass`: Melee/Blade pass through enemy line (`t`, `actor`, `target`, `weapon`, hits landed)
+     - `snipe_hit`: Long-range precision shot > 220 m
+     - `disarm_cut`: Weak-point limb/weapon break (`part-damage`)
+     - `cockpit_kill`: Lethal kill / Ace shot down
+     - `brink_clutch`: Ace survived `< 20%` HP or activated Limit Break / Overdrive / Full Burst
+     - `ship_cannon`: Mothership main cannon fire + allies clearing the line
+     - `ally_save`: Guard / rescue / emergency landing under fire
+   - Store a compact `highlights` summary on the Campaign Log / Hero Story so the player can open **"Review the Fight / 戰況回顧"** in the Post-Battle Debrief and in the Log tab!
+2. **Style-Aware Story Beats**:
+   - Inject `{weapon}` and `{method}` (melee rush, long-range sniping, multi-lock salvo, shield guard, disarming cuts) from the battle stats into `fight.style` and `life.*` lines so the diary describes *how* the pilot actually fought.
+3. **Next-Gen Protagonist / Successor Transition**:
+   - When the main character dies in-game (`succeed()`), the next-gen successor inherits not only talents/frame lineage, but a **combat-memory line (`life.nextgenfight`)** describing them stepping into battle using the fallen pilot's fighting style (or swearing to surpass the gap that killed their predecessor).

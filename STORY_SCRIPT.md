@@ -1866,3 +1866,74 @@
 - id: an-06
   en: Astral Sword
   zh: 星辰之劍
+
+---
+
+## fight.scene
+- id: fsc-dash-01 | event: dash_pass
+  en: "[{time}] {name} slammed the boosters open and tore straight through {enemy}'s formation in a blur of steel, shearing weapons off two suits on the pass."
+  zh: "［{time}］{name}推盡推進器化作殘影直劈進{enemy}陣型中央，單次掠過便斬斷兩部敵機武裝。"
+- id: fsc-dash-02 | event: dash_pass
+  en: "[{time}] Skimming inches above the dust, {name} closed forty metres in a heartbeat and buried {weapon} into the flank before the enemy turret could traverse."
+  zh: "［{time}］貼地擦過塵煙，{name}一瞬拉近四十米距離，趁敵機砲塔還沒轉過來便將{weapon}劈進側甲。"
+- id: fsc-snp-01 | event: snipe_hit
+  en: "[{time}] From three hundred metres up the ridge, {name} tracked {enemy}'s thruster flare through smoke and punched a single shot clean through their leg joint."
+  zh: "［{time}］從三百米外的山脊高點，{name}穿透濃煙鎖定敵機噴焰，一發精準貫穿{enemy}的膝關節。"
+- id: fsc-snp-02 | event: snipe_hit
+  en: "[{time}] Holding breath inside a quiet cockpit, {name} fired across the entire canyon and dropped an enemy spotter before it finished locking {squad}."
+  zh: "［{time}］在寂靜的駕駛艙內屏住呼吸，{name}跨過整座峽谷遠射，搶在敵軍觀測機鎖定{squad}前將其擊落。"
+- id: fsc-dis-01 | event: disarm_cut
+  en: "[{time}] {name} parried an incoming axe, stepped inside {enemy}'s guard, and sliced the rifle mount clean off without touching the cockpit."
+  zh: "［{time}］{name}格開迎面劈來的熱能斧並搶入懷中，貼身一擊削斷{enemy}的步槍掛架，絲毫未傷駕駛艙。"
+- id: fsc-dis-02 | event: disarm_cut
+  en: "[{time}] Two pinpoint bursts shattered {enemy}'s main camera and knee actuator—leaving the towering suit kneeling helplessly in the mud."
+  zh: "［{time}］兩輪點射精準打碎{enemy}的主感測器與膝部致動器——高大的機體只能無力地單膝跪倒在泥地裡。"
+- id: fsc-kil-01 | event: cockpit_kill
+  en: "[{time}] {name} caught {enemy} mid-turn; one blinding beam tore straight through the torso block, ending the duel in half a second."
+  zh: "［{time}］{name}抓準{enemy}轉向的破綻，一道刺眼流光直接貫穿胸甲，半秒內終結了這場對決。"
+- id: fsc-kil-02 | event: cockpit_kill
+  en: "[{time}] Out of patience and short on fuel, {name} drove {weapon} straight into {enemy}'s core—the wreck lit up the valley floor."
+  zh: "［{time}］在燃料見底前失去耐性，{name}把{weapon}狠狠送進{enemy}核心——爆裂的火光映亮整片谷底。"
+- id: fsc-brk-01 | event: brink_clutch
+  en: "[{time}] Alarms screaming with half the left arm gone, {name} pushed the drive past redline, weaving between three beams to land a desperate counter-strike."
+  zh: "［{time}］左臂半毀、警報狂響之際，{name}將出力推過紅區，從三道光束縫隙間險險穿過並打出絕地反擊。"
+- id: fsc-can-01 | event: ship_cannon
+  en: "[{time}] The mothership's main cannon whined to full charge; {squad} scattered wide to both flanks a split second before a blinding lance carved the enemy column in half."
+  zh: "［{time}］我方母艦主砲發出滿載高鳴；{squad}在最後一秒向兩側散開，緊接著刺眼巨砲將敵軍縱隊硬生生劈成兩半。"
+- id: fsc-sav-01 | event: ally_save
+  en: "[{time}] Seeing {teammate} pinned under crossfire, {name} boosted between the guns and raised a smoking shield until the squad cleared the ridge."
+  zh: "［{time}］見{teammate}被交叉火力壓制，{name}急衝插進彈幕中間高舉冒煙的護盾，死死掩護小隊撤過山脊。"
+
+## fight.style
+- id: fst-melee-01 | style: melee
+  en: Fighting up close with {weapon}, {name} turned every engagement into a knife-fight where armour sparks flew inches from the canopy.
+  zh: 憑著{weapon}近身肉搏，{name}把每場交戰都打成裝甲火花擦過座艙蓋的貼身死鬥。
+- id: fst-sniper-01 | style: sniping
+  en: Perched far behind the firing line with {weapon}, {name} picked off enemy officers one calm shot at a time while the vanguard clashed below.
+  zh: 伏在戰線後方高處架起{weapon}，{name}趁下方前鋒混戰時一槍一個冷靜點名敵方軍官。
+- id: fst-lock-01 | style: multilock
+  en: Lighting up six target boxes across the HUD at once, {name} flooded the sky with salvoes that forced entire enemy platoons behind cover.
+  zh: 螢幕同時亮起六個鎖定框，{name}傾瀉而出的齊射彈幕迫使敵軍整支排級部隊縮回掩體。
+- id: fst-guard-01 | style: guard
+  en: Planted in front of the formation like a steel wall, {name} soaked barrage after barrage on their shield so younger pilots could keep firing.
+  zh: 如同鋼牆般釘在陣型最前方，{name}用護盾硬吃一波又一波砲火，讓後方年輕機師得以安心輸出。
+
+## life.nextgenfight
+- id: ngf-fire-01 | nature: fire
+  en: Taking over in {frame}, {name} refused to fight safe—boosting straight into the exact melee range where their predecessor fell, determined to break through it.
+  zh: 接手駕駛{frame}的{name}拒絕保守作戰——反而全速衝進前任戰死的那片近戰火網，誓要親手打穿這道死關。
+- id: ngf-fire-02 | nature: fire
+  en: With {friend}'s old {weapon} bolted onto the rack, {name} led the first charge so fiercely that even enemy veterans backed off the ridge.
+  zh: 把{friend}生前慣用的{weapon}重新掛上機體，{name}在首戰發起的猛攻令敵方老兵也不得不退下山脊。
+- id: ngf-ice-01 | nature: ice
+  en: Stepping into {frame}, {name} studied the combat logs of the fight that killed {friend}, turning every fatal blind spot into a cold counter-trap.
+  zh: 坐進{frame}後，{name}反覆檢視害死{friend}那場戰鬥的數據，把每個致命死角改造成精準的反殺陷阱。
+- id: ngf-ice-02 | nature: ice
+  en: Same hull, sharper discipline: {name} kept {friend}'s signature loadout but cut engagement distance down to the exact metre the sensors favoured.
+  zh: 同一部機體、更冷酷的紀律：{name}保留了{friend}的招牌配裝，卻將交戰距離精準控制在感測器最有利的米數。
+- id: ngf-heart-01 | nature: heart
+  en: Flying {frame} for the first time after {friend}'s death, {name} stayed tight beside {squad}, shielding every wingmate the way {friend} once shielded them.
+  zh: 在{friend}戰死後首次駕著{frame}升空，{name}緊緊貼在{squad}身側，像當年的{friend}一樣替每名僚機擋下砲火。
+- id: ngf-heart-02 | nature: heart
+  en: Every time {name} pulled the trigger in {frame}, they remembered who built that cockpit's survival record—fighting not for glory, but to bring the rest home.
+  zh: 每次在{frame}扣下板機，{name}都會想起是誰用性命守住這座駕駛艙——不為功勳，只為帶活著的人回家。

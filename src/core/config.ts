@@ -209,7 +209,16 @@ export const GEN_MAX = GEN.length - 1;
 /** Overdrive (Gen 7): for `t` s speed ×speed, rate of fire ×rof, defence +def, no heat; then Focus drops to `focus` of its pool and speed is ×xSpeed for `after` s. */
 export const OVERDRIVE = { gen: 7, t: 10, cd: 60, speed: 1.8, rof: 1.5, def: 4, after: 6, xSpeed: 0.8, focus: 0.3,
   /** Gen 10 runs it at full power: longer, weapons fire `rof` × as fast instead, and lock-on weapons hold `locks` more targets (above the usual limit). */
-  top: { gen: 10, t: 15, rof: 3, locks: 6 } };
+  top: { gen: 10, t: 15, rof: 3, locks: 6 },
+  /** Each generation from 7 runs it harder: seconds on, speed, rate of fire, defence, lock-on targets added, seconds slowed after, seconds between uses. */
+  lv: {
+    7: { t: 10, speed: 1.8, rof: 1.5, def: 4, locks: 0, after: 6, cd: 60 },
+    8: { t: 12, speed: 1.9, rof: 1.75, def: 5, locks: 1, after: 5, cd: 55 },
+    9: { t: 14, speed: 2.0, rof: 2.25, def: 6, locks: 3, after: 4, cd: 50 },
+    10: { t: 15, speed: 2.1, rof: 3, def: 7, locks: 6, after: 3, cd: 45 },
+  } as Record<number, { t: number; speed: number; rof: number; def: number; locks: number; after: number; cd: number }> };
+/** The overdrive a suit of this generation runs (Gen 7 to 10). */
+export const odOf = (gen: number) => OVERDRIVE.lv[Math.max(7, Math.min(10, gen))];
 /** Neural link (Gen 8, always on): attack and defence +1 above `steps[0]` of the Focus pool, +2 above `steps[1]`. */
 export const NEURAL = { gen: 8, steps: [0.5, 0.8] };
 /** Awakening (Gen 9): once a battle, on its own when the suit falls below `hp` of its health: Focus refilled, attack +att and defence +def for `t` s. */

@@ -115,6 +115,18 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  "Gen 7 and later, stronger each generation.": '第 7 代起，每代更強。',
+  "This suit (Gen #):": '這部機體（第 # 代）：',
+  "For # s: #% faster, weapons fire # times as fast, defence +#, no heat.": '持續 # 秒：速度快 #%，射速為 # 倍，防禦 +#，不會積熱。',
+  "For # s: #% faster, weapons fire #.# times as fast, defence +#, no heat.": '持續 # 秒：速度快 #%，射速為 #.# 倍，防禦 +#，不會積熱。',
+  "For # s: #% faster, weapons fire # times as fast, defence +#, # more lock-on targets, no heat.": '持續 # 秒：速度快 #%，射速為 # 倍，防禦 +#，多鎖定 # 個目標，不會積熱。',
+  "For # s: #% faster, weapons fire #.# times as fast, defence +#, # more lock-on targets, no heat.": '持續 # 秒：速度快 #%，射速為 #.# 倍，防禦 +#，多鎖定 # 個目標，不會積熱。',
+  "The suit burns red while it runs.": '發動期間機體會變成紅色。',
+  "Gen # overdrive: for # s #% faster, weapons fire # times as fast, defence +#, no heat.": '第 # 代超載：持續 # 秒，速度快 #%，射速為 # 倍，防禦 +#，不會積熱。',
+  "Gen # overdrive: for # s #% faster, weapons fire #.# times as fast, defence +#, no heat.": '第 # 代超載：持續 # 秒，速度快 #%，射速為 #.# 倍，防禦 +#，不會積熱。',
+  "Gen # overdrive: for # s #% faster, weapons fire # times as fast, defence +#, # more lock-on targets, no heat.": '第 # 代超載：持續 # 秒，速度快 #%，射速為 # 倍，防禦 +#，多鎖定 # 個目標，不會積熱。',
+  "Gen # overdrive: for # s #% faster, weapons fire #.# times as fast, defence +#, # more lock-on targets, no heat.": '第 # 代超載：持續 # 秒，速度快 #%，射速為 #.# 倍，防禦 +#，多鎖定 # 個目標，不會積熱。',
+  "Every # s.": '每 # 秒一次。',
   "Transfer or delete": '轉移或刪除存檔',
   "Transfer to another device": '轉移到另一部裝置',
   "Everything lives in this browser.": '所有進度都存在這個瀏覽器裡。',

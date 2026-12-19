@@ -1,5 +1,5 @@
 // Campaign state: creating a campaign, pilots, suits, inventory, saving.
-import { WRES, SUIT_TRAITS, TRAIT_KEYS, traitCount, PILOT_CAP, SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
+import { mkName, TIER_MAX, WRES, SUIT_TRAITS, TRAIT_KEYS, traitCount, PILOT_CAP, SQ_GEN_MAX, BP_REMOTE, GEAR_GEN, BACKPACKS, ECON, FACTIONS, GEN, GEN_MAX, LINEAGES, LINEAGE_KEYS, PARTS, RANK_XP, RNG, WAR, WEAPONS, WEAPON_TIER, RULES, STAT_KEYS, SHIP_KEYS, SHIP_PARTS, SHIP_RULES, shipSpecOf, type ShipKey } from '../core/config';
 import { SQUAD_STAT_CAP, newGrow, typicalGains } from '../core/levels';
 import type { Campaign, Hero, HeroDef, HeroSpec, Lineage, Method, Pilot, Profile, Side, Squad, Stats, Suit, VarKey, WSpec } from '../core/types';
 
@@ -146,10 +146,10 @@ export function itemName(id: string): string {
   if (id === 'spare') return 'Spare suit parts (refills one squad suit)';
   if (id.startsWith('proto_')) return `Prototype frame — ${LINEAGES[id.slice(6) as Lineage].n} Gen 2`;
   if (id.startsWith('bp_')) return BACKPACKS[id.slice(3)].n;
-  if (id.startsWith('w_')) { const [, w, t] = id.split('_'); return `${WEAPONS[w].n} Mk ${'I'.repeat(+t)}`; }
+  if (id.startsWith('w_')) { const [, w, t] = id.split('_'); return `${WEAPONS[w].n} ${mkName(+t)}`; }
   if (id.startsWith('wp_')) return `${WEAPONS[id.slice(3)].n} parts`;
   const m = /^(head|gen|legs)(\d)$/.exec(id);
-  if (m) return `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[m[1] as 'head']} Mk ${'I'.repeat(+m[2])}`;
+  if (m) return `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[m[1] as 'head']} ${mkName(+m[2])}`;
   return id;
 }
 export function itemPrice(id: string): number {

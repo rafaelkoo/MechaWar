@@ -1401,3 +1401,14 @@ import { WRES as WRS } from '../src/core/config';
   if (u.odT !== odOf(9).t || u.odCd !== odOf(9).cd) throw new Error(`a Gen 9 suit should run the Gen 9 overdrive: ${u.odT}`);
   console.log(`overdrive: ${ts.map((x, i) => `Gen ${7 + i} ${x.t}s ×${x.rof}`).join(', ')}`);
 }
+
+/* ---------- harder wars: better arms ---------- */
+{
+  const { lootMks, armTop, gearFor } = await import('../src/campaign/missions');
+  const at = (L: number) => { const c = newCampaign('W', 0, 11, false, {}, L); return c; };
+  const want: Record<number, number[][]> = { 0: [[2], [3], [3, 3]], 1: [[3], [3, 3], [3, 3, 3]], 2: [[3], [3, 3], [4, 3]], 4: [[3, 3], [4, 3], [5, 4]] };
+  for (const [L, w] of Object.entries(want)) { const c = at(+L); const got = [0, 1, 2].map(t => lootMks(c, t)); if (JSON.stringify(got) !== JSON.stringify(w)) throw new Error(`war ${L} rewards: ${JSON.stringify(got)}`); }
+  if (armTop(at(1)) !== 3 || armTop(at(2)) !== 4 || armTop(at(5)) !== 5) throw new Error('arms ceiling by war level');
+  const c = at(3), g = gearFor(c, 6, new RNG(1)); if (!/^(bp_|w_)/.test(g)) throw new Error(`gen gear: ${g}`);
+  console.log(`war arms: war 4 rewards ${JSON.stringify([0, 1, 2].map(t => lootMks(at(4), t)))}, Gen 6 gear ${g}`);
+}

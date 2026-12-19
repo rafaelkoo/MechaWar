@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, KITE, BLADE, PARTS_HIT, type Intent, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, odOf, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, KITE, BLADE, PARTS_HIT, type Intent, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, LegendSpec, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, Tal, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -297,7 +297,7 @@ export function defScore(G: Battle, t: Unit, a: Unit, w: Weapon, src: { x: numbe
     if (t.state === 'returning') d -= RULES.retreatDef;
     if (t.abOn && t.ability === 'siege') d -= 2;
     if (t.limT > 0) d += LIMITER.def; else if (t.limX > 0) d -= LIMITER.xDef;
-    if (t.odT > 0) d += OVERDRIVE.def;
+    if (t.odT > 0) d += odOf(t.gen).def;
     if (t.awT > 0) d += AWAKEN.def;
     d += neural(t);
     if (t.human === 1 && t.hp < t.max * TYPE.wild) d -= t.hl >= 3 ? 1 : 3;
@@ -598,7 +598,7 @@ function engagedBy(G: Battle, a: Unit): boolean {
   return false;
 }
 /** How many targets a unit's lock-on weapons work on at once: half the pilot's Reaction rounded up, plus what the frame adds. */
-export const locks = (a: Unit) => (a.type === 'hero' ? Math.min(RULES.lockMax, Math.floor((Math.floor(a.st.re) + 1) / 2) + a.lockB) + (a.odT > 0 && a.swp ? OVERDRIVE.top.locks : 0) : 1);
+export const locks = (a: Unit) => (a.type === 'hero' ? Math.min(RULES.lockMax, Math.floor((Math.floor(a.st.re) + 1) / 2) + a.lockB) + (a.odT > 0 ? odOf(a.gen).locks : 0) : 1);
 /** Nearest visible enemies a lock-on weapon can reach, the unit's own target first. */
 function lockTargets(G: Battle, a: Unit, x: WInst, n: number): Unit[] {
   const out: [number, Unit][] = [];
@@ -934,7 +934,7 @@ function move(G: Battle, u: Unit) {
   if (u.snT > 0 || u.satT > 0) sp = 0; // held by a wired claw, or bracing to fire the satellite cannon
   if (u.hot) sp *= 0.5;
   if (u.limT > 0) sp *= LIMITER.speed; else if (u.limX > 0) sp *= LIMITER.xSpeed;
-  if (u.odT > 0) sp *= OVERDRIVE.speed; else if (u.odX > 0) sp *= OVERDRIVE.xSpeed;
+  if (u.odT > 0) sp *= odOf(u.gen).speed; else if (u.odX > 0) sp *= OVERDRIVE.xSpeed;
   if (inWater(G.terr, u.x, u.y)) sp *= 0.5; else if (inForest(G.terr, u.x, u.y)) sp *= 0.8;
   const m = u.rad * 0.6 + 2;
   u.moving = hyp(tx - u.x, ty - u.y) > 1.5;
@@ -1072,7 +1072,7 @@ function heroTick(G: Battle, h: Unit) {
   if (h.leg) legendTick(G, h);
   if (h.pods.length) podTick(G, h);
   if (h.odCd > 0) h.odCd -= DT; if (h.odX > 0) h.odX -= DT; if (h.awT > 0) h.awT -= DT;
-  if (h.odT > 0) { h.heat = 0; h.hot = false; if ((h.odT -= DT) <= 0) { h.odT = 0; h.odX = OVERDRIVE.after; h.focus = Math.min(h.focus, h.maxF * OVERDRIVE.focus); fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE SPENT', ttl: 1.2, col: '#fb923c' }); } }
+  if (h.odT > 0) { h.heat = 0; h.hot = false; if ((h.odT -= DT) <= 0) { h.odT = 0; h.odX = odOf(h.gen).after; h.focus = Math.min(h.focus, h.maxF * OVERDRIVE.focus); fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE SPENT', ttl: 1.2, col: '#fb923c' }); } }
   if (h.aw && !h.awUsed && h.hp < h.max * AWAKEN.hp && targetable(h)) { h.awUsed = true; h.awT = AWAKEN.t; h.focus = h.maxF; fx(G, { k: 'txt', x: h.x, y: h.y, s: 'AWAKENING', ttl: 1.6, col: '#fde047' }); msg(G, `${h.name} has awakened`); }
   if (h.rsT > 0) { for (const e of G.U) if (!same(e.side, h.side) && e.type !== 'ship' && targetable(e) && d2(e, h) < RESONANCE.rad) e.silT = Math.max(e.silT, 0.3); if ((h.rsT -= DT) <= 0) { h.rsT = 0; G.rsOn--; } }
   if (h.limT > 0) { h.heat = 0; h.hot = false; if ((h.limT -= DT) <= 0) { h.limT = 0; h.limX = LIMITER.after; fx(G, { k: 'txt', x: h.x, y: h.y, s: 'LIMITER SPENT', ttl: 1.2, col: '#fb923c' }); } }
@@ -1099,12 +1099,12 @@ function heroTick(G: Battle, h: Unit) {
 /** How much faster weapons fire under overdrive: Gen 10 (the suits that carry the sweep beam) runs it at full power. */
 /** Heat built up: less with Cool running. */
 const hx = (u: Unit) => (1 - (u.tal?.heat ?? 0)) * (u.trt?.has('coolant') ? 0.7 : 1);
-const odRof = (a: Unit) => (1 + (a.tal?.rof ?? 0)) * (a.odT > 0 ? (a.swp ? OVERDRIVE.top.rof : OVERDRIVE.rof) : 1) * (a.leg ? a.leg.rof : 1) * (a.burstT > 0 && a.hl >= 3 ? 1.3 : 1);
+const odRof = (a: Unit) => (1 + (a.tal?.rof ?? 0)) * (a.odT > 0 ? odOf(a.gen).rof : 1) * (a.leg ? a.leg.rof : 1) * (a.burstT > 0 && a.hl >= 3 ? 1.3 : 1);
 /** Overdrive (Gen 7 and later): far faster, firing faster and hard to hit for a few seconds, then the pilot's Focus is spent. */
 export function useOverdrive(G: Battle, h: Unit): boolean {
   if (!h.od || h.odCd > 0 || h.odT > 0 || h.odX > 0 || h.state !== 'idle' || !targetable(h) || h.stunT > 0) return false;
-  h.odT = (h.swp ? OVERDRIVE.top.t : OVERDRIVE.t) * (h.trt?.has('overclock') ? 1.5 : 1); h.odCd = OVERDRIVE.cd; h.heat = 0; h.hot = false; h.firedT = 5;
-  fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE', ttl: 1.4, col: '#f472b6' }); return true;
+  const lv = odOf(h.gen); h.odT = lv.t * (h.trt?.has('overclock') ? 1.5 : 1); h.odCd = lv.cd; h.heat = 0; h.hot = false; h.firedT = 5;
+  fx(G, { k: 'txt', x: h.x, y: h.y, s: 'OVERDRIVE', ttl: 1.4, col: '#ef4444' }); return true;
 }
 /** Resonance field (Gen 10): once a battle, nothing fired from range hits a friendly unit near the suit, and nearby enemies cannot fire. */
 export function useResonance(G: Battle, h: Unit): boolean {

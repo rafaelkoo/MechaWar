@@ -901,7 +901,7 @@ import { warLock } from '../src/campaign/meta';
 }
 
 /* ---------- Gen 7 to 10: overdrive, neural link, awakening, resonance field ---------- */
-import { AWAKEN, NEURAL, OVERDRIVE, RESONANCE } from '../src/core/config';
+import { AWAKEN, NEURAL, OVERDRIVE, odOf, RESONANCE } from '../src/core/config';
 import { targetable, cutAway, neural, selfDestruct, shoot, useOverdrive, useResonance, useSweep, alive } from '../src/sim/battle';
 {
   const bank = blankMeta(); bank.pts = 2000; bank.war = 2; for (let i = 0; i < 5; i++) buyMeta(bank, 'forge');
@@ -920,7 +920,7 @@ import { targetable, cutAway, neural, selfDestruct, shoot, useOverdrive, useReso
   u.focus = u.maxF; if (neural(u) !== 2) throw new Error('the neural link should give +2 at full Focus'); u.focus = u.maxF * (NEURAL.steps[0] + 0.05); if (neural(u) !== 1) throw new Error('+1 above half Focus'); u.focus = u.maxF * 0.3; if (neural(u) !== 0) throw new Error('nothing at low Focus');
   // overdrive: defence up, then Focus spent
   calm(); u.focus = u.maxF; const d0 = defScore(G, u, foe, w); if (!useOverdrive(G, u) || useOverdrive(G, u)) throw new Error('overdrive should start once');
-  if (defScore(G, u, foe, w) - d0 !== OVERDRIVE.def) throw new Error('overdrive should raise defence');
+  if (defScore(G, u, foe, w) - d0 !== odOf(u.gen).def) throw new Error('overdrive should raise defence');
   u.odT = 1e-4; step(G); if (!(u.odX > 0) || !(u.focus <= u.maxF * OVERDRIVE.focus + 1e-6)) throw new Error('overdrive should leave the pilot spent');
   // awakening: on its own, once
   u.odX = 0; calm(); u.focus = u.maxF * 0.2; u.hp = u.max * (AWAKEN.hp - 0.05); step(G);
@@ -1387,4 +1387,17 @@ import { WRES as WRS } from '../src/core/config';
   c.arb!.hostility = 0; c.arb!.balance = 40; if (branch(c) !== 'hegemony') throw new Error('a lopsided balance ends in hegemony');
   c.arb!.balance = 10; if (branch(c) !== 'ceasefire') throw new Error('an even balance ends in a ceasefire');
   console.log(`arbiters: three aces, ${c.board.length} contracts on the board, balance and hostility pick the ending`);
+}
+
+// ---------- overdrive grows with the generation, Gen 7 to 10 ----------
+{
+  const { odOf } = await import('../src/core/config');
+  const { useOverdrive } = await import('../src/sim/battle');
+  const ts = [7, 8, 9, 10].map(g => odOf(g));
+  if (!ts.every((x, i) => !i || (x.t > ts[i - 1].t && x.rof > ts[i - 1].rof && x.after < ts[i - 1].after && x.cd < ts[i - 1].cd))) throw new Error('each generation should run overdrive longer and harder, with a shorter after-effect');
+  const c = newCampaign('OD', 0, 5, true), h = c.heroes[0]; h.suit.gen = 9;
+  const G = createBattle({ seed: 5, terrain: genTerrain(5, false), type: 'assault', armies: [{ ship: false, squads: [], heroes: [{ ...heroDef(h), ai: false }] }, { ship: false, squads: [], heroes: [] }], fx: false, skipDeploy: true, cmdAI: [false, false], arena: true });
+  const u = G.U.find(x => x.type === 'hero')!; useOverdrive(G, u);
+  if (u.odT !== odOf(9).t || u.odCd !== odOf(9).cd) throw new Error(`a Gen 9 suit should run the Gen 9 overdrive: ${u.odT}`);
+  console.log(`overdrive: ${ts.map((x, i) => `Gen ${7 + i} ${x.t}s ×${x.rof}`).join(', ')}`);
 }

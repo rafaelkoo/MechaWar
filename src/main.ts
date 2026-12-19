@@ -2,13 +2,13 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.056';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.057';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
-import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, odOf, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
+import { mkName, WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, odOf, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
 import { prisoner, fixHands, handTied, rollTraits, restyle, takeFitNote, upgradeGen, NEW_SUIT_COST, REFIT_COST, RETUNE_COST, Slot, buildGen3, buyBlueprint, buyItem, buySquad, disband, flagships, gen2Ready, hqCost, partOptions, promote, joinSquad, setLead, refill, refillCost, refit, retune, capKey, capValue, sellCaptured, spareCaptured, studyBlock, studyCaptured, sellItem, setPart, spendPoint, startResearch, upgradeGen2, upgradeHQ, buyShipPart } from './campaign/actions';
 import { FRIEND, Life, NATURES, Nature, RARITY, FUSED, TALENTS, TALENT_CAP, TALENT_KEYS, acceptMentor, fullLead, gainTalent, gift, inherit, leadHero, leadSquad, lifeRecord, lifeTitle, maybeOfferMentor, moodOf, newLead, teach } from './campaign/life';
-import { Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
+import { lootPartText, Selection, TYPE_NAMES, buildSetup, genBoard, lastStory, stars, storyNote, tooEasy } from './campaign/missions';
 import { aceParts, swarmRoster, swarmSetup } from './campaign/swarm';
 import { leadLevel, pathLines, takePath } from './campaign/life';
 import { BONDS, LEGENDS, LEGEND_BY, LEG_STAT, arenaSetup, bondsOf } from './campaign/legends';
@@ -78,7 +78,7 @@ const LOOT_SHORT = { funds: 'Funds', part: 'Part', talent: 'Talent' };
 /** What winning a contract gives on top of its pay, in words. */
 function lootText(m: Mission, c?: Campaign | null): string {
   const l = m.loot; if (!l) return '';
-  return l.k === 'funds' ? `${money(Math.round(ECON.lootFunds[l.tier] * (c ? warMul(c) : 1)))} more in funds` : l.k === 'part' ? ['A Mk II part', 'A Mk III part', 'Two Mk III parts'][l.tier] : `A talent for the main character: ${RARITY[l.tier]} at best`;
+  return l.k === 'funds' ? `${money(Math.round(ECON.lootFunds[l.tier] * (c ? warMul(c) : 1)))} more in funds` : l.k === 'part' ? (c ? lootPartText(c, l.tier) : ['A Mk II part', 'A Mk III part', 'Two Mk III parts'][l.tier]) : `A talent for the main character: ${RARITY[l.tier]} at best`;
 }
 const STAT_TIP: Record<keyof Stats, string> = {
   re: 'Reaction\nDefence score: makes this pilot harder to hit.\nHalf of it also guards the weak points.\nSets how many targets lock-on weapons hold at once: half of it, rounded up.',
@@ -269,7 +269,7 @@ function menu(): string {
     const aces = swarmRoster(fielded()), won = beaten(), n = S.arL.length, bonds = bondsOf(S.arL);
     S.arA = S.arA.filter(k => aces.some(a => a.key === k));
     const why = !aces.length ? 'No aces kept yet. Finish a run first: its main characters and the aces with them fight here.' : !n ? 'Pick at least one legend.' : S.arA.length !== n ? `Pick ${n} of your aces: as many as the legends.` : '';
-    const kitRow = (lab: string, id: string, t = 0) => { const u = gearArt(id); return `<div class="kit">${u ? `<img src="${u}" alt="">` : '<i></i>'}<span><small>${lab}</small>${id ? (WEAPONS[id]?.n ?? BACKPACKS[id]?.n ?? id) + (t > 1 ? ' Mk ' + 'I'.repeat(t) : '') : 'None'}</span></div>`; };
+    const kitRow = (lab: string, id: string, t = 0) => { const u = gearArt(id); return `<div class="kit">${u ? `<img src="${u}" alt="">` : '<i></i>'}<span><small>${lab}</small>${id ? (WEAPONS[id]?.n ?? BACKPACKS[id]?.n ?? id) + (t > 1 ? ' ' + mkName(t) : '') : 'None'}</span></div>`; };
     const kit = (p: { w1: string; w1t?: number; w2: string; w2t?: number; wm?: string; wmt?: number; bp: string }) => `<div class="lbl">Weapons and equipment</div><div class="kits">${kitRow('Main weapon', p.w1, p.w1t)}${kitRow('Second weapon', p.w2, p.w2t)}${kitRow('Melee weapon', p.wm || 'knife', p.wmt ?? 1)}${kitRow('Backpack', p.bp)}</div>`;
     const bars = (st: Stats) => `<div class="pstats">${(['re', 'pi', 'sh', 'me', 'en'] as const).map(k => `<div${tipAttr(STAT_TIP[k])}><span>${STAT_NAMES[k]}</span><i><b style="width:${Math.min(100, (st[k] / 24) * 100)}%"></b></i><em>${Math.floor(st[k])}</em></div>`).join('')}</div>`;
     const pic = (u: string | null, big = false) => u ? `<img class="${big ? 'pkart' : 'pkth'}" src="${u}" alt="">` : `<span class="${big ? 'pkart' : 'pkth'} none"></span>`;
@@ -431,9 +431,9 @@ function hangar(c: Campaign): string {
   if (!x) return '<p class="dim">No custom suits yet. A squad pilot who earns a promotion can be given one.</p>';
   const p = x.pilot, su = x.suit, f = LINEAGES[su.lineage], sp = suitSpec(p, su), want = lineageOf(p.profile);
   const info = (s: Slot, v: string): { n: string; wt: number; en: number; x: string } => {
-    if (s === 'w1' || s === 'w2' || s === 'wm') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const [id, t] = v.split(':'), d = WEAPONS[id]; return { n: d.n + (+t > 1 ? ' Mk ' + 'I'.repeat(+t) : ''), wt: d.wt, en: d.en, x: `DMG ${Math.round(d.dmg * WEAPON_TIER[+t]!.dmg)} · RNG ${d.rng}${d.two ? ' · Two hands' : ''}${d.cleave ? ` · Cuts ${d.cleave} suits a swing` : ''}` }; }
+    if (s === 'w1' || s === 'w2' || s === 'wm') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const [id, t] = v.split(':'), d = WEAPONS[id]; return { n: d.n + (+t > 1 ? ' ' + mkName(+t) : ''), wt: d.wt, en: d.en, x: `DMG ${Math.round(d.dmg * WEAPON_TIER[+t]!.dmg)} · RNG ${d.rng}${d.two ? ' · Two hands' : ''}${d.cleave ? ` · Cuts ${d.cleave} suits a swing` : ''}` }; }
     if (s === 'bp') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const d = BACKPACKS[v]; return { n: d.n, wt: d.wt, en: d.en, x: d.d }; }
-    const t = +v, nm = { head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[s] + ' Mk ' + 'I'.repeat(t);
+    const t = +v, nm = { head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[s] + ' ' + mkName(t);
     if (s === 'head') { const d = PARTS.head[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Aim +${d.acc} · Sight +${d.sight}` }; }
     if (s === 'gen') { const d = PARTS.gen[t]!; return { n: nm, wt: d.wt, en: 0, x: `Output ${d.budget} · Armour +${d.arm}` }; }
     const d = PARTS.legs[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Mobility +${d.mob} · Speed ×${d.spd}` };
@@ -527,7 +527,7 @@ function rivals(c: Campaign): string {
   const d = `<div class="plate left"><b><i class="sw" style="background:${x.suit.col}"></i>${esc(p.name)}</b><div>${x.status === 'dead' ? tag('Dead', 'r') : tag(rankName(x), 'y')}${x.third ? tagT('Third force', 'Third force\nBelongs to neither army. Breaks into battles and attacks both sides, in a machine far better than a squad suit. Leaves when badly hurt. Shoot one down and its Mk III weapon is yours.', 'r') : ''}${x.status === 'active' && p.injured ? tag(x.avenges && !x.scouted ? 'In training' : 'Recovering', 'g') : ''}${x.avenges ? tagT('Avenger', 'Avenger\nTook the field after you killed someone close to them. Turns up in contracts twice as often.', 'r') : ''}${x.scouted ? tag(`${LINEAGES[x.suit.lineage].n} Gen ${x.suit.gen}`) : tag('Never fought')}</div></div>
     ${x.avenges ? `<p class="small">${esc(x.avenges.name ? `Avenging ${x.avenges.name}, their ${x.avenges.rel}, killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.` : `Avenging their ${x.avenges.rel}, an enemy ${x.avenges.unit} pilot killed in week ${x.avenges.week} by ${x.avenges.by || 'your army'}.`)}</p>` : ''}
     ${x.scouted ? `<div class="cols"><div><div class="lbl">Known stats</div>${sr('Reaction', Math.floor(p.stats.re))}${sr('Shooting', Math.floor(p.stats.sh))}${sr('Melee', Math.floor(p.stats.me))}
-      <div class="lbl">Known kit</div><p class="small">${[`${WEAPONS[x.suit.parts.w1].n} Mk ${'I'.repeat(x.suit.parts.w1t)}`, ...(x.suit.parts.w2 ? [`${WEAPONS[x.suit.parts.w2].n} Mk ${'I'.repeat(x.suit.parts.w2t)}`] : []), ...(x.suit.parts.bp ? [BACKPACKS[x.suit.parts.bp].n] : [])].join(', ')}</p>
+      <div class="lbl">Known kit</div><p class="small">${[`${WEAPONS[x.suit.parts.w1].n} ${mkName(x.suit.parts.w1t)}`, ...(x.suit.parts.w2 ? [`${WEAPONS[x.suit.parts.w2].n} ${mkName(x.suit.parts.w2t)}`] : []), ...(x.suit.parts.bp ? [BACKPACKS[x.suit.parts.bp].n] : [])].join(', ')}</p>
       ${p.scars.length ? `<div class="lbl">Scars</div><p>${scarTags(p, 'g', 'r')}</p>` : ''}
       ${Object.keys(p.triumphs).length ? `<div class="lbl">Triumphs</div><p>${triumphTags(p)}</p>` : ''}</div>
       <div><div class="lbl">History</div>${x.history.length ? `<ul class="small">${x.history.slice(-8).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p class="small dim">Nothing yet.</p>'}</div></div>` : '<p class="dim">No intel until you meet them in battle.</p>'}`;

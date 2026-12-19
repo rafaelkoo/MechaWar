@@ -1,7 +1,7 @@
 // Upgrades bought between runs. They are kept outside the campaign save, paid for with the points a finished run earns,
 // and copied into each new campaign as `Campaign.meta` so a run plays the same from its own save.
 import { remember } from '../story/deck';
-import { ECON, HUMAN, WAR, SQUAD_RANK_NAMES } from '../core/config';
+import { mkName, ECON, HUMAN, WAR, SQUAD_RANK_NAMES } from '../core/config';
 import type { Campaign } from '../core/types';
 
 export interface MetaDef {
@@ -84,11 +84,13 @@ export function settleRun(m: MetaSave, c: Campaign) { m.seen = remember(m.seen, 
 /** What a war level adds to the enemy, as sentences. */
 export function warText(L: number): string[] {
   if (!L) return ['The ordinary war. Both armies start as recruits, and aces rise from squads that fight well.'];
-  const out = [`The enemy has ${WAR.aces[L]} ${WAR.aces[L] === 1 ? 'ace' : 'aces'} from the first week. Every enemy ace flies a Gen ${WAR.aceGen[L]} suit with Mk ${'I'.repeat(WAR.aceParts[L])} parts, and each of their stats is ${WAR.aceStat[L]} higher.`];
+  const out = [`The enemy has ${WAR.aces[L]} ${WAR.aces[L] === 1 ? 'ace' : 'aces'} from the first week. Every enemy ace flies a Gen ${WAR.aceGen[L]} suit with ${mkName(WAR.aceParts[L])} parts, and each of their stats is ${WAR.aceStat[L]} higher.`];
   if (WAR.aceGen[L] >= 4) out.push(`Their Gen ${WAR.aceGen[L]} suits carry the gear of that generation: ${WAR.aceGen[L] >= 5 ? 'beam drones, tail blades, ' : ''}blade drones, barrier drones, rending claws.`);
   out.push(`Enemy squads: ${Math.round(WAR.count * L * 100)}% more of them, suits ${WAR.sqGen[L]} ${WAR.sqGen[L] === 1 ? 'generation' : 'generations'} newer (Gen 3 at most).`);
   if (WAR.perMission[L]) out.push('One more enemy ace can turn up in a contract.');
   out.push(`Contracts and reward money pay ${Math.round(ECON.warPay * L * 100)}% more, and the war starts with ${(ECON.warStart * L).toLocaleString('en-GB')} more funds.`);
+  out.push(`Contract part rewards come ${L >= 4 ? 'two or three grades' : 'one grade'} better${WAR.armTop[L] >= 4 ? `, up to ${mkName(WAR.armTop[L])}` : ''}. Mk III is in the shop from week 1${WAR.armTop[L] >= 4 ? `, and ${WAR.armTop[L] >= 5 ? 'Mk IV and Mk V' : 'Mk IV'} later` : ''}. Wrecks leave ${Math.round(WAR.salvage * L * 100)}% more weapon parts${L >= 2 ? ', and an enemy ace\'s weapon comes one Mk better' : ''}.`);
+  if (L >= 3) out.push('Top-tier contracts also give a piece of gear made for your newest suit\'s generation (Gen 4 and later).');
   out.push(`The third force flies Gen ${WAR.thirdGen[L]} suits.`, `A finished run pays ${Math.round(WAR.pts * L * 100)}% more points.`);
   return out;
 }

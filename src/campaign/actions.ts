@@ -1,5 +1,5 @@
 // Everything the player can do at the base: buy, refit, promote. Each action returns '' or the reason it was refused.
-import { TRAIT_ROLL, traitCount, HERO_MELEE, SQ_GEN_MAX, BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
+import { mkName, TIER_MAX, TRAIT_ROLL, traitCount, HERO_MELEE, SQ_GEN_MAX, BACKPACKS, ECON, GEN, HERO_WEAPONS, LINEAGES, STAT_KEYS, VARIANTS, WEAPONS, GEN_MAX, SHIP_PARTS, type ShipKey } from '../core/config';
 import { NATURES, Nature, leadPromoted, tell, voice } from './life';
 import type { Campaign, Hero, Lineage, Promotion, Squad, Stats, VarKey } from '../core/types';
 import { sqTop, gearGen, genCeil, statCap, DEFAULT_WEAPONS, FACTION_COLS, give, has, itemName, itemPrice, newHero, newSquad, roll, suitSpec, suitTraits, startShip } from './state';
@@ -71,9 +71,9 @@ export function twoBlock(h: Hero, slot: Slot, v: string): string {
 export function partOptions(c: Campaign, h: Hero, slot: Slot): { v: string; label: string }[] {
   const now = cur(h, slot), out: { v: string; label: string }[] = [], add = (v: string, label: string) => { const k = key(slot, v), need = gearGen(v); if (!k && need > h.suit.gen && v !== now) return; if (v !== now && twoBlock(h, slot, v)) return; if (v === now || !k || has(c, k)) out.push({ v, label: label + (k && v !== now ? ` (${c.inv[k]} owned)` : '') + (need > h.suit.gen ? ` (needs Gen ${need})` : '') }); };
   if (slot === 'bp') { add('', 'None'); for (const b of Object.keys(BACKPACKS)) add(b, BACKPACKS[b].n); }
-  else if (slot === 'wm') { for (const w of HERO_MELEE) for (const t of [1, 2, 3]) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' Mk ' + 'I'.repeat(t) : ''}`); }
-  else if (slot === 'w1' || slot === 'w2') { if (slot === 'w2') add('', 'None'); for (const w of HERO_WEAPONS) for (const t of [1, 2, 3]) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' Mk ' + 'I'.repeat(t) : ''}`); }
-  else for (const t of [1, 2, 3]) add(String(t), `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[slot]} Mk ${'I'.repeat(t)}`);
+  else if (slot === 'wm') { for (const w of HERO_MELEE) for (let t = 1; t <= TIER_MAX; t++) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' ' + mkName(t) : ''}`); }
+  else if (slot === 'w1' || slot === 'w2') { if (slot === 'w2') add('', 'None'); for (const w of HERO_WEAPONS) for (let t = 1; t <= TIER_MAX; t++) add(`${w}:${t}`, `${WEAPONS[w].n}${t > 1 ? ' ' + mkName(t) : ''}`); }
+  else for (let t = 1; t <= TIER_MAX; t++) add(String(t), `${{ head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[slot]} ${mkName(t)}`);
   return out;
 }
 /** What the last rebuild had to take off, for the screen to show once. */

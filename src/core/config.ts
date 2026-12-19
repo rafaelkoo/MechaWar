@@ -269,11 +269,11 @@ export const SAT = { charge: 6, range: 1000, width: 40, dmg: 1500, friend: 0.3, 
  * Measured with a bot: a higher squad rank or Gen 5 aces one level earlier each turn a level into a wall, so the steps are kept this small.
  * perMission: more enemy aces allowed in one contract. pts: more run points, as a share per level.
  */
-export const WAR = { max: 5, aces: [0, 1, 1, 2, 2, 2], aceGen: [1, 2, 3, 4, 4, 5], aceParts: [1, 2, 3, 3, 3, 3], aceStat: [0, 1, 2, 2, 3, 3], thirdGen: [3, 4, 4, 4, 5, 5], sqGen: [0, 1, 1, 3, 3, 4], sqTop: [3, 3, 3, 4, 4, 5], count: 0.05, perMission: [0, 0, 0, 1, 1, 1], pts: 0.15 } as const;
+export const WAR = { max: 5, aces: [0, 1, 1, 2, 2, 2], aceGen: [1, 2, 3, 4, 4, 5], aceParts: [1, 2, 3, 3, 3, 3], aceStat: [0, 1, 2, 2, 3, 3], thirdGen: [3, 4, 4, 4, 5, 5], sqGen: [0, 1, 1, 3, 3, 4], sqTop: [3, 3, 3, 4, 4, 5], armTop: [3, 3, 4, 4, 5, 5], salvage: 0.15, count: 0.05, perMission: [0, 0, 0, 1, 1, 1], pts: 0.15 } as const;
 export const PARTS = {
-  head: [null, { acc: 0, sight: 0, wt: 4, en: 4, price: 0 }, { acc: 1, sight: 15, wt: 5, en: 8, price: 6000 }, { acc: 2, sight: 30, wt: 6, en: 12, price: 14000 }],
-  gen: [null, { budget: 40, arm: 0, wt: 10, price: 0 }, { budget: 55, arm: 1, wt: 12, price: 7000 }, { budget: 70, arm: 2, wt: 14, price: 16000 }],
-  legs: [null, { mob: 0, spd: 1, req: 0, wt: 10, en: 4, price: 0 }, { mob: 1, spd: 1.1, req: 1, wt: 9, en: 8, price: 6000 }, { mob: 2, spd: 1.2, req: 2, wt: 8, en: 12, price: 14000 }],
+  head: [null, { acc: 0, sight: 0, wt: 4, en: 4, price: 0 }, { acc: 1, sight: 15, wt: 5, en: 8, price: 6000 }, { acc: 2, sight: 30, wt: 6, en: 12, price: 14000 }, { acc: 3, sight: 45, wt: 7, en: 16, price: 26000 }, { acc: 4, sight: 60, wt: 8, en: 20, price: 45000 }],
+  gen: [null, { budget: 40, arm: 0, wt: 10, price: 0 }, { budget: 55, arm: 1, wt: 12, price: 7000 }, { budget: 70, arm: 2, wt: 14, price: 16000 }, { budget: 85, arm: 3, wt: 16, price: 30000 }, { budget: 100, arm: 4, wt: 18, price: 50000 }],
+  legs: [null, { mob: 0, spd: 1, req: 0, wt: 10, en: 4, price: 0 }, { mob: 1, spd: 1.1, req: 1, wt: 9, en: 8, price: 6000 }, { mob: 2, spd: 1.2, req: 2, wt: 8, en: 12, price: 14000 }, { mob: 3, spd: 1.3, req: 3, wt: 7, en: 16, price: 26000 }, { mob: 4, spd: 1.4, req: 4, wt: 6, en: 20, price: 45000 }],
 } as const;
 export const BACKPACKS: Record<string, { n: string; wt: number; en: number; price: number; d: string }> = {
   thr: { n: 'Extra thrusters', wt: 8, en: 10, price: 8000, d: 'boost ×1.2, mobility +1, piloting requirement +1' },
@@ -293,7 +293,10 @@ export const BACKPACKS: Record<string, { n: string; wt: number; en: number; pric
   map: { n: 'MAP launcher', wt: 20, en: 24, price: 120000, d: 'a shell that bursts over the thickest group of enemies within 300 m: 220 to everything within 60 m, your own units too (30%). Twice a battle. Gen 8 suits and later' },
   sat: { n: 'Satellite cannon', wt: 24, en: 36, price: 160000, d: 'once a battle: the suit stands still for 6 s, then fires one beam 40 m wide and 1,000 m long, 1,500 to every enemy in it, 30% to your own. Gen 9 suits and later' },
 };
-export const WEAPON_TIER = [null, { dmg: 1, att: 0, price: 1 }, { dmg: 1.15, att: 0, price: 2.2 }, { dmg: 1.3, att: 1, price: 4 }] as const;
+export const WEAPON_TIER = [null, { dmg: 1, att: 0, price: 1 }, { dmg: 1.15, att: 0, price: 2.2 }, { dmg: 1.3, att: 1, price: 4 }, { dmg: 1.45, att: 1, price: 7 }, { dmg: 1.6, att: 2, price: 12 }] as const;
+/** The highest Mk of weapon or part, and its name. Mk IV and Mk V only come in harder wars (`WAR.armTop`). */
+export const TIER_MAX = 5;
+export const mkName = (t: number) => `Mk ${['', 'I', 'II', 'III', 'IV', 'V'][Math.max(1, Math.min(TIER_MAX, t))]}`;
 export const ABILITY_CD: Record<string, number> = { dash: 12, burst: 20, overwatch: 18, transform: 3, siege: 3 };
 
 /* ---------- pilots ---------- */

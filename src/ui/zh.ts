@@ -17,7 +17,7 @@ export const TERMS: Record<string, string> = {
   'Beam saber': '光束軍刀', 'Heat axe': '熱能斧', Knife: '戰術刀', 'AA guns': '防空砲', 'Main cannon': '主砲', 'Turret gun': '砲塔機槍',
   // parts
   'Sensor head': '感測頭部', Generator: '動力爐', 'Thruster legs': '推進腿部', 'Extra thrusters': '追加推進器', 'Heavy shield': '重型護盾', 'Repair module': '修復模組',
-  'Mk III': 'III 型', 'Mk II': 'II 型', 'Mk I': 'I 型',
+  'Mk V': 'V 型', 'Mk IV': 'IV 型', 'Mk III': 'III 型', 'Mk II': 'II 型', 'Mk I': 'I 型',
   // squad types and frames
   Assault: '突擊', Melee: '近戰', Heavy: '重裝', Sniper: '狙擊', Artillery: '砲擊', Support: '支援',
   General: '泛用型', Blade: '劍擊型', Marksman: '神射型', Raider: '突襲型', Fortress: '要塞型', 'Multi-lock': '多重鎖定型',
@@ -115,7 +115,13 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
-  "Contracts and reward money pay #% more, and the war starts with #,# more funds.": '合約報酬和獎勵資金多 #%，開局資金多 #,#。',
+  'A ~ part': '一件 ~部件', 'A ~ part.': '一件 ~部件。', 'Two ~ parts': '兩件 ~部件', 'Two ~ parts.': '兩件 ~部件。', 'Three ~ parts': '三件 ~部件', 'Three ~ parts.': '三件 ~部件。',
+  'A ~ part and a ~ part': '一件 ~部件及一件 ~部件', 'A ~ part and a ~ part.': '一件 ~部件及一件 ~部件。', 'Plus gear made for Gen # suits.': '另加一件第 # 代機體專用裝備。',
+  'Contract part rewards come one grade better.': '合約部件獎勵升一級。', 'Contract part rewards come one grade better, up to ~.': '合約部件獎勵升一級，最高 ~。', 'Contract part rewards come two or three grades better, up to ~.': '合約部件獎勵升兩至三級，最高 ~。',
+  '~ is in the shop from week #.': '第 # 週起商店已有 ~。', '~ is in the shop from week #, and ~ later.': '第 # 週起商店已有 ~，之後亦有 ~。', '~ is in the shop from week #, and ~ and ~ later.': '第 # 週起商店已有 ~，之後亦有 ~及 ~。',
+  'Wrecks leave #% more weapon parts.': '殘骸多留 #% 武器零件。', "Wrecks leave #% more weapon parts, and an enemy ace's weapon comes one Mk better.": '殘骸多留 #% 武器零件，敵方王牌留下的武器亦高一型。',
+  "Top-tier contracts also give a piece of gear made for your newest suit's generation (Gen # and later).": '最高級合約另送一件配合你最新機體世代的專用裝備（第 # 代或以後）。',
+  "Contracts and reward money pay #% more, and the war starts with # more funds.": '合約報酬和獎勵資金多 #%，開局資金多 #。',
   "Gen 7 and later, stronger each generation.": '第 7 代起，每代更強。',
   "This suit (Gen #):": '這部機體（第 # 代）：',
   "For # s: #% faster, weapons fire # times as fast, defence +#, no heat.": '持續 # 秒：速度快 #%，射速為 # 倍，防禦 +#，不會積熱。',

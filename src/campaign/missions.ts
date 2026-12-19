@@ -1,5 +1,5 @@
 // The weekly mission board, and turning a mission into a battle.
-import { GEAR_GEN, HERO_MELEE, HERO_WEAPONS, ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W, WAR, EASY_GAP, shipSpecOf } from '../core/config';
+import { mkName, BACKPACKS, GEAR_GEN, HERO_MELEE, HERO_WEAPONS, ECON, H, LINEAGE_KEYS, RNG, RULES, VAR_KEYS, W, WAR, EASY_GAP, shipSpecOf } from '../core/config';
 import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
@@ -41,7 +41,7 @@ export function enemySquads(r: RNG, diff: number, week: number, mul = 1, war = 0
 }
 function scrapLoot(c: Campaign, r: RNG): Loot[] {
   const n = Math.round(14 * [1, 0.7, 0.5][Math.min(2, c.scrapStreak)]), out: Loot[] = [];
-  const parts = ['w_saber_2', 'w_rifle_2', 'w_axe_2', 'w_snp_2', 'w_gat_2', 'head2', 'gen2', 'legs2', 'bp_thr', 'bp_shd', 'bp_mis', 'bp_rep'], rare = ['w_saber_3', 'w_rifle_3', 'w_snp_3', 'head3', 'gen3', 'legs3'];
+  const parts = ['w_saber_2', 'w_rifle_2', 'w_axe_2', 'w_snp_2', 'w_gat_2', 'head2', 'gen2', 'legs2', 'bp_thr', 'bp_shd', 'bp_mis', 'bp_rep'], rare = ['w_saber_3', 'w_rifle_3', 'w_snp_3', 'head3', 'gen3', 'legs3', ...(armTop(c) >= 4 ? partsOfMk(4) : [])]; // harder wars: Mk IV in the wrecks too
   let protos = c.protos;
   for (let i = 0; i < n; i++) {
     const x = r.next();
@@ -125,17 +125,46 @@ export function genBoard(c: Campaign) {
     }
     if (c.week >= 6 && !c.bpOffer) { const free = LINEAGE_KEYS.filter(l => l !== 'general' && !c.blueprints.includes(l)); if (free.length) c.bpOffer = r.pick(free); }
     const stock = ['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2', 'bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare'];
-    const top = ['w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3'];
-    // Basic kit is always for sale: the four backpacks and spare parts. Mk II parts come and go; Mk III turn up now and then from week 6.
+    const war = warOf(c), at = armTop(c), top = [...LOOT_PARTS[1], ...(at >= 4 && (c.week >= 6 || war >= 3) ? partsOfMk(4) : []), ...(at >= 5 && c.week >= 6 ? partsOfMk(5) : [])]; // harder wars: Mk III from week 1, Mk IV and Mk V later
+    // Basic kit is always for sale: the four backpacks and spare parts. Mk II parts come and go; Mk III turn up now and then from week 6 (from week 1 in a harder war).
     const ceil = genCeil(c), basics = ['bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare', ...(c.week >= 10 || ceil >= 4 ? ['bp_drn'] : []), ...(ceil >= 4 ? ['bp_fng', 'bp_grd', 'bp_wir', 'w_claw_2'] : []), ...(ceil >= 5 ? ['bp_bit', 'bp_tal', 'bp_bom', 'w_claw_3', 'w_lbc_2'] : []), ...(ceil >= 6 ? ['bp_vol', 'bp_fin', 'w_lbc_3'] : []), ...(ceil >= 7 ? ['bp_swd'] : []), ...(ceil >= 8 ? ['bp_map'] : []), ...(ceil >= 9 ? ['bp_sat'] : [])], seen = new Set<string>(basics); // the drone rack is late kit: on sale from week 10, and it needs a better generator
     for (const w of [...new Set([...HERO_WEAPONS, ...HERO_MELEE])]) { const lv = wresLevel(c, w); if (lv && (GEAR_GEN[w] ?? 1) <= ceil) for (let t = 2; t <= lv; t++) { basics.push(`w_${w}_${t}`); seen.add(`w_${w}_${t}`); } } // what the shop's workshop has researched
     c.shop = basics.map(id => ({ id, price: 0 }));
-    while (c.shop.length < basics.length + 5) { const id = c.week >= 6 && r.chance(0.2) ? r.pick(top) : r.pick(stock); if (!seen.has(id)) { seen.add(id); c.shop.push({ id, price: 0 }); } }
+    while (c.shop.length < basics.length + 5) { const id = (c.week >= 6 || war >= 1) && r.chance(0.2 + 0.05 * war) ? r.pick(top) : r.pick(stock); if (!seen.has(id)) { seen.add(id); c.shop.push({ id, price: 0 }); } }
   });
   setLoot(c); setReasons(c);
 }
 /** The parts a contract can give as its reward, by tier. */
 export const LOOT_PARTS = [['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2'], ['w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3']];
+/** Parts of one Mk: the main weapons and the three suit parts. */
+export const partsOfMk = (t: number) => t <= 2 ? LOOT_PARTS[0] : t === 3 ? LOOT_PARTS[1] : ['mlr', 'rifle', 'saber', 'axe', 'snp', 'gat'].map(w => `w_${w}_${t}`).concat([`head${t}`, `gen${t}`, `legs${t}`]);
+const warOf = (c: Campaign) => Math.min(WAR.max, c.war ?? 0);
+/** The best Mk this war can give: Mk III, Mk IV from war level 2, Mk V from war level 4. */
+export const armTop = (c: Campaign) => WAR.armTop[warOf(c)];
+/**
+ * The Mk of each part a contract gives, by its reward tier. A harder war moves every reward up one grade from level 1, and one more from level 4 (the top tier there: Mk V + Mk IV).
+ * Grades: Mk II; Mk III; two Mk III; Mk IV + Mk III; two Mk IV; Mk V + Mk IV. Never above what the war can give.
+ */
+export function lootMks(c: Campaign, tier: number): number[] {
+  const w = warOf(c), g = w >= 4 && tier >= 2 ? 5 : Math.min(5, tier + (w >= 1 ? 1 : 0) + (w >= 4 ? 1 : 0)), top = armTop(c);
+  const plan = [[2], [3], [3, 3], [4, 3], [4, 4], [5, 4]][g];
+  return plan.map(t => Math.min(top, t)).concat(g === 3 && top < 4 ? [3] : []);
+}
+/** From war level 3, a top-tier contract also gives one piece of gear made for your newest suit's generation (Gen 4 and later). */
+export function lootGear(c: Campaign, tier: number): number { const g = Math.max(0, ...c.heroes.map(h => h.suit.gen)); return tier >= 2 && warOf(c) >= 3 && g >= 4 ? g : 0; }
+/** Pick that gear: the newest-generation gear the suit can carry, preferring what you do not own yet. */
+export function gearFor(c: Campaign, gen: number, r: RNG): string {
+  const all = Object.entries(GEAR_GEN).filter(([, g]) => g >= 4 && g <= gen).sort((a, b) => b[1] - a[1]);
+  const id = (k: string) => (BACKPACKS[k] ? `bp_${k}` : `w_${k}_${Math.min(3, armTop(c))}`), own = (k: string) => (c.inv[id(k)] ?? 0) > 0 || c.heroes.some(h => h.suit.parts.bp === k);
+  const top = all.filter(([k]) => !own(k)), pool = (top.length ? top : all); if (!pool.length) return '';
+  const best = pool[0][1]; return id(r.pick(pool.filter(([, g]) => g >= best - 1).map(([k]) => k)));
+}
+/** The part reward in words. */
+export function lootPartText(c: Campaign, tier: number): string {
+  const mk = lootMks(c, tier).map(t => mkName(t)), n = mk.length;
+  const head = n === 1 ? `A ${mk[0]} part` : mk.every(x => x === mk[0]) ? `${['', '', 'Two', 'Three'][n]} ${mk[0]} parts` : `A ${mk[0]} part and a ${mk[1]} part`;
+  const g = lootGear(c, tier); return g ? `${head}. Plus gear made for Gen ${g} suits.` : head;
+}
 
 export interface Selection { squads: string[]; heroes: string[] }
 const sqDef = (p: EnemySquadPlan, i: number, r: RNG, tag = 'e'): SquadDef => ({ ref: `${tag}${i}`, name: p.variant, variant: p.variant, suits: 5, rank: p.rank, gen: p.gen ?? 1, xp: p.rank ? SQUAD_RANK_XP[p.rank - 1] : 0, gains: typicalGains(p.variant, p.rank), elite: p.elite ? { name: 'Commander', co: 4 + r.int(3) } : null, ai: true, aggr: 1 });

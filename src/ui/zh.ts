@@ -115,6 +115,7 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  "Contracts and reward money pay #% more, and the war starts with #,# more funds.": '合約報酬和獎勵資金多 #%，開局資金多 #,#。',
   "Gen 7 and later, stronger each generation.": '第 7 代起，每代更強。',
   "This suit (Gen #):": '這部機體（第 # 代）：',
   "For # s: #% faster, weapons fire # times as fast, defence +#, no heat.": '持續 # 秒：速度快 #%，射速為 # 倍，防禦 +#，不會積熱。',

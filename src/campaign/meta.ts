@@ -1,7 +1,7 @@
 // Upgrades bought between runs. They are kept outside the campaign save, paid for with the points a finished run earns,
 // and copied into each new campaign as `Campaign.meta` so a run plays the same from its own save.
 import { remember } from '../story/deck';
-import { HUMAN, WAR, SQUAD_RANK_NAMES } from '../core/config';
+import { ECON, HUMAN, WAR, SQUAD_RANK_NAMES } from '../core/config';
 import type { Campaign } from '../core/types';
 
 export interface MetaDef {
@@ -88,6 +88,7 @@ export function warText(L: number): string[] {
   if (WAR.aceGen[L] >= 4) out.push(`Their Gen ${WAR.aceGen[L]} suits carry the gear of that generation: ${WAR.aceGen[L] >= 5 ? 'beam drones, tail blades, ' : ''}blade drones, barrier drones, rending claws.`);
   out.push(`Enemy squads: ${Math.round(WAR.count * L * 100)}% more of them, suits ${WAR.sqGen[L]} ${WAR.sqGen[L] === 1 ? 'generation' : 'generations'} newer (Gen 3 at most).`);
   if (WAR.perMission[L]) out.push('One more enemy ace can turn up in a contract.');
+  out.push(`Contracts and reward money pay ${Math.round(ECON.warPay * L * 100)}% more, and the war starts with ${(ECON.warStart * L).toLocaleString('en-GB')} more funds.`);
   out.push(`The third force flies Gen ${WAR.thirdGen[L]} suits.`, `A finished run pays ${Math.round(WAR.pts * L * 100)}% more points.`);
   return out;
 }

@@ -9,7 +9,7 @@ import { missionSpot } from '../ui/screens';
 import { fightReview, intentTurn, brinkPts, gift, huntPts, giftOf, lifeAfter, lifeBefore, lifeWeek, partOf, quickMul, talentOffer, tell } from './life';
 import { fitFrame, takeFitNote } from './actions';
 import { HERO_KEYS, SQUAD_KEYS, SQUAD_POINTS, SQUAD_STAT_CAP, STAT_LABEL, StatKey, VAR_GROW, allocate, gainsText, squadStats } from '../core/levels';
-import { wresLevel, RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
+import { warMul, wresLevel, RIVAL_COLS, shipRepair, shipUpkeep, give, itemName, newHero, newPilot, newSquad, pilotName, recordEffects, roll, suitSpec, warKit, sqMaxRank, sqStatCap } from './state';
 
 /** One row of the debrief's army table: what happened to a squad or an ace in this battle. */
 export interface UnitLine { /** A wiped-out squad whose Road to Ace was kept: the main character flies in it. */ keep?: boolean; kind: 'sq' | 'ace'; name: string; type: string; was: number; now: number; back: number; lv0: number; lv1: number; ups: StatKey[]; kills: number; xp: number; hp?: number; out?: 'destroyed' | 'kia'; hurt?: boolean; notes: string[] }
@@ -321,7 +321,7 @@ export function applyResult(c: Campaign, m: Mission, res: BattleResult): Report 
   // The contract's own reward, shown before it was taken: funds, a rare part, or a talent for the main character to choose at the base.
   let bonus = 0;
   if (win && m.loot) {
-    const lr = new RNG(m.seed ^ 0x51ab), got = sec('Reward'), cash = () => { bonus = ECON.lootFunds[m.loot!.tier]; rep.money.push(['Contract reward', bonus]); };
+    const lr = new RNG(m.seed ^ 0x51ab), got = sec('Reward'), cash = () => { bonus = Math.round(ECON.lootFunds[m.loot!.tier] * warMul(c)); rep.money.push(['Contract reward', bonus]); };
     if (m.loot.k === 'talent') {
       const keys = talentOffer(c, m.loot.tier, lr);
       if (keys.length) { (c.picks ??= []).push({ kind: 'talent', keys, tier: m.loot.tier }); got.push(`A talent for ${c.lead!.name}: choose one of ${keys.length} on the Missions screen`); }

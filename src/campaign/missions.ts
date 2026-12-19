@@ -3,7 +3,7 @@ import { GEAR_GEN, HERO_MELEE, HERO_WEAPONS, ECON, H, LINEAGE_KEYS, RNG, RULES, 
 import type { ArmyDef, Campaign, EnemySquadPlan, Hero, Loot, MType, Mission, SquadDef, Stance, VarKey } from '../core/types';
 import type { BattleSetup } from '../sim/battle';
 import { genTerrain, inBld } from '../sim/terrain';
-import { wresLevel, genCeil, heroDef, heroReady, nid, recordEffects, roll, shipOf, sqMaxRank, sqStatCap } from './state';
+import { warMul, wresLevel, genCeil, heroDef, heroReady, nid, recordEffects, roll, shipOf, sqMaxRank, sqStatCap } from './state';
 import { typicalGains } from '../core/levels';
 import { aceMods, leadFate, leadIntent, leadLend, talBag } from './life';
 import { EVADE } from './meta';
@@ -67,7 +67,7 @@ function mission(c: Campaign, r: RNG, type: MType, diff: number): Mission {
   }
   const war = c.war ?? 0;
   m.squads = enemySquads(r, diff, c.week, type === 'hold' ? 1.3 : type === 'story' ? 1.2 : 1, war);
-  m.pay = contractPay(type, m.squads);
+  m.pay = Math.round(contractPay(type, m.squads) * warMul(c));
   const ready = c.rivals.filter(h => heroReady(h) && !h.third), max = (type === 'story' ? 3 : diff >= 4 ? 2 : 1) + WAR.perMission[war], p = [0, 0.1, 0.25, 0.4, 0.55, 0.75][diff];
   for (const h of ready) if (m.rivals.length < max && (type === 'story' || r.chance(h.avenges ? Math.min(1, p * 2) : p))) m.rivals.push(h.id); // an avenger comes looking for you
   villainJoins(c, m, r); // the main villain turns up more often

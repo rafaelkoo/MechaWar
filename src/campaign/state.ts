@@ -48,9 +48,11 @@ const RIVAL_SEEDS: { lineage: Lineage; stats: Stats }[] = [
  * `withAces` is for the quick battle and the tests only: it adds a ready-made lead ace, a commander squad and three enemy aces.
  */
 /** `meta` are the upgrades bought between runs: more funds, newer suits and a longer run take effect here, the rest where they are used. */
+/** How much more a contract pays at this war level. */
+export const warMul = (c: Campaign) => 1 + ECON.warPay * Math.min(WAR.max, c.war ?? 0);
 export function newCampaign(name: string, faction: Side, seed: number, withAces = false, meta: Record<string, number> = {}, war = 0): Campaign {
   const c: Campaign = {
-    v: 1, seed, rng: seed, name: name.slice(0, 30) || 'Commander', faction, week: 1, funds: ECON.start, hq: 2, squads: [], heroes: [], rivals: [], inv: { spare: 2 }, shop: [], board: [],
+    v: 1, seed, rng: seed, name: name.slice(0, 30) || 'Commander', faction, week: 1, funds: ECON.start + ECON.warStart * Math.min(WAR.max, war), hq: 2, squads: [], heroes: [], rivals: [], inv: { spare: 2 }, shop: [], board: [],
     blueprints: [], bpOffer: null, pending: [], log: [], memorial: [], scrapStreak: 0, scrapArea: 0, pity: 0, protos: 0, storyDone: 0, nid: 0, won: false, rep: 0, gens: { A: 1, M: 1, H: 1, S: 1, B: 1, T: 1 }, research: null, easy: false, run: { done: 0, len: ECON.runLen + 2 * (meta.len ?? 0), won: 0 }, meta: { ...meta }, record: { blood: 0, mercy: 0, met: 0, hunted: 0 }, captured: {}, study: {}, war: Math.max(0, Math.min(WAR.max, Math.floor(war) || 0)),
   };
   c.funds += 10000 * (meta.funds ?? 0);

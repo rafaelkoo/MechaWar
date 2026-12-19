@@ -3,7 +3,7 @@
 // What you hit moves the world balance; how you fight moves hostility. Together they pick the ending.
 import { FACTIONS, GEN_MAX, LINEAGES, RNG, shipSpecOf } from '../core/config';
 import type { BattleResult, Campaign, Hero, Lineage, Mission, MType, Side } from '../core/types';
-import { genCeil, newHero, nid, pilotName } from './state';
+import { genCeil, newHero, nid, pilotName, warMul } from './state';
 import { contractPay, enemySquads } from './missions';
 import { fullLead, tell, voice } from './life';
 import { leanOf, pickLine, storyOf } from '../story/deck';
@@ -60,7 +60,7 @@ export function arbBoard(c: Campaign, r: RNG, mission: (c: Campaign, r: RNG, typ
   const A = c.arb!, war = c.war ?? 0, done = c.run?.done ?? 0, base = Math.min(5, 3 + Math.floor(done / 3));
   const three = (m: Mission, o: Objective, target: Target | 'coalition' | 'superpower', coalition = false) => {
     const second = enemySquads(r, m.diff, c.week, ARB.armies, war); m.squads = enemySquads(r, m.diff, c.week, ARB.armies, war); // bigger armies: they last long enough for you to do the job
-    m.three = { obj: o, coalition, squads: second }; m.pay = Math.round(contractPay('assault', [...m.squads, ...second]) * ARB.mainPay); m.desc = objText(c, o); m.arbT = target;
+    m.three = { obj: o, coalition, squads: second }; m.pay = Math.round(contractPay('assault', [...m.squads, ...second]) * ARB.mainPay * warMul(c)); m.desc = objText(c, o); m.arbT = target;
     return m;
   };
   if (c.final) {

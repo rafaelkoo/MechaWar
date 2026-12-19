@@ -2,7 +2,7 @@
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.055';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.056';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, odOf, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -16,7 +16,7 @@ import { gearArt, hangarArt, legendArt } from './ui/art';
 import { floorText } from './ui/floor';
 import { RUN_PTS, runSoFar, SQ_NEW, GEN_NEW, META, META_KEYS, MetaSave, ORIGINS, blankMeta, buyMeta, runPoints, settleRun, warLock, warOpens, warText } from './campaign/meta';
 import { FEATS, Report, UnitLine, aceWage, applyResult, endWeek, lineageOf, weeklyCost } from './campaign/postbattle';
-import { shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, suitTraits, wipe, sqTop, statCap } from './campaign/state';
+import { warMul, shipOf, shipRepair, shipUpkeep, genCeil, heroDef, heroReady, pilotName, recordEffects, itemName, itemPrice, load, newCampaign, parse, save, suitLocks, suitSpec, suitTraits, wipe, sqTop, statCap } from './campaign/state';
 import { createBattle, LEG_LIMIT, type Objective } from './sim/battle';
 import { genTerrain } from './sim/terrain';
 import { mountBattle } from './ui/battle';
@@ -76,9 +76,9 @@ function settle(c: Campaign) {
 const starText = (n: number) => (n <= 5 ? '★'.repeat(n) : `★${n}`);
 const LOOT_SHORT = { funds: 'Funds', part: 'Part', talent: 'Talent' };
 /** What winning a contract gives on top of its pay, in words. */
-function lootText(m: Mission): string {
+function lootText(m: Mission, c?: Campaign | null): string {
   const l = m.loot; if (!l) return '';
-  return l.k === 'funds' ? `${money(ECON.lootFunds[l.tier])} more in funds` : l.k === 'part' ? ['A Mk II part', 'A Mk III part', 'Two Mk III parts'][l.tier] : `A talent for the main character: ${RARITY[l.tier]} at best`;
+  return l.k === 'funds' ? `${money(Math.round(ECON.lootFunds[l.tier] * (c ? warMul(c) : 1)))} more in funds` : l.k === 'part' ? ['A Mk II part', 'A Mk III part', 'Two Mk III parts'][l.tier] : `A talent for the main character: ${RARITY[l.tier]} at best`;
 }
 const STAT_TIP: Record<keyof Stats, string> = {
   re: 'Reaction\nDefence score: makes this pilot harder to hit.\nHalf of it also guards the weak points.\nSets how many targets lock-on weapons hold at once: half of it, rounded up.',
@@ -389,7 +389,7 @@ function missions(c: Campaign): string {
       ${cur.reason ? `<div class="lbl">Why this fight</div><p class="small">${esc(cur.reason)}</p>` : ''}${c.arb && cur.arbT ? `<div class="lbl">Target</div><p class="small">${cur.arbMain ? '<b>Main story.</b> ' : ''}${cur.arbT === 'A' ? `${esc(blocs(c).A)} only. A win tips the balance towards ${esc(blocs(c).B)}.` : cur.arbT === 'B' ? `${esc(blocs(c).B)} only. A win tips the balance towards ${esc(blocs(c).A)}.` : cur.arbT === 'coalition' ? '<b class="bad">Both blocs, fighting together against you.</b>' : cur.arbT === 'superpower' ? 'The bloc that grew too strong, with its whole army.' : 'Both blocs, who are also fighting each other. A win pulls the balance back towards even.'}</p>` : ''}<div class="lbl">Objective</div><p class="small">${esc(cur.desc)}</p>${storyBox(c, cur)}
       <div class="lbl">Opposition</div><p class="small dim">${intel(c, cur)}</p>${genAlert(c, cur)}${thirdAlert(c, cur)}
       ${cur.final && finalTalk(c) ? `<div class="lbl">Before the battle</div><p class="small">${esc(finalTalk(c))}</p>` : ''}${cur.final ? `<div class="lbl">What it decides</div>${kv('If you win', 'The war is won', 'good')}${kv('If you lose or retreat', 'The war is lost', 'bad')}` : ''}
-      <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${cur.loot ? kv('Reward for winning', lootText(cur), 'good') : ''}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
+      <div class="lbl">Pay</div>${kv('On completion', cur.pay ? money(cur.pay) : 'Salvage only', 'good')}${cur.loot ? kv('Reward for winning', lootText(cur, S.c), 'good') : ''}${kv('Road to Ace', tooEasy(c, cur) ? 'Half progress' : 'Full progress', tooEasy(c, cur) ? 'bad' : '')}${tooEasy(c, cur) ? '<p class="small dim">This contract is well below your army\'s level, so it only counts half towards promotions.</p>' : ''}
       <div class="row">${btn('take', cur.id, 'Take mission', 'go', !!c.over, c.over ? 'This run is over' : '')}</div></div>`;
   }
   return h + '</div>';

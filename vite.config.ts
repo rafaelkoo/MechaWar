@@ -11,7 +11,7 @@ try { sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', '
 const offline = { name: 'offline', apply: 'build' as const, closeBundle() {
   const out = new URL('./docs/', import.meta.url), h = createHash('sha256'), tpl = readFileSync(new URL('./src/sw.template.js', import.meta.url), 'utf8');
   const files = (readdirSync(out, { recursive: true, withFileTypes: true })).filter(f => f.isFile() && f.name !== 'sw.js')
-    .map(f => `${f.parentPath}/${f.name}`.split('/docs/').pop()!.replace(/^\/+/, '').replace(/\/+/g, '/')).sort();
+    .map(f => `${f.parentPath}/${f.name}`.replace(/\\/g, '/').split('/docs/').pop()!.replace(/^\/+/, '').replace(/\/+/g, '/')).sort();
   for (const f of files) h.update(f).update(readFileSync(new URL(f, out)));
   h.update(tpl);
   writeFileSync(new URL('sw.js', out), tpl.replace("'__HASH__'", JSON.stringify(h.digest('hex').slice(0, 12))).replace('__FILES__', JSON.stringify(files)));

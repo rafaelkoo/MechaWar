@@ -1,8 +1,9 @@
 // App shell: menu, base (missions, army, hangar, factory, rivals, log), briefing, battle, report.
+import { install, installed, offline, startOffline, useUpdate } from './ui/offline';
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.057';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.058';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { mkName, WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, odOf, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -196,6 +197,14 @@ function takeCode(raw: string): string {
     S.c = p; save(p); S.screen = 'base'; S.showImport = false; return '';
   } catch { return 'That code could not be read'; }
 }
+/** Whether the game is kept on this device, and how to put it on the home screen. */
+function offlinePage(): string {
+  const o = offline, st = o.state === 'ready' ? 'The whole game is on this device. It plays with no connection.' : o.state === 'wait' ? 'Downloading the game to this device (about 2 MB). Keep the page open.' : o.state === 'fail' ? 'The download did not finish. Connect to the internet and open the game again.' : 'This browser cannot keep the game for offline play.';
+  return `<div class="lbl">Play offline</div><p><b>${st}</b></p>
+    ${o.update ? `<p class="small">A new version has been downloaded. Your saves stay.</p><div class="row">${btn('useupdate', '', 'Use the new version', 'go')}</div>` : ''}
+    <div class="lbl">On the home screen</div>${installed() ? '<p class="small">You are playing the installed game.</p>' : o.prompt ? `<p class="small">Install it to open it like any other app, with no address bar.</p><div class="row">${btn('install', '', 'Install the game', 'go')}</div>` : '<p class="small">Open the browser menu and choose Install app or Add to Home screen.</p>'}
+    <div class="lbl">Good to know</div><p class="small dim">Saves live in the browser you play in. The installed game shares them with the browser it was installed from, not with other browsers or devices.</p><p class="small dim">Clearing this site's data in the browser deletes the saves too. Download a save file first.</p><p class="small dim">New versions arrive when you open the game with a connection.</p>`;
+}
 function savePage(sv: Campaign | null): string {
   const lives = legacy().length, pts = loadMeta().pts, code = S.showExport ? transferCode() : '';
   return `<div class="lbl">Transfer to another device</div>
@@ -209,7 +218,7 @@ function savePage(sv: Campaign | null): string {
     ${S.delSure === 'camp' ? '<p class="small bad">The campaign in progress goes. Upgrades, past lives and records stay.</p>' : S.delSure === 'all' ? '<p class="small bad">The campaign, upgrades, past lives, beaten legends and the Swarm record all go. The game starts as new.</p>' : ''}`;
 }
 function menu(): string {
-  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['history', 'Past lives', `${legacy().length} lives`], ['swarm', 'The Swarm', `${swarmRoster(fielded()).length} aces`], ['arena', "Legends' Arena", `${Object.keys(beaten()).length}/${LEGENDS.length} beaten`], ['skirmish', 'Quick battle', ''], ['save', 'Transfer or delete', '']];
+  const sv = load(), items: [string, string, string][] = [...(sv ? [['continue', 'Continue campaign', `Week ${sv.week}`] as [string, string, string]] : []), ['new', 'New campaign', ''], ['meta', 'Upgrades', `${loadMeta().pts} points`], ['history', 'Past lives', `${legacy().length} lives`], ['swarm', 'The Swarm', `${swarmRoster(fielded()).length} aces`], ['arena', "Legends' Arena", `${Object.keys(beaten()).length}/${LEGENDS.length} beaten`], ['skirmish', 'Quick battle', ''], ['offline', 'Play offline', offline.update ? 'Update ready' : offline.state === 'ready' ? 'Downloaded' : ''], ['save', 'Transfer or delete', '']];
   const cur = items.some(i => i[0] === S.menu) ? S.menu : items[0][0];
   let d = '';
   if (cur === 'continue' && sv) d = `<div class="lbl">Saved campaign</div><h2>${esc(sv.name)}</h2><div class="sr"><span>Faction</span><b>${esc(sides(sv).ours)}</b></div><div class="sr"><span>Week</span><b>${sv.week}</b></div><div class="sr"><span>Funds</span><b class="${sv.funds < 0 ? 'bad' : ''}">${money(sv.funds)}</b></div><div class="sr"><span>Squads</span><b>${sv.squads.length}</b></div><div class="row">${btn('continue', '', 'Continue campaign', 'go')}</div>`;
@@ -292,6 +301,7 @@ function menu(): string {
       <div class="arbar"><span>${n} legend${n === 1 ? '' : 's'} against ${S.arA.length} ace${S.arA.length === 1 ? '' : 's'}</span>${btn('arena', '', 'Fight', 'go', !!why, why)}</div>${why ? `<p class="small dim">${why}</p>` : ''}`;
   }
   else if (cur === 'skirmish') d = `<div class="lbl">Quick battle</div><p>One even fight, 8 squads and an ace on each side, outside the campaign. Good for trying the controls.</p><div class="row">${btn('skirmish', '', 'Fight', 'go')}</div><div class="lbl">Three-way battle (test)</div><p class="small">Three aces of yours against two armies that are also fighting each other. Each battle draws one objective: destroy a number of suits, sink one mothership, disarm enemy units, or clear the field. A first look at the third side; the campaign for it comes next.</p><div class="row">${btn('skirmish3', '', 'Fight', 'go')}</div>`;
+  else if (cur === 'offline') d = offlinePage();
   else d = savePage(sv);
   return `<div class="page"><div class="hero-band"><div class="hb-top"><span class="kicker">Mercenary command</span>${langBtn()}${themeBtn()}</div><h1 style="display:flex;align-items:center;gap:12px"><img src="./favicon.svg" alt="" style="width:38px;height:38px;flex:none">Mecha War</h1><p class="dim">Lead a mercenary army of mobile suits. Take contracts, fight battles the Total War way, and turn green pilots into aces with suits built around how they fight.</p></div>
     <div class="duo"><div class="ulist">${items.map(i => `<button class="mrow ${i[0] === cur ? 'sel' : ''}" data-a="menusel" data-v="${i[0]}"><i>▸</i><span>${i[1]}</span><em>${i[2]}</em></button>`).join('')}</div><div class="pan det">${d}</div></div><div class="ver-badge" title="Build ${BUILD_SHA}">v${APP_VER}</div></div>`;
@@ -802,6 +812,8 @@ function skirmish(three = false) {
 function act(a: string, v: string) {
   const c = S.c;
   for (const k of ['cname', 'lname', 'sours', 'sfoe', 'svil'] as const) { const el = document.getElementById(k) as HTMLInputElement | null; if (el) S[k] = el.value; } // typed names survive a redraw
+  if (a === 'useupdate') return useUpdate();
+  if (a === 'install') { void install(); return; }
   if (a === 'theme') flipTheme();
   else if (a === 'menusel') { S.menu = v; S.delSure = ''; S.showExport = false; }
   else if (a === 'lifesel') { S.lifeSel = S.lifeSel === v ? '' : v; S.hdel = ''; }
@@ -939,3 +951,5 @@ function render() {
 root.addEventListener('click', e => { if (S.screen === 'battle') return; const el = (e.target as HTMLElement).closest('[data-a]') as HTMLElement | null; if (el && !(el as HTMLButtonElement).disabled) act(el.dataset.a!, el.dataset.v ?? ''); });
 root.addEventListener('change', e => { if (S.screen === 'battle') return; change(e.target as HTMLSelectElement); });
 render();
+// not while the new-campaign form is open: a redraw would lose what is being typed
+void startOffline(() => { if (S.screen === 'menu' && !document.getElementById('cname')) render(); }, () => { if (S.screen !== 'battle' && !document.getElementById('cname')) toast('A new version is ready. It starts the next time you open the game.'); });

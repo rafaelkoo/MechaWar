@@ -3,7 +3,7 @@ import { install, installed, offline, startOffline, useUpdate } from './ui/offli
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.058';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.059';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { mkName, WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, odOf, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -199,7 +199,7 @@ function takeCode(raw: string): string {
 }
 /** Whether the game is kept on this device, and how to put it on the home screen. */
 function offlinePage(): string {
-  const o = offline, st = o.state === 'ready' ? 'The whole game is on this device. It plays with no connection.' : o.state === 'wait' ? 'Downloading the game to this device (about 2 MB). Keep the page open.' : o.state === 'fail' ? 'The download did not finish. Connect to the internet and open the game again.' : 'This browser cannot keep the game for offline play.';
+  const o = offline, st = o.state === 'ready' ? 'The whole game is on this device. It plays with no connection.' : o.state === 'wait' ? 'Downloading the game to this device (about 3 MB). Keep the page open.' : o.state === 'fail' ? 'The download did not finish. Connect to the internet and open the game again.' : 'This browser cannot keep the game for offline play.';
   return `<div class="lbl">Play offline</div><p><b>${st}</b></p>
     ${o.update ? `<p class="small">A new version has been downloaded. Your saves stay.</p><div class="row">${btn('useupdate', '', 'Use the new version', 'go')}</div>` : ''}
     <div class="lbl">On the home screen</div>${installed() ? '<p class="small">You are playing the installed game.</p>' : o.prompt ? `<p class="small">Install it to open it like any other app, with no address bar.</p><div class="row">${btn('install', '', 'Install the game', 'go')}</div>` : '<p class="small">Open the browser menu and choose Install app or Add to Home screen.</p>'}

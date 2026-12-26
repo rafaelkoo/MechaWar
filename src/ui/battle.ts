@@ -9,7 +9,7 @@ import type { BattleResult, Pursuit, Stance, Lineage } from '../core/types';
 import { BLADE_POD, STYLES, type Style, objProgress, Battle, Prompt, Unit, active, alive, beginReturn, chargeBeam, d2, focusPen, heavyFire, launch, linePlan, locks, maxRange, nAlive, orderAttack, orderGuard, orderLine, orderMove, orderWithdraw, resolvePrompt, result, retreat, ship, slotsFree, startFight, step, targetable, useAbility, useLimiter, useOverdrive, useResonance, useSweep, cutAway, selfDestruct, neural, fireBeam, moveShip, useMap, useSat } from '../sim/battle';
 import { esc } from './dom';
 import { hangarArt } from './art';
-import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
+import { tinted, SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
 /** The third force is drawn in its own colour whatever the two factions are. */
 const THIRD_COL = { col: '#e879f9', dark: '#701a75' };
@@ -71,7 +71,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
   /* ----- drawing ----- */
   function suit(x: number, y: number, fx: number, fy: number, r: number, fill: string, stroke: string) {
     const px = -fy, py = fx; cx.beginPath(); cx.moveTo(x + fx * r * 1.3, y + fy * r * 1.3); cx.lineTo(x - fx * r + px * r, y - fy * r + py * r); cx.lineTo(x - fx * r * 0.5, y - fy * r * 0.5); cx.lineTo(x - fx * r - px * r, y - fy * r - py * r); cx.closePath();
-    cx.fillStyle = fill; cx.fill(); cx.lineWidth = 1 / cam.z; cx.strokeStyle = stroke; cx.stroke();
+    cx.lineJoin = 'round'; cx.lineWidth = Math.min(1, r * cam.z * 0.3) * 2 / cam.z; cx.strokeStyle = stroke; cx.stroke(); cx.fillStyle = fill; cx.fill(); cx.lineJoin = 'miter'; // outline outside the colour, so small suits keep theirs
   }
   const bar = (x: number, y: number, w: number, f: number, col: string, dy: number) => LB.push({ x, y, w, f, col, dy });
   const lab = (x: number, y: number, s: string, col: string, dy: number, a = 1) => LB.push({ x, y, s: tr(s), col, dy, a });
@@ -179,8 +179,8 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 20); cx.stroke(); }
         if (u.elite) { cx.strokeStyle = C.col + '55'; cx.lineWidth = lw; ring(u.x, u.y, u.aura); cx.stroke(); }
         const own = sprite(`suit-${u.kind}-g${u.gen}${fac}`, `suit-${u.kind}${fac}`), sp = own ?? sprite(`suit-${u.kind}-g${u.gen}`, `suit-${u.kind}`, 'suit');
-        if (sp) { cx.globalAlpha = u.routing && blink ? 0.45 : 1; for (const s of u.suits) if (!s.dead) { if (!own) { cx.strokeStyle = C.col; cx.lineWidth = 1.2 * lw; ring(s.x, s.y, SPRITE_LEN.suit * 0.42); cx.stroke(); } drawSprite(cx, sp, s.x, s.y, u.fx, u.fy, SPRITE_LEN.suit); } cx.globalAlpha = 1; }
-        else for (const s of u.suits) if (!s.dead) suit(s.x, s.y, u.fx, u.fy, 3.2, fill, '#0b0f14');
+        if (sp) { cx.globalAlpha = u.routing && blink ? 0.45 : 1; for (const s of u.suits) if (!s.dead) { const len = Math.max(SPRITE_LEN.suit, 11 / cam.z); drawSprite(cx, own ?? tinted(sp, C.col, len * cam.z * DPR), s.x, s.y, u.fx, u.fy, len); } cx.globalAlpha = 1; }
+        else for (const s of u.suits) if (!s.dead) suit(s.x, s.y, u.fx, u.fy, Math.max(3.2, 3.4 / cam.z), fill, '#0b0f14');
         bar(u.x, u.y, 24, nAlive(u) / 5, '#4ade80', -24); bar(u.x, u.y, 24, u.morale / 100, '#facc15', -20); if (u.inf > 0) bar(u.x, u.y, 24, u.inf / 100, '#c084fc', -16);
         const tag = u.routing ? 'ROUT' : u.hot ? 'HOT' : u.load.length >= u.cap && u.cap && G.piles.length ? 'FULL' : (u.elite ? '★' : '') + u.kind + (u.gen > 1 ? u.gen : '') + '›'.repeat(u.sqRank);
         if (cam.z > fitZ * 0.9 || u.routing) lab(u.x, u.y, tag, u.routing ? '#fca5a5' : '#e6edf3', -27);
@@ -218,7 +218,11 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
           g.addColorStop(0, 'rgba(239,68,68,0.55)'); g.addColorStop(1, 'rgba(239,68,68,0)'); cx.globalAlpha = 1; cx.fillStyle = g; cx.beginPath(); cx.arc(vx, vy, R0, 0, Math.PI * 2); cx.fill();
         } else if (odTrail.has(u.id)) odTrail.delete(u.id);
         cx.globalAlpha = 1;
-        if (sp) { cx.strokeStyle = od ? RED : C.col; cx.lineWidth = (od ? 2 : 1.2) * lw; ring(vx, vy, SPRITE_LEN.hero * 0.45); cx.stroke(); drawSprite(cx, sp, vx, vy, u.fx, u.fy, SPRITE_LEN.hero); if (od) { cx.globalAlpha = 0.35; cx.fillStyle = RED; cx.beginPath(); cx.arc(vx, vy, SPRITE_LEN.hero * 0.42, 0, Math.PI * 2); cx.fill(); cx.globalAlpha = 1; } }
+        if (sp) { // the suit in its side's colour (a legend in its own); never smaller than 30 px, so the frame and where it faces can be read
+          const ar = sp.naturalWidth / sp.naturalHeight, len = Math.max(SPRITE_LEN.hero, 30 / cam.z) * Math.sqrt(ar / 1.35);
+          cx.shadowColor = od ? RED : u.leg ? u.leg.col : C.col; cx.shadowBlur = 5 * DPR;
+          drawSprite(cx, tinted(sp, od ? RED : u.leg ? u.leg.col : C.col, len * cam.z * DPR), vx, vy, u.fx, u.fy, len); cx.shadowBlur = 0; cx.shadowColor = 'transparent';
+        }
         else suit(vx, vy, u.fx, u.fy, G.arena ? 6.5 : 5.5, od ? RED : u.col || '#fff', od ? '#fca5a5' : C.col);
         bar(u.x, u.y, 26, u.hp / u.max, '#4ade80', -20); bar(u.x, u.y, 26, u.maxF ? u.focus / u.maxF : 0, '#22d3ee', -16); if (u.inf > 0) bar(u.x, u.y, 26, u.inf / 100, '#c084fc', -12);
         lab(u.x, u.y, u.name.split(' ')[0] + (u.state === 'returning' ? ' ↩' : u.chase ? ' ⚔' : u.hot ? ' HOT' : ''), '#fde68a', -23);

@@ -1,8 +1,8 @@
-# Mecha War: art still wanted (26 Dec 2026, v0.0.062)
+# Mecha War: art still wanted (26 Dec 2026, v0.0.063)
 
 For Gemini (or anyone making pictures). Work from the top: set 1 changes the most on screen. One pull request per set, please.
 
-**Done, nothing wanted:** all 18 legends, all 16 backpacks, all 13 weapons.
+**Done, nothing wanted:** all 18 legends, all 16 backpacks, 12 of the 13 weapons (the claws are wrong, see set 2).
 
 ## Rules for every set
 - **Original designs only.** No V-shaped crest or horns on the forehead, no white face with two eyes, a chin piece and cheek vents, no logos, no lettering, nothing copied from an anime or game.
@@ -41,6 +41,8 @@ Today the battlefield is drawn with plain circles and boxes. These 8 pictures re
 | `raider.jpg` | The fast frame: light armour, long swept thruster binders behind the shoulders, short rifle, a low streamlined head with a single round lens. |
 
 Also `src/assets/gear/part-head.jpg` (256 × 256): the sensor head part has the same crest. Redo it as a sensor head with one wide visor and a side antenna.
+
+And `src/assets/gear/w-claw.jpg` (256 × 256): the picture is a combat knife, but the item is **Rending claws**. Redo it as an armoured mecha forearm and hand with three long serrated claws, red `#fca5a5` edge glow, on the same dark display stand and in the same light as the other weapons. No knife, no handle.
 
 ## Set 3: ace suits from above (6) — goes in `src/assets/sprites/`
 `hero-general.png`, `hero-blade.png`, `hero-marksman.png`, `hero-raider.png`, `hero-fortress.png`, `hero-multilock.png`.

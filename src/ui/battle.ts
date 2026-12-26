@@ -13,7 +13,7 @@ import { SPRITE_LEN, drawSprite, sprite, tile } from './sprites';
 
 /** The third force is drawn in its own colour whatever the two factions are. */
 const THIRD_COL = { col: '#e879f9', dark: '#701a75' };
-export interface BattleOpts { title: string; objective: string; colors: { col: string; dark: string }[]; onEnd: (r: BattleResult) => void; canRetreat: boolean; factions?: [number, number] }
+export interface BattleOpts { title: string; objective: string; colors: { col: string; dark: string }[]; onEnd: (r: BattleResult) => void; canRetreat: boolean; factions?: [number, number]; /** The player leads the Arbiters: their stealth carrier has its own picture. */ arb?: boolean }
 const STANCES: [Stance, string][] = [['advance', 'Advance'], ['hold', 'Hold the line'], ['fallback', 'Fall back'], ['protect', 'Protect the ship'], ['objective', 'Take the objective'], ['allout', 'All-out attack']];
 const fmt = (t: number) => `${(t / 60) | 0}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -83,6 +83,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     LB = []; updM(); cx.setTransform(M.a * DPR, M.b * DPR, M.c * DPR, M.d * DPR, M.e * DPR, M.f * DPR);
     const gim = G.type === 'scrap' ? sprite('ground-junk', 'ground') : sprite('ground'), gp = gim && tile(cx, gim, SPRITE_LEN.groundTile);
     cx.fillStyle = gp || (G.type === 'scrap' ? '#1d1a16' : '#131c19'); cx.fillRect(0, 0, W, H);
+    if (gp) { cx.fillStyle = 'rgba(5,11,15,.42)'; cx.fillRect(0, 0, W, H); } // the ground picture stays in the background: units, bars and beams must stand out
     const round = (im: HTMLImageElement | null, c: number[]) => { if (im) cx.drawImage(im, c[0] - c[2], c[1] - c[2], c[2] * 2, c[2] * 2); return !!im; };
     const sHill = sprite('hill'), sWater = sprite('water'), sForest = sprite('forest'), sTree = sprite('tree'), sBld = sprite('building');
     cx.strokeStyle = 'rgba(150,190,230,.075)'; cx.lineWidth = lw; cx.beginPath(); for (let x = 0; x <= W; x += 60) { cx.moveTo(x, 0); cx.lineTo(x, H); } for (let y = 0; y <= H; y += 60) { cx.moveTo(0, y); cx.lineTo(W, y); } cx.stroke();
@@ -98,7 +99,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     for (const f of T.forests) { if (round(sForest, f)) continue; cx.fillStyle = 'rgba(58,150,88,.17)'; ring(f[0], f[1], f[2]); cx.fill(); cx.strokeStyle = 'rgba(96,200,128,.4)'; cx.lineWidth = lw; cx.setLineDash([5 * lw, 4 * lw]); cx.stroke(); cx.setLineDash([]); }
     if (sTree && !sForest) for (const t of trees) cx.drawImage(sTree, t[0] - t[2] * 2, t[1] - t[2] * 2, t[2] * 4, t[2] * 4);
     else if (!sForest) { cx.fillStyle = 'rgba(96,200,128,.38)'; for (const t of trees) { ring(t[0], t[1], t[2]); cx.fill(); } }
-    for (const b of T.blds) { if (sBld) { cx.drawImage(sBld, b[0], b[1], b[2], b[3]); continue; } cx.fillStyle = '#27323e'; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = '#93a7bc'; cx.lineWidth = 1.2 * lw; cx.strokeRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = 'rgba(147,167,188,.3)'; cx.lineWidth = lw; cx.strokeRect(b[0] + 3, b[1] + 3, b[2] - 6, b[3] - 6); }
+    for (const b of T.blds) { if (sBld) { cx.drawImage(sBld, b[0], b[1], b[2], b[3]); cx.strokeStyle = 'rgba(147,167,188,.75)'; cx.lineWidth = lw; cx.strokeRect(b[0], b[1], b[2], b[3]); continue; } /* the outline shows what blocks shots */ cx.fillStyle = '#27323e'; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = '#93a7bc'; cx.lineWidth = 1.2 * lw; cx.strokeRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = 'rgba(147,167,188,.3)'; cx.lineWidth = lw; cx.strokeRect(b[0] + 3, b[1] + 3, b[2] - 6, b[3] - 6); }
     if (G.phase === 'deploy') { cx.fillStyle = 'rgba(250,204,21,.10)'; cx.strokeStyle = 'rgba(250,204,21,.7)'; cx.setLineDash([6 * lw, 6 * lw]); cx.fillRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.strokeRect(RULES.deploy[0], 10, RULES.deploy[1] - RULES.deploy[0], H - 20); cx.setLineDash([]); }
     for (const c of G.cps) {
       const col = c.owner === -1 ? '#e5e7eb' : o.colors[c.owner].col;
@@ -142,14 +143,19 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         if (open && S.prog > 0) { cx.beginPath(); cx.arc(u.x, u.y, u.rad + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, S.prog / SWARM.need)); cx.strokeStyle = '#4ade80'; cx.lineWidth = 4 * lw; cx.stroke(); }
         lab(u.x, u.y, open ? 'CORE OPEN' : 'CORE SEALED', '#e6edf3', -u.rad - 10);
       } else if (u.type === 'ship') {
-        const lv = u.shipLv, hl = lv?.hull ?? 1, fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 26 + 5 * hl, Wd = 11 + 2 * hl, sp = sprite('ship' + fac, 'ship');
+        const lv = u.shipLv, hl = lv?.hull ?? 1, fx = u.fx, fy = u.fy, px = -fy, py = fx, L = 26 + 5 * hl, Wd = 11 + 2 * hl, own = (o.factions ?? [0, 1])[0], sp = u.side === 0 && o.arb ? sprite('ship-arb', 'ship' + fac, 'ship') : u.side === 2 ? sprite('ship-third', `ship-f${own}`, 'ship') : sprite('ship' + fac, 'ship');
         const P = (a: number, b: number) => [u.x + fx * a + px * b, u.y + fy * a + py * b] as const, poly = (pts: (readonly [number, number])[], fill: string) => { cx.beginPath(); cx.moveTo(...pts[0]); for (const q of pts.slice(1)) cx.lineTo(...q); cx.closePath(); cx.fillStyle = fill; cx.fill(); };
         if (!sp && lv) { // parts that show from above: engines at the stern, hangar pods on the sides, the cannon at the bow, defence turrets on the deck
           for (let i = 0; i < lv.engine; i++) { const b = (i - (lv.engine - 1) / 2) * 7; poly([P(-L - 4, b - 3), P(-L, b - 3), P(-L, b + 3), P(-L - 4, b + 3)], '#475569'); if (u.moving) poly([P(-L - 4, b - 2), P(-L - 9 - 2 * lv.engine, b), P(-L - 4, b + 2)], '#7dd3fc'); }
           for (let i = 0; i <= lv.hangar; i++) { const a = -L + 8 + i * 11; poly([P(a, Wd), P(a + 8, Wd), P(a + 8, Wd + 4), P(a, Wd + 4)], C.dark); poly([P(a, -Wd), P(a + 8, -Wd), P(a + 8, -Wd - 4), P(a, -Wd - 4)], C.dark); }
           if (lv.beam) poly([P(L - 6, -1.5 - lv.beam * 0.5), P(L + 14 + 5 * lv.beam, -1.5 - lv.beam * 0.5), P(L + 14 + 5 * lv.beam, 1.5 + lv.beam * 0.5), P(L - 6, 1.5 + lv.beam * 0.5)], u.bmCd <= 0 ? '#e0f2fe' : '#94a3b8');
         }
-        if (sp) drawSprite(cx, sp, u.x, u.y, fx, fy, SPRITE_LEN.ship);
+        if (sp) { // the picture, with what still changes in play: size by hull, engine flames, the cannon when it is ready, and a rim in the side's colour
+          const len = SPRITE_LEN.ship * (0.9 + 0.1 * hl), S = len / 2;
+          if (u.moving) for (let i = -1; i <= 1; i++) poly([P(-S + 3, i * 7 - 2.5), P(-S - 8 - 3 * (lv?.engine ?? 1), i * 7), P(-S + 3, i * 7 + 2.5)], '#7dd3fc');
+          cx.shadowColor = C.col; cx.shadowBlur = 9 * DPR; drawSprite(cx, sp, u.x, u.y, fx, fy, len); drawSprite(cx, sp, u.x, u.y, fx, fy, len); cx.shadowBlur = 0; cx.shadowColor = 'transparent';
+          if (lv?.beam && u.bmCd <= 0) { const [bx, by] = P(S - 4, 0); cx.fillStyle = '#e0f2fe'; ring(bx, by, 2 + 0.6 * lv.beam); cx.fill(); }
+        }
         else { cx.beginPath(); cx.moveTo(u.x + fx * (L + 10), u.y + fy * (L + 10)); cx.lineTo(u.x + fx * L + px * Wd, u.y + fy * L + py * Wd); cx.lineTo(u.x - fx * L + px * Wd, u.y - fy * L + py * Wd); cx.lineTo(u.x - fx * L - px * Wd, u.y - fy * L - py * Wd); cx.lineTo(u.x + fx * L - px * Wd, u.y + fy * L - py * Wd); cx.closePath();
         cx.fillStyle = C.dark; cx.fill(); cx.strokeStyle = C.col; cx.lineWidth = 2 * lw; cx.stroke(); cx.fillStyle = C.col; cx.fillRect(u.x - 6, u.y - 6, 12, 12); if (lv) for (let i = 0; i < lv.guns * 2; i++) { const [tx, ty] = P(-L + 10 + (i % lv.guns) * ((2 * L - 20) / lv.guns), (i < lv.guns ? -1 : 1) * (Wd - 4)); cx.beginPath(); cx.arc(tx, ty, 2.2, 0, Math.PI * 2); cx.fillStyle = '#fde68a'; cx.fill(); } }
         bar(u.x, u.y, 50, u.hp / u.max, '#4ade80', -32); lab(u.x, u.y, u.side === 2 ? 'ENEMY SHIP 2' : u.side ? 'ENEMY SHIP' : 'YOUR SHIP', '#e6edf3', -36);

@@ -26,7 +26,7 @@ Nothing here is required. Any sprite that is missing keeps its placeholder shape
 | `hero-raider` | Ace suit, Raider frame (fast) | 14 m | 192 × 192 |
 | `hero-fortress` | Ace suit, Fortress frame (heavy guns) | 14 m | 192 × 192 |
 | `hero-multilock` | Ace suit, Multi-lock frame | 14 m | 192 × 192 |
-| `ship` | Mothership | 84 m | 512 × 256 |
+| `ship` | Mothership (`ship-f0`, `ship-f1`; `ship-arb` for the Arbiters' stealth carrier) | 84 m | 768 long, WebP |
 | `turret` | Old defence turret (scrap missions) | 10 m | 96 × 96 |
 | `pile` | Scrap pile | 12 m | 96 × 96 |
 

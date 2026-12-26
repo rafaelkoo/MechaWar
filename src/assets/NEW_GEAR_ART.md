@@ -1,5 +1,7 @@
 # Mecha War: art wanted for the new gear (16 Dec 2026, updated 17 Dec, v0.0.022)
 
+**The current list is in [`ART_WANTED.md`](ART_WANTED.md).** Everything below is done and kept for its style notes.
+
 For Gemini (or anyone making pictures). Each picture shows in the Hangar's part list, the gear strip under the suit, and the shop and store rows.
 
 ## Still wanted (17 Dec)

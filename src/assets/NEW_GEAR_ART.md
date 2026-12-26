@@ -58,7 +58,7 @@ The glow colour in each line is the colour the item uses on the battle map, so t
 
 Each legend gets its own full-body render of their suit. It shows as a 48 px thumbnail in the arena list and up to 260 px when a legend is opened.
 - **Commit at 512 × 512 JPG, quality about 85 (30–60 KB each)**, in `src/assets/legends/`, named **exactly** as in the table. Nothing else to change: the game picks them up by name.
-- **Done 22 Dec by Gemini (PR #99): 13 of 18 at 512 px**, 1024 px originals in `Old Data/legends-1024/`. **Still wanted, to match those 13** (they are 256 px and in the older, darker neon look): `legend-psycho.jpg`, `legend-beast.jpg`, `legend-phantom.jpg`, `legend-raiser.jpg`, `legend-mirror.jpg`. Keep the same hangar, camera and lighting as the 13, but give each its own head and chest: ghost, wing, prophet, saint, moon and knight came out with nearly the same torso and vents.
+- **All 18 done by Gemini at 512 px** (PR #99 on 22 Dec, PR #102 on 26 Dec), 1024 px originals in `Old Data/legends-1024/`. Nothing more is wanted here. Nice to have, only if Rafael asks: ghost, wing, prophet, saint, moon and knight share nearly the same head and chest; the wolf stands straighter than its crouched brief.
 - **Why v2:** the first seven (PR #72) came out as armoured people and slim androids (Long Eye, Burning Fist, Crimson Mask, Fin Witch). They must read as **giant war machines**, the real-robot mecha look. Redo all 18, including the first seven.
 - **Original designs only. Tributes, not copies.** No V-shaped head crest, no unicorn horn, no copied colour scheme or silhouette of any known robot, no lettering, no logos, no numbers. If a picture could be named as a real show's robot, it is wrong.
 

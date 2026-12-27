@@ -3,7 +3,7 @@
 
 /** Game terms: translated wherever they appear as whole words, inside any sentence. */
 export const TERMS: Record<string, string> = {
-  'Great sword': '大劍',
+  'Great sword': '大劍', 'Scatter cannon': '散射砲', 'Beam lance': '光束長槍', 'Heat whip': '熱能鞭', 'Rail cannon': '磁軌砲', 'Twin beam rifle': '雙管光束步槍',
   'the Twin Drive': '雙驅', 'Twin drive burst': '雙驅爆發', 'Raiser sword': '光之巨劍', 'Clear line of fire': '射線暢通',
   'Grit': '毅力', 'Boosted': '強化', 'Focus burst': '極限專注', 'Sense': '感應', 'Quantum brainwaves': '量子腦波', 'Quantum system': '量子系統', 'the Golden Mirror': '黃金之鏡', 'Mirror armour': '鏡面裝甲', 'Quantum field': '量子力場', 'Training regime': '訓練課程',
   'Swerve': '閃身', 'Forced turn': '強行轉向', 'Reflex roll': '反射翻滾', 'Foresight': '預判', 'Read through': '看穿', 'Quantum shift': '量子位移',
@@ -115,6 +115,18 @@ export const RULES: [RegExp, (m: RegExpExecArray, t: (s: string) => string) => s
 ];
 
 export const ZH: Record<string, string> = {
+  '~ II': '~ II',
+  "Four slugs a shot, strongest within # m.": "每發四粒重彈，# 米內最強。",
+  "Long reach, and #% harder on a dash.": "攻擊距離長，衝刺時傷害多 #%。",
+  "One hit in eight wrecks an arm.": "平均每八擊有一擊毀掉手臂。",
+  "Solid shot, goes through heavy armour, cannot be reflected.": "實彈，能穿透重裝甲，不會被反射。",
+  "Shoots two enemies at once.": "同時射擊兩個敵人。",
+  "DMG # \u00b7 RNG #.": "傷害 # · 射程 #。",
+  "DMG # \u00b7 RNG # \u00b7 Two hands.": "傷害 # · 射程 # · 雙手。",
+  "Unlocks Gen # gear: blade drones, barrier drones, rending claws, the beam lance.": "解鎖第 # 代裝備：刃型子機、屏障子機、裂爪、光束長槍。",
+  "Unlocks the heat whip.": "解鎖熱能鞭。",
+  "Unlocks the rail cannon.": "解鎖磁軌砲。",
+  "Unlocks the twin beam rifle.": "解鎖雙管光束步槍。",
   "Downloaded": "已下載",
   "Play offline": "離線遊玩",
   "Update ready": "有新版本",

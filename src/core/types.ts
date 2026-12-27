@@ -18,6 +18,11 @@ export interface Weapon {
   /** A beam weapon (a mirror armour can turn it back), and a weapon that hits an area (an Innovator at the top of their specialty takes half from it). */ beam?: boolean; area?: boolean;
   /** Remote weapons: how many pods fly out. Each pod fires from where it is, so its hits come from the side or behind and pass a front shield. */ pods?: number;
   /** Every so many seconds all pods fire one heavy volley at a single target. */ volley?: number;
+  /** Full damage up to this many metres, falling to `FAR_SHOT` of it at the end of the range. */ near?: number;
+  /** Dash-through strikes with it do this many times the damage. */ charge?: number;
+  /** Chance that a hit wrecks an arm (and the weapon in it), whatever it was aimed at. */ maim?: number;
+  /** Two barrels: every shot also goes to a second enemy in range, or at half strength to the same one. */ split?: boolean;
+  /** What is special about it, in one line for the Hangar. */ d?: string;
   /** A hit holds the target in place for this many seconds. */ snare?: number;
   /** One shot per pod: the pod is spent. */ spend?: boolean;
   /** The beam goes on past the target: every enemy this many metres either side of the line, out to the weapon's range, is hit too. */ pierce?: number; col: string; wt: number; en: number; price: number; fixed?: number;

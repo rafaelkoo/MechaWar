@@ -80,7 +80,15 @@ export const WEAPONS: Record<string, Weapon> = {
   claw: w('claw', 'Rending claws', 38, 1.6, 1, 3, 5, Infinity, 2, 'melee', '#fca5a5', 6, 10, 9000, { melee: true }),
   knife: w('knife', 'Knife', 27, 1, 0, 2, 5, Infinity, 1, 'melee', '#e5e7eb', 0, 0, 500, { melee: true }), // weighs nothing: every suit carries one
   gsw: w('gsw', 'Great sword', 95, 0.5, 0, 1, 7, Infinity, 4, 'melee', '#cbd5e1', 16, 0, 12000, { melee: true, ap: 4, cleave: 3, two: true }),
+  // Five hand weapons added 27 Dec: something for close range, and hand weapons for Gen 6 to 8.
+  sct: w('sct', 'Scatter cannon', 30, 0.7, 2, -4, 32, 40, 3, 'rifle', '#fdba74', 12, 4, 5000, { salvo: 4, near: 14, ap: 4, d: 'four slugs a shot, strongest within 14 m' }),
+  lnc: w('lnc', 'Beam lance', 54, 0.7, 1, 2, 12, Infinity, 3, 'melee', '#a5f3fc', 12, 14, 14000, { melee: true, two: true, charge: 1.5, d: 'long reach, and 50% harder on a dash' }),
+  whp: w('whp', 'Heat whip', 26, 1, 2, 0, 15, Infinity, 2, 'melee', '#fb923c', 6, 10, 24000, { melee: true, maim: 0.12, d: 'one hit in eight wrecks an arm' }),
+  rlg: w('rlg', 'Rail cannon', 120, 0.16, 2, 3, 170, 14, 7, 'sniper', '#e2e8f0', 26, 16, 45000, { ap: 8, two: true, d: 'solid shot, goes through heavy armour, cannot be reflected' }),
+  twn: w('twn', 'Twin beam rifle', 38, 0.7, 2, 1, 110, 50, 4, 'rifle', '#f0abfc', 18, 20, 60000, { two: true, beam: true, split: true, d: 'shoots two enemies at once' }),
 };
+/** What a scatter shot still does at the end of its range. */
+export const FAR_SHOT = 0.35;
 for (const id of ['rifle', 'drone', 'bit', 'fin', 'volley', 'lbc']) WEAPONS[id].beam = true;
 for (const id of ['snp', 'lbc', 'art']) WEAPONS[id].two = true; // these need both hands // beams: a mirror armour can turn them back
 
@@ -107,9 +115,9 @@ export function shipSpecOf(p: Record<ShipKey, number>): ShipSpec {
   const hull = P.hull[g('hull') || 1]!, guns = P.guns[g('guns') || 1]!, beam = g('beam') ? P.beam[g('beam')]! : null;
   return { lv: { hull: g('hull') || 1, guns: g('guns') || 1, beam: g('beam'), engine: g('engine') || 1, hangar: g('hangar') || 1 }, hp: hull.hp, arm: hull.arm, aaDmg: guns.dmg, aaRng: guns.rng, beam: beam ? { dmg: beam.dmg, cd: beam.cd, range: beam.range, width: beam.width } : null, speed: P.engine[g('engine') || 1]!.speed, slots: P.hangar[g('hangar') || 1]!.slots };
 }
-export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'bazooka', 'snp', 'art', 'mlr', 'lbc', 'saber', 'axe', 'claw', 'gsw'];
+export const HERO_WEAPONS = ['rifle', 'mg', 'gat', 'sct', 'bazooka', 'snp', 'art', 'mlr', 'lbc', 'rlg', 'twn', 'saber', 'axe', 'claw', 'lnc', 'whp', 'gsw'];
 /** What can go in the melee slot. */
-export const HERO_MELEE = ['knife', 'saber', 'axe', 'claw', 'gsw'];
+export const HERO_MELEE = ['knife', 'saber', 'axe', 'claw', 'lnc', 'whp', 'gsw'];
 /** Seconds to put one hand weapon away and draw another; a two-handed blade takes longer. */
 /** A shooter kites a blade: it boosts away facing it, guns firing, from `near` metres, and draws the knife only within the blade's reach + `caught`. A blade pilot boosts after a target that runs. */
 export const KITE = { near: 60, caught: 4, step: 70 };
@@ -253,7 +261,7 @@ export const INFECT = { res: 0.1, resMin: 0.3, dmg: 0.35, hit: 6, sqHit: 3, spre
 export const SWEEP = { gen: 10, cd: 35, width: 30, range: 460, friend: 0.3, aiMin: 10 };
 export const LIMITER = { t: 12, after: 8, cd: 45, att: 3, def: 2, melee: 1.4, shot: 1.15, speed: 1.3, xAtt: 1, xDef: 3, xSpeed: 0.7 };
 /** Gear that only a suit of this generation or later can carry. Keys are backpack ids and weapon ids. */
-export const GEAR_GEN: Record<string, number> = { gsw: 4, fng: 4, grd: 4, claw: 4, bit: 5, tal: 5, wir: 4, bom: 5, lbc: 5, vol: 6, fin: 6, swd: 7, map: 8, sat: 9 };
+export const GEAR_GEN: Record<string, number> = { gsw: 4, lnc: 4, whp: 6, rlg: 7, twn: 8, fng: 4, grd: 4, claw: 4, bit: 5, tal: 5, wir: 4, bom: 5, lbc: 5, vol: 6, fin: 6, swd: 7, map: 8, sat: 9 };
 /** The remote weapon each backpack carries. */
 export const BP_REMOTE: Record<string, string> = { drn: 'drone', fng: 'fang', bit: 'bit', tal: 'tail', wir: 'wire', bom: 'burst', vol: 'volley', fin: 'fin', swd: 'sword' };
 /** Fin pods close into a barrier round the suit when it is hit hard: `hp` it takes, for `t` s, every `cd` s; it closes when hit below `at` of full health. */

@@ -1412,3 +1412,14 @@ import { WRES as WRS } from '../src/core/config';
   const c = at(3), g = gearFor(c, 6, new RNG(1)); if (!/^(bp_|w_)/.test(g)) throw new Error(`gen gear: ${g}`);
   console.log(`war arms: war 4 rewards ${JSON.stringify([0, 1, 2].map(t => lootMks(at(4), t)))}, Gen 6 gear ${g}`);
 }
+
+/* ---------- the five hand weapons of 27 Dec ---------- */
+{
+  const { WEAPONS: WP, GEAR_GEN: GG, HERO_WEAPONS: HW } = await import('../src/core/config');
+  for (const [id, g] of [['sct', 0], ['lnc', 4], ['whp', 6], ['rlg', 7], ['twn', 8]] as const) if (!WP[id] || !HW.includes(id) || (GG[id] ?? 0) !== g) throw new Error(`weapon ${id}`);
+  const c = newCampaign('W', 0, 3, false), mkh = (n: string, w1: string, gen: number) => { const h = newHero(c, n, 5, { re: 13, pi: 14, sh: 14, me: 14, en: 13, co: 6 } as any, 'general', '#fff', false); h.suit.gen = gen; Object.assign(h.suit.parts, { head: 2, gen: 3, legs: 2, w1, w1t: 3, w2: '', w2t: 1, wm: 'knife', wmt: 1, bp: '' }); return heroDef(h); };
+  const duel = (w1: string, n: number, seed: number) => { const G = createBattle({ seed, terrain: { hills: [], forests: [], water: [], blds: [] }, type: 'skirmish', skipDeploy: true, cmdAI: [true, true], arena: true, armies: [{ ship: false, squads: [], heroes: [{ ...mkh('A', w1, 8), ai: true, x: 300, y: 300 }] }, { ship: false, squads: [], heroes: Array.from({ length: n }, (_, i) => ({ ...mkh('B' + i, 'rifle', 8), ref: 'b' + i, ai: true, x: 370, y: 280 + 40 * i })) }] } as any); for (let k = 0; k < 20 * 60 && !G.over; k++) step(G); return G.U.filter(u => u.side === 1); };
+  const cut = [1, 2, 3, 4, 5, 6].reduce((a, s) => a + duel('whp', 1, s).reduce((x, u) => x + (u.broke.has('armR') ? 1 : 0), 0), 0); if (!cut) throw new Error('the heat whip never wrecked an arm');
+  const both = [1, 2, 3].some(s => duel('twn', 2, s).every(u => u.hp < u.max)); if (!both) throw new Error('the twin beam rifle never hit both enemies');
+  console.log(`new weapons: heat whip wrecked the right arm in ${cut} of 6 duels, twin beam rifle hit both enemies`);
+}

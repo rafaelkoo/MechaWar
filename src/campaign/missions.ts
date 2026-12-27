@@ -124,10 +124,10 @@ export function genBoard(c: Campaign) {
     else if (next < ECON.storyWeeks.length && c.week >= ECON.storyWeeks[next - 1]) { const m = mission(c, r, 'story', 2 + next); m.story = next; m.intel = 2; m.name = ['The Breakthrough', 'The Long Ridge'][next - 1]; c.board.push(m); } // the last great battle is the final one, and comes when the front says so
     }
     if (c.week >= 6 && !c.bpOffer) { const free = LINEAGE_KEYS.filter(l => l !== 'general' && !c.blueprints.includes(l)); if (free.length) c.bpOffer = r.pick(free); }
-    const stock = ['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2', 'bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare'];
+    const stock = ['w_sct_2', 'w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2', 'bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare'];
     const war = warOf(c), at = armTop(c), top = [...LOOT_PARTS[1], ...(at >= 4 && (c.week >= 6 || war >= 3) ? partsOfMk(4) : []), ...(at >= 5 && c.week >= 6 ? partsOfMk(5) : [])]; // harder wars: Mk III from week 1, Mk IV and Mk V later
     // Basic kit is always for sale: the four backpacks and spare parts. Mk II parts come and go; Mk III turn up now and then from week 6 (from week 1 in a harder war).
-    const ceil = genCeil(c), basics = ['bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare', ...(c.week >= 10 || ceil >= 4 ? ['bp_drn'] : []), ...(ceil >= 4 ? ['bp_fng', 'bp_grd', 'bp_wir', 'w_claw_2'] : []), ...(ceil >= 5 ? ['bp_bit', 'bp_tal', 'bp_bom', 'w_claw_3', 'w_lbc_2'] : []), ...(ceil >= 6 ? ['bp_vol', 'bp_fin', 'w_lbc_3'] : []), ...(ceil >= 7 ? ['bp_swd'] : []), ...(ceil >= 8 ? ['bp_map'] : []), ...(ceil >= 9 ? ['bp_sat'] : [])], seen = new Set<string>(basics); // the drone rack is late kit: on sale from week 10, and it needs a better generator
+    const ceil = genCeil(c), basics = ['bp_thr', 'bp_mis', 'bp_shd', 'bp_rep', 'spare', ...(c.week >= 10 || ceil >= 4 ? ['bp_drn'] : []), ...(ceil >= 4 ? ['bp_fng', 'bp_grd', 'bp_wir', 'w_claw_2', 'w_lnc_2'] : []), ...(ceil >= 5 ? ['bp_bit', 'bp_tal', 'bp_bom', 'w_claw_3', 'w_lbc_2'] : []), ...(ceil >= 6 ? ['bp_vol', 'bp_fin', 'w_lbc_3', 'w_lnc_3', 'w_whp_2'] : []), ...(ceil >= 7 ? ['bp_swd', 'w_whp_3', 'w_rlg_2'] : []), ...(ceil >= 8 ? ['bp_map', 'w_rlg_3', 'w_twn_2'] : []), ...(ceil >= 9 ? ['bp_sat', 'w_twn_3'] : [])], seen = new Set<string>(basics); // the drone rack is late kit: on sale from week 10, and it needs a better generator
     for (const w of [...new Set([...HERO_WEAPONS, ...HERO_MELEE])]) { const lv = wresLevel(c, w); if (lv && (GEAR_GEN[w] ?? 1) <= ceil) for (let t = 2; t <= lv; t++) { basics.push(`w_${w}_${t}`); seen.add(`w_${w}_${t}`); } } // what the shop's workshop has researched
     c.shop = basics.map(id => ({ id, price: 0 }));
     while (c.shop.length < basics.length + 5) { const id = (c.week >= 6 || war >= 1) && r.chance(0.2 + 0.05 * war) ? r.pick(top) : r.pick(stock); if (!seen.has(id)) { seen.add(id); c.shop.push({ id, price: 0 }); } }
@@ -135,9 +135,9 @@ export function genBoard(c: Campaign) {
   setLoot(c); setReasons(c);
 }
 /** The parts a contract can give as its reward, by tier. */
-export const LOOT_PARTS = [['w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2'], ['w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3']];
+export const LOOT_PARTS = [['w_sct_2', 'w_mlr_2', 'w_rifle_2', 'w_saber_2', 'w_axe_2', 'w_snp_2', 'w_mg_2', 'w_gat_2', 'w_bazooka_2', 'w_art_2', 'head2', 'gen2', 'legs2'], ['w_sct_3', 'w_mlr_3', 'w_rifle_3', 'w_saber_3', 'w_axe_3', 'w_snp_3', 'w_gat_3', 'head3', 'gen3', 'legs3']];
 /** Parts of one Mk: the main weapons and the three suit parts. */
-export const partsOfMk = (t: number) => t <= 2 ? LOOT_PARTS[0] : t === 3 ? LOOT_PARTS[1] : ['mlr', 'rifle', 'saber', 'axe', 'snp', 'gat'].map(w => `w_${w}_${t}`).concat([`head${t}`, `gen${t}`, `legs${t}`]);
+export const partsOfMk = (t: number) => t <= 2 ? LOOT_PARTS[0] : t === 3 ? LOOT_PARTS[1] : ['mlr', 'rifle', 'sct', 'saber', 'axe', 'snp', 'gat'].map(w => `w_${w}_${t}`).concat([`head${t}`, `gen${t}`, `legs${t}`]);
 const warOf = (c: Campaign) => Math.min(WAR.max, c.war ?? 0);
 /** The best Mk this war can give: Mk III, Mk IV from war level 2, Mk V from war level 4. */
 export const armTop = (c: Campaign) => WAR.armTop[warOf(c)];

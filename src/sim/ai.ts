@@ -292,7 +292,7 @@ function aceMove(G: Battle, u: Unit, t: Unit) {
     else { u.meleeT = 0; const run = t.type === 'hero' && t.moving && d < 90; if (run) u.rushT = 0.6; const s = run ? 0 : Math.sin(G.t * 1.7 + u.id) * 14; goTo(u, t.x - uy * s, t.y + ux * s); } // weave on the way in; straight after a target that runs, at full boost
     return;
   }
-  const R = clamp(longest * (st === 'caster' ? 0.85 : 0.65), 30, 200);
+  const R = gun.some(x => x.w.near) ? 14 : clamp(longest * (st === 'caster' ? 0.85 : 0.65), 30, 200); // a scatter gun only pays off close in
   if (gun.some(x => x.w.still)) { if (d > R + 10) goTo(u, t.x - ux * R, t.y - uy * R); else { u.tx = u.x; u.ty = u.y; } return; }
   // circle at range: step round the target, now and then turning the other way; Awakened and above head for its back
   if (G.t > u.orbitT) { u.orbitT = G.t + 3 + (u.id % 3); u.orbit = G.rng.chance(0.35) ? -u.orbit : u.orbit || 1; }

@@ -4,7 +4,7 @@ import { install, installed, offline, startOffline, useUpdate } from './ui/offli
 import './ui/style.css';
 declare const __APP_VERSION__: string;
 declare const __BUILD_SHA__: string;
-const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.067';
+const APP_VER = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.068';
 const BUILD_SHA = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'dev';
 import { mkName, WRES, SUIT_TRAITS, TRAIT_ROLL, traitCount, HUMAN, humanOf, BACKPACKS, CMD_XP, ECON, FACTIONS, GEN, LINEAGES, LINEAGE_KEYS, PARTS, PROMOTE_XP, RULES, SWARM, SWEEP, INFECT, SHIP_KEYS, SHIP_NAMES, SHIP_PARTS, SHIP_RULES, type ShipKey, WAR, GEN_MAX, LIMITER, OVERDRIVE, odOf, NEURAL, AWAKEN, RESONANCE, WEAPONS, WEAPON_TIER, METHOD_NAMES, RANK_NAMES, RANK_XP, RNG, SQUAD_RANK_NAMES, SQUAD_RANK_XP, STAT_KEYS, STAT_NAMES, TRAITS, TRIUMPH_STEP, VARIANTS, VAR_KEYS, FIN, MAP, SAT, SQ_GEN_MAX } from './core/config';
 import type { Stance, ArmyDef, BattleResult, Campaign, Fight, Hero, Lineage, Method, Mission, Pilot, Pursuit, Side, Squad, SquadDef, Stats, VarKey } from './core/types';
@@ -442,7 +442,7 @@ function hangar(c: Campaign): string {
   if (!x) return '<p class="dim">No custom suits yet. A squad pilot who earns a promotion can be given one.</p>';
   const p = x.pilot, su = x.suit, f = LINEAGES[su.lineage], sp = suitSpec(p, su), want = lineageOf(p.profile);
   const info = (s: Slot, v: string): { n: string; wt: number; en: number; x: string } => {
-    if (s === 'w1' || s === 'w2' || s === 'wm') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const [id, t] = v.split(':'), d = WEAPONS[id]; return { n: d.n + (+t > 1 ? ' ' + mkName(+t) : ''), wt: d.wt, en: d.en, x: `DMG ${Math.round(d.dmg * WEAPON_TIER[+t]!.dmg)} · RNG ${d.rng}${d.two ? ' · Two hands' : ''}${d.cleave ? ` · Cuts ${d.cleave} suits a swing` : ''}` }; }
+    if (s === 'w1' || s === 'w2' || s === 'wm') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const [id, t] = v.split(':'), d = WEAPONS[id]; return { n: d.n + (+t > 1 ? ' ' + mkName(+t) : ''), wt: d.wt, en: d.en, x: `DMG ${Math.round(d.dmg * WEAPON_TIER[+t]!.dmg)} · RNG ${d.rng}${d.two ? ' · Two hands' : ''}${d.cleave ? ` · Cuts ${d.cleave} suits a swing` : ''}${d.d ? `. ${d.d[0].toUpperCase()}${d.d.slice(1)}.` : ''}` }; }
     if (s === 'bp') { if (!v) return { n: 'None', wt: 0, en: 0, x: '' }; const d = BACKPACKS[v]; return { n: d.n, wt: d.wt, en: d.en, x: d.d }; }
     const t = +v, nm = { head: 'Sensor head', gen: 'Generator', legs: 'Thruster legs' }[s] + ' ' + mkName(t);
     if (s === 'head') { const d = PARTS.head[t]!; return { n: nm, wt: d.wt, en: d.en, x: `Aim +${d.acc} · Sight +${d.sight}` }; }

@@ -21,8 +21,8 @@ export const SQ_NEW: Record<number, string> = { 4: 'Gen 4 squads: health +60%, a
 export const ORIGINS = ['Natural', 'Enhanced', 'Coordinator', 'Awakened', 'Innovator', 'True Innovator'];
 /** What each generation adds, in a sentence. Gen 6 and later need a war level won: Gen 5+N needs war level N. */
 export const GEN_NEW: Record<number, string> = {
-  4: 'Unlocks Gen 4 gear: blade drones, barrier drones, rending claws.', 5: 'Unlocks Gen 5 gear: beam drones, the tail blade.',
-  6: 'Gen 6 suits carry the Limiter release.', 7: 'Gen 7 suits add Overdrive.', 8: 'Gen 8 suits add the Neural link.', 9: 'Gen 9 suits add Awakening.', 10: 'Gen 10 suits add the Resonance field and the Sweep beam.',
+  4: 'Unlocks Gen 4 gear: blade drones, barrier drones, rending claws, the beam lance.', 5: 'Unlocks Gen 5 gear: beam drones, the tail blade.',
+  6: 'Gen 6 suits carry the Limiter release. Unlocks the heat whip.', 7: 'Gen 7 suits add Overdrive. Unlocks the rail cannon.', 8: 'Gen 8 suits add the Neural link. Unlocks the twin beam rifle.', 9: 'Gen 9 suits add Awakening.', 10: 'Gen 10 suits add the Resonance field and the Sweep beam.',
 };
 export const META: Record<string, MetaDef> = {
   funds: { n: 'War chest', cost: [2, 3, 4, 5, 6], d: l => `The army starts with ${(l * 10000).toLocaleString()} more funds.` },

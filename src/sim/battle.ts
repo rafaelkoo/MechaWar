@@ -1,6 +1,6 @@
 // The battle simulation. Pure rules: no drawing, no DOM. The renderer only reads this state,
 // so battles can be run headless (tests, AI vs AI) and the renderer can be swapped later.
-import { PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, odOf, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, KITE, BLADE, PARTS_HIT, type Intent, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
+import { FAR_SHOT, PILOT_CAP, ABILITY_CD, ASSIST, AWAKEN, BASE_W, DT, SHIP_RULES, setMapW, shipSpecOf, type ShipSpec, INFECT, SWARM, SWEEP, LIMITER, FIN, MAP, SAT, NEURAL, OVERDRIVE, odOf, RESONANCE, HUMAN, humanOf, QUANTUM, TYPE, HANDS, KITE, BLADE, PARTS_HIT, type Intent, FRAMES, H, KILL_XP, MASS_GEN, RANK_POINTS, RANK_XP, RNG, RULES, SHIP, SQUAD_RANK_XP, TURRET, VARIANTS, W, WEAPONS, WEAPON_TIER, clamp, curve } from '../core/config';
 import type { ArmyDef, BattleResult, Duel, HeroDef, LegendSpec, Loot, MType, Method, Pursuit, Rec, Side, SquadDef, Stance, Stats, Tal, UnitResult, VarKey, Weapon } from '../core/types';
 import { Terrain, inBld, inForest, inWater, losBlocked, onHill, waypoint } from './terrain';
 import { chaseScore, commander, manual, think } from './ai';
@@ -148,7 +148,7 @@ function mkHero(G: Battle, side: Side, d: HeroDef, x: number, y: number): Unit {
   u.intent = d.intent ?? 'any'; u.fanatic = !!d.fanatic; u.defuse = !!d.defuse; u.star = !!d.star;
   if (sp.traits?.length) { u.trt = new Set(sp.traits); if (u.trt.has('bulwark') && u.shieldMax) { u.shieldHp += 100; u.shieldMax += 100; } if (u.trt.has('psyframe')) u.defMod += 1; }
   if (d.tal) { const t = (u.tal = d.tal); if (t.hp) { u.max *= 1 + t.hp; u.max0 = u.max; u.hp = Math.max(1, u.max * d.hpPct); } if (t.spd) { u.speed *= 1 + t.spd; u.boost *= 1 + t.spd; } }
-  { const lin = d.look.split('-')[0], H = sp.weapons.slice(0, u.hands).map(w => WEAPONS[w.id]), gun = H.some(w => !w.melee), big = H.some(w => w.id === 'gsw'), long = H.some(w => !w.melee && w.rng >= 100);
+  { const lin = d.look.split('-')[0], H = sp.weapons.slice(0, u.hands).map(w => WEAPONS[w.id]), gun = H.some(w => !w.melee), big = H.some(w => w.id === 'gsw' || w.id === 'lnc'), long = H.some(w => !w.melee && w.rng >= 100);
     u.style = lin === 'fortress' ? 'heavy' : lin === 'multilock' ? 'caster' : lin === 'raider' ? 'raider' : lin === 'blade' || big || !gun || H[0]?.melee || st.me >= st.sh + 2 ? 'duelist' : lin === 'marksman' || long || st.sh >= st.me + 2 ? 'shooter' : 'gunner'; }
   u.gen = sp.sgen ?? u.gen; u.human = d.human ?? humanOf(d.stats.re); u.hl = clamp(d.hl ?? 1, 1, 3);
   if (u.human === 1) u.st.re += TYPE.boostRe[u.hl - 1]; // Enhanced: reflexes pushed past the body
@@ -546,6 +546,11 @@ export function shoot(G: Battle, a: Unit, x: WInst, t0: Unit, opt: { weak?: bool
   if (a.human === 3 && src !== a) mult *= TYPE.podDmg[a.hl - 1]; // an Awakened pilot's pods
   if (a.trt) { if (w.melee && a.trt.has('edge')) mult *= 1.25; if ((w.id === 'snp' || w.id === 'lbc' || w.id === 'art') && a.trt.has('barrel')) mult *= 1.25; if (w.beam && a.trt.has('capacitor')) mult *= 1.15; }
   if (w.beam && t.trt?.has('coating')) mult *= 0.8;
+  if (w.near) mult *= Math.max(FAR_SHOT, 1 - (1 - FAR_SHOT) * Math.max(0, (hyp(t.x - src.x, t.y - src.y) - t.rad - w.near) / (w.rng - w.near))); // pellets spread
+  if (w.maim && unit && G.rng.chance(w.maim)) { // a whip curls round an arm and burns through it
+    const arm0 = t.type === 'sq' ? 'arm' : !t.broke.has('armR') ? 'armR' : !t.broke.has('armL') && t.wp.length > 1 ? 'armL' : '';
+    if (arm0) { t.brokeBy = a.ref; if (a.defuse) t.fanatic = false; if (t.type === 'hero' && !t.leg) t.phit[arm0] = PARTS_HIT.hits; breakPart(G, t, arm0); }
+  }
   const dmg = Math.max(base * RULES.minDmg, base * mult - Math.max(0, arm));
   a.rec.dmg[w.method] += dmg; if (w.lock) a.rec.lock = (a.rec.lock ?? 0) + dmg; a.rec.total += dmg; a.rec.hits++; if (fl > 0) a.rec.flank += dmg; if (weak) a.rec.weak++;
   a.grow[w.melee ? 'me' : 'sh'] += dmg; if (fl > 0) a.grow.pi += dmg * 0.5;
@@ -733,8 +738,9 @@ function fire(G: Battle, a: Unit) {
   if (a.satT > 0) return; // all power to the satellite cannon
   if (a.type === 'hero') for (const x of a.wp) if (x.w.lock) fireLock(G, a, x); // lock-on weapons pick their own targets
   const t = pickTarget(G, a); if (!t) return;
-  const ed = effD(a, t), melee = a.wp.some(x => x.w.melee && ed <= x.w.rng), n = a.type === 'sq' ? a.suits.filter(q => !q.dead && !q.arm).length : 1; // a squad suit with its arm shot off no longer fires
+  const ed = effD(a, t), n = a.type === 'sq' ? a.suits.filter(q => !q.dead && !q.arm).length : 1; // a squad suit with its arm shot off no longer fires
   if (a.type === 'hero') pickHands(G, a, t, ed);
+  const melee = a.wp.some((x, i) => x.w.melee && ed <= x.w.rng && (a.type !== 'hero' || i >= a.hands || a.inHand.includes(x)));
 
   for (const [wi0, x] of a.wp.entries()) {
     const w = x.w; if (x.broken) continue; // its arm or backpack is gone
@@ -749,6 +755,10 @@ function fire(G: Battle, a: Unit) {
       x.carry--; k++; x.ammo--;
       for (let i = 0, m = w.cleave && t.type === 'sq' ? w.cleave : w.salvo || 1; i < m && targetable(t); i++) shoot(G, a, x, t); // a great sword cuts through several suits of a squad
       if (w.pierce) pierce(G, a, x, t);
+      if (w.split) { // the second barrel looks for a target of its own
+        let o: Unit | null = null, od = 1e9; for (const e of G.U) if (e !== t && !same(e.side, a.side) && (e.type === 'sq' || e.type === 'hero') && targetable(e) && e.vis[a.side]) { const q = effD(a, e); if (q < od && inRange(G, a, x, e, q)) { od = q; o = e; } }
+        if (o) shoot(G, a, x, o); else if (targetable(t)) shoot(G, a, x, t, { mult: 0.5 });
+      }
       a.heat += (w.heat / n) * hx(a);
       if (!targetable(t)) break;
     }
@@ -763,7 +773,7 @@ function fire(G: Battle, a: Unit) {
  */
 function pickHands(G: Battle, a: Unit, t: Unit, ed: number) {
   const H = a.wp.slice(0, a.hands).filter(x => !x.broken), blades = H.filter(x => x.w.melee), guns = H.filter(x => !x.w.melee && x.ammo > 0);
-  const blade = blades.sort((p, q) => q.w.dmg * q.dmg * q.w.rof * (q.w.cleave && t.type === 'sq' ? q.w.cleave : 1) - p.w.dmg * p.dmg * p.w.rof * (p.w.cleave && t.type === 'sq' ? p.w.cleave : 1))[0];
+  const at = blades.filter(x => ed <= x.w.rng), blade = (at.length ? at : blades).sort((p, q) => q.w.dmg * q.dmg * q.w.rof * (q.w.cleave && t.type === 'sq' ? q.w.cleave : 1) - p.w.dmg * p.dmg * p.w.rof * (p.w.cleave && t.type === 'sq' ? p.w.cleave : 1))[0];
   const grip = !!a.trt?.has('grip'); // a heavy grip holds a two-handed weapon in one hand
   const one = guns.filter(x => (grip || !x.w.two) && inRange(G, a, x, t, ed)), two = grip ? undefined : guns.filter(x => x.w.two && inRange(G, a, x, t, ed)).sort((p, q) => q.w.rng - p.w.rng)[0];
   let want: Unit['hand'], set: WInst[];
@@ -969,11 +979,11 @@ function pass(G: Battle, u: Unit) {
   if (u.passCd > 0) u.passCd -= DT;
   if (u.passT > 0) {
     u.passT -= DT;
-    const m = u.wp.find(x => x.w.melee);
+    const bl = u.wp.filter(x => x.w.melee && !x.broken), m = bl.find(x => x.w.charge) ?? bl[0]; // a lance is made for this
     if (m && u.passHit.length < RULES.passHits) for (const e of G.U) {
       if (same(e.side, u.side) || (e.type !== 'sq' && e.type !== 'hero') || !targetable(e) || u.passHit.includes(e.id) || hyp(e.x - u.x, e.y - u.y) > u.rad + e.rad + 2) continue;
       u.passHit.push(e.id); u.passHitN++; if (u.passHit.length === 1) moment(G, u, 'dash_pass', { enemy: e.name, weapon: m.w.n });
-      for (let i = 0, n = u.type === 'sq' ? nAlive(u) : 1; i < n && targetable(e); i++) shoot(G, u, m, e, { bonus: RULES.passBonus, mult: RULES.passDmg });
+      for (let i = 0, n = u.type === 'sq' ? nAlive(u) : 1; i < n && targetable(e); i++) shoot(G, u, m, e, { bonus: RULES.passBonus, mult: RULES.passDmg * (m.w.charge ?? 1) });
       if (e.type === 'sq') e.slowT = Math.max(e.slowT, RULES.passSlow);
       u.firedT = 5; if (u.passHit.length >= RULES.passHits) break;
     }

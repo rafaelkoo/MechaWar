@@ -115,7 +115,7 @@ export function warKit(c: Campaign, h: Hero, r: RNG) {
   const cap = (h.pilot.rank >= 5 ? 12 : 10) + L; for (const k of STAT_KEYS) h.pilot.stats[k] = Math.min(cap, h.pilot.stats[k] + WAR.aceStat[L]);
   if (gen >= 4) {
     const melee = s.lineage === 'blade' || s.lineage === 'raider';
-    if (melee) { if (P.w1 === 'saber') P.w1 = 'claw'; else if (P.w2 === 'saber') P.w2 = 'claw'; if (r.next() < 0.35 && !WEAPONS[P.w1]?.two && !WEAPONS[P.w2]?.two) { P.wm = 'gsw'; P.wmt = t; } } // some carry a great sword on the back
+    if (melee) { if (P.w1 === 'saber') P.w1 = 'claw'; else if (P.w2 === 'saber') P.w2 = 'claw'; if (r.next() < 0.35 && !WEAPONS[P.w1]?.two && !WEAPONS[P.w2]?.two) { P.wm = r.next() < 0.5 ? 'gsw' : 'lnc'; P.wmt = t; } } // some carry a great sword or a lance on the back
     const far = s.lineage === 'marksman'; // a sniper stays back: remote blades that reach 55 m are no use to it
     P.bp = r.pick(melee ? (gen >= 5 ? ['tal', 'fng'] : ['fng']) : s.lineage === 'fortress' ? ['grd'] : gen >= 5 ? (far ? ['bit', 'grd'] : ['bit', 'grd', 'fng']) : far ? ['grd'] : ['fng', 'grd']);
     for (const fix of [() => { P.legs = Math.min(P.legs, 2); }, () => { P.head = Math.min(P.head, 2); }, () => { P.legs = 1; }, () => { P.head = 1; }, () => { P.bp = ''; }]) { if (suitSpec(h.pilot, s).ok) break; fix(); }

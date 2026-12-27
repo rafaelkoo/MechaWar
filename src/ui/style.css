@@ -289,6 +289,11 @@ span.warn{color:var(--warn)}
 /* Hangar picture with what is fitted drawn over it, and the gear strip under it */
 .artfig{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#05090c}
 .artfig::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0 3px,rgba(0,0,0,.14) 3px 4px),linear-gradient(var(--acc),var(--acc)) 8px 8px/18px 2px no-repeat,linear-gradient(var(--acc),var(--acc)) 8px 8px/2px 18px no-repeat}
+.lay{position:relative;width:100%;aspect-ratio:1;overflow:hidden}
+.lay img{position:absolute;height:auto;filter:brightness(.9) contrast(1.04)}
+.lay .bay{inset:0;width:100%;height:100%;filter:brightness(1.05)}
+.lay .far{filter:brightness(.62)}
+.lay .shade{position:absolute;top:91%;width:21%;height:7%;background:radial-gradient(closest-side,rgba(0,0,0,.75),transparent)}
 .artfig .fig.art{filter:none;width:100%;aspect-ratio:1;object-fit:cover}
 .artfig .fig.art.od{box-shadow:inset 0 0 40px rgba(244,114,182,.45)}
 .sov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;mix-blend-mode:screen}

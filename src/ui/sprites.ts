@@ -7,6 +7,8 @@ for (const [path, url] of Object.entries(files)) {
   const name = path.split('/').pop()!.replace(/\.\w+$/, '').toLowerCase(), im = new Image();
   im.src = url; imgs.set(name, im);
 }
+/** The address of a sprite, for pages outside the battle, or null. */
+export const spriteUrl = (...names: string[]) => { for (const n of names) { const im = imgs.get(n.toLowerCase()); if (im) return im.src; } return null; };
 /** First loaded sprite among the names given (most specific first), or null to fall back to shapes. */
 export function sprite(...names: string[]): HTMLImageElement | null {
   for (const n of names) { const im = imgs.get(n.toLowerCase()); if (im && im.complete && im.naturalWidth) return im; }

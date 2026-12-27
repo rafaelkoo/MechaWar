@@ -14,7 +14,7 @@ export function sprite(...names: string[]): HTMLImageElement | null {
 }
 export const spriteCount = () => imgs.size;
 /** Length in metres along the facing direction. Height follows the image's own proportions. */
-export const SPRITE_LEN = { suit: 9, hero: 14, ship: 84, turret: 10, pile: 12, groundTile: 120 };
+export const SPRITE_LEN = { suit: 7.4, hero: 14, ship: 84, turret: 10, pile: 12, groundTile: 120 };
 const patterns = new WeakMap<HTMLImageElement, CanvasPattern>();
 export function tile(cx: CanvasRenderingContext2D, im: HTMLImageElement, metres: number): CanvasPattern | null {
   let p = patterns.get(im) ?? null;

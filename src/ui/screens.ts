@@ -96,33 +96,35 @@ export const SLOT_ICON: Record<string, string> = {
 };
 SLOT_ICON.wm = SLOT_ICON.w2 ?? SLOT_ICON.w1; // the melee slot shows the weapon icon
 
-/** What is fitted and what the suit is, drawn over a Hangar picture: the gear that shows from outside (drones, barriers, tail blade) and what each generation adds. */
-export function suitOverlay(gen: number, bp: string, hl: string): string {
-  const k = (s: string) => (hl === s ? ' hl' : '');
-  const dia = (x: number, y: number, r: number, cls: string) => `<path class="${cls}" d="M${x} ${y - r}l${r * 0.7} ${r}l-${r * 0.7} ${r}l-${r * 0.7} -${r}z"/>`;
-  const ring = (pts: [number, number][], r: number, cls: string) => pts.map(([x, y]) => dia(x, y, r, cls)).join('');
-  const drones: Record<string, string> = {
-    drn: ring([[28, 60], [172, 60], [22, 120], [178, 120]], 6, 'ov-bm'),
-    fng: ring([[24, 48], [176, 48], [16, 96], [184, 96], [26, 146], [174, 146]], 7, 'ov-ht'),
-    bit: ring([[30, 36], [170, 36], [14, 84], [186, 84], [16, 136], [184, 136], [100, 12]], 6, 'ov-bm'),
-    grd: [[30, 100], [170, 100], [100, 182]].map(([x, y]) => `<path class="ov-shd" d="M${x} ${y - 16}l14 8v16l-14 8l-14-8v-16z"/>`).join(''),
-    tal: '<path class="ov-line" d="M112 120c40 10 60 40 66 74"/><path class="ov-ht" d="M178 194l8 -6l-2 18z"/>',
-    wir: '<path class="ov-line" d="M70 100c-30 6-44 30-50 52M130 100c30 6 44 30 50 52"/><path class="ov-ht" d="M14 150l8 4l-4 10zM186 150l-8 4l4 10z"/>',
-    bom: ring([[24, 70], [176, 70], [16, 122], [184, 122], [30, 170], [170, 170]], 5, 'ov-ht'),
-    vol: ring([[22, 40], [178, 40], [10, 80], [190, 80], [10, 124], [190, 124], [24, 164], [176, 164]], 4.5, 'ov-bm'),
-    fin: [[22, 46], [178, 46], [12, 96], [188, 96], [22, 146], [178, 146]].map(([x, y]) => `<path class="ov-fin" d="M${x} ${y - 14}l7 22l-7 -5l-7 5z"/>`).join(''),
-    swd: [[26, 44], [174, 44], [14, 98], [186, 98], [26, 152], [174, 152]].map(([x, y]) => `<path class="ov-swd" d="M${x} ${y - 16}l4 26l-4 4l-4 -4z"/>`).join(''),
-    map: '<path class="ov-ht" d="M128 50l30-18l6 10l-30 18z"/><circle class="ov-glow" cx="168" cy="30" r="10"/>',
-    sat: '<path class="ov-wing" d="M86 70l-40-50l-10 8l42 52zM114 70l40-50l10 8l-42 52z"/><path class="ov-line" d="M100 64v-40"/>',
+/** Light added over a Hangar picture (blended, so it reads as glow and not as a drawing): what each generation adds, and remote pods hovering round the suit. Other gear shows in the strip below. */
+export function suitOverlay(gen: number, bp: string): string {
+  // pods: small lights in the gear's own colour, each with a short trail
+  const spots: Record<string, [string, [number, number][]]> = {
+    drn: ['#a5f3fc', [[30, 62], [170, 62], [24, 122], [176, 122]]],
+    fng: ['#fca5a5', [[26, 50], [174, 50], [16, 98], [184, 98], [28, 146], [172, 146]]],
+    bit: ['#c4b5fd', [[32, 38], [168, 38], [15, 86], [185, 86], [18, 136], [182, 136]]],
+    bom: ['#fb923c', [[26, 72], [174, 72], [17, 122], [183, 122], [32, 166], [168, 166]]],
+    vol: ['#93c5fd', [[24, 42], [176, 42], [12, 82], [188, 82], [12, 126], [188, 126], [28, 162], [172, 162]]],
+    fin: ['#f0abfc', [[24, 48], [176, 48], [13, 98], [187, 98], [24, 146], [176, 146]]],
+    swd: ['#86efac', [[28, 46], [172, 46], [15, 98], [185, 98], [28, 150], [172, 150]]],
+    wir: ['#fcd34d', [[18, 128], [182, 128]]],
   };
+  const [pc, pts] = spots[bp] ?? ['#fff', []];
+  const pods = pts.map(([x, y], i) => { const s = x < 100 ? 1 : -1; return `<g class="ov-pod" style="animation-delay:${-i * 0.7}s"><path d="M${x} ${y}q${s * 9} ${9} ${s * 20} ${11}" stroke="${pc}" stroke-width="2.2" fill="none" opacity=".35" filter="url(#ovs)"/><circle cx="${x}" cy="${y}" r="7" fill="url(#ovp)"/><circle cx="${x}" cy="${y}" r="1.7" fill="#fff"/></g>`; }).join('');
+  const feather = (m: number) => [[-38, 92, 5], [-14, 98, 6], [10, 88, 6], [32, 70, 5]].map(([a, l, w]) => `<path transform="translate(${100 + m * 12} 66) scale(${m} 1) rotate(${a})" d="M0 0Q${l * 0.5} ${-w * 1.7} ${l} 0Q${l * 0.5} ${w} 0 0z" fill="url(#ovw)"/>`).join('');
   const g = [
-    gen >= 4 ? '<ellipse class="ov-glow" cx="100" cy="190" rx="64" ry="7"/>' : '',
-    gen >= 6 ? '<path class="ov-lim" d="M66 64l-6 14M74 62l-4 12M134 64l6 14M126 62l4 12"/>' : '',
-    gen >= 8 ? '<path class="ov-nl" d="M100 70v52M88 80l12 10l12-10M90 104l10 8l10-8"/>' : '',
-    gen >= 9 ? '<circle class="ov-halo" cx="100" cy="34" r="24"/>' : '',
-    gen >= 10 ? '<path class="ov-wing" d="M84 62c-30-30-60-36-78-30c18 10 30 26 34 48c12-10 26-14 44-18z"/><path class="ov-wing" d="M116 62c30-30 60-36 78-30c-18 10-30 26-34 48c-12-10-26-14-44-18z"/>' : '',
+    gen >= 10 ? `<g class="ov-breathe" filter="url(#ovs)">${feather(1)}${feather(-1)}</g>` : '',
+    gen >= 9 ? '<ellipse class="ov-breathe" cx="100" cy="40" rx="46" ry="40" fill="url(#ovh)"/>' : '',
+    gen >= 8 ? '<ellipse cx="100" cy="82" rx="24" ry="26" fill="url(#ovn)"/>' : '',
+    gen >= 4 ? '<ellipse cx="100" cy="188" rx="74" ry="10" fill="url(#ovf)"/>' : '',
+    bp === 'grd' ? '<ellipse cx="100" cy="102" rx="84" ry="94" fill="url(#ovb)"/>' : '',
   ].join('');
-  return `<svg class="sov gen${gen >= 7 ? ' od' : ''}" viewBox="0 0 200 200" aria-hidden="true"><g>${g}</g><g class="ovg${k('bp')}">${drones[bp] ?? ''}</g></svg>`;
+  if (!g && !pods) return '';
+  const rad = (id: string, col: string, a: number, mid = 0.4) => `<radialGradient id="${id}"><stop offset="0" stop-color="${col}" stop-opacity="${a}"/><stop offset="${mid}" stop-color="${col}" stop-opacity="${a * 0.45}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
+  return `<svg class="sov" viewBox="0 0 200 200" aria-hidden="true"><defs>${rad('ovf', '#38bdf8', 0.55)}${rad('ovn', '#4ade80', 0.5)}${rad('ovh', '#fde68a', 0.5)}${rad('ovp', pc, 0.95, 0.3)}
+    <radialGradient id="ovb"><stop offset=".78" stop-color="#7dd3fc" stop-opacity="0"/><stop offset=".95" stop-color="#7dd3fc" stop-opacity=".4"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ovw"><stop offset="0" stop-color="#fef3c7" stop-opacity="0"/><stop offset=".25" stop-color="#fef3c7" stop-opacity=".6"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></linearGradient>
+    <filter id="ovs" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>${g}${pods}</svg>`;
 }
 
 /** A mothership seen from above, drawn by its parts (Mk 1 to 3 each). Set `stealth` for the Arbiters' twin-hull stealth carrier. */

@@ -111,7 +111,7 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
     for (const p of G.piles) {
       if (p.taken) continue;
       const sp = sprite('pile');
-      if (sp) drawSprite(cx, sp, p.x, p.y, 1, 0, SPRITE_LEN.pile);
+      if (sp) { const len = Math.max(SPRITE_LEN.pile, 20 / cam.z); drawSprite(cx, sp, p.x, p.y, 1, 0, len); cx.strokeStyle = 'rgba(251,191,36,.8)'; cx.lineWidth = 1.3 * lw; ring(p.x, p.y, len * 0.56); cx.stroke(); } // ringed: it is what the player is looking for
       else { cx.fillStyle = '#8b7355'; cx.strokeStyle = '#2a2118'; cx.lineWidth = lw; cx.beginPath(); cx.moveTo(p.x, p.y - 5); cx.lineTo(p.x + 6, p.y + 1); cx.lineTo(p.x + 2, p.y + 5); cx.lineTo(p.x - 6, p.y + 3); cx.lineTo(p.x - 4, p.y - 3); cx.closePath(); cx.fill(); cx.stroke(); }
       if (p.glint) { cx.strokeStyle = `rgba(253,224,71,${0.5 + 0.5 * Math.sin(tick / 200)})`; cx.lineWidth = 2 * lw; ring(p.x, p.y, 9 + 2 * Math.sin(tick / 300)); cx.stroke(); }
       if (p.prog > 0) bar(p.x, p.y, 22, p.prog, '#fde047', -12);
@@ -171,15 +171,15 @@ export function mountBattle(root: HTMLElement, G: Battle, o: BattleOpts): () => 
         }
       } else if (u.type === 'turret') {
         const sp = sprite('turret');
-        if (sp) drawSprite(cx, sp, u.x, u.y, u.fx, u.fy, SPRITE_LEN.turret);
+        if (sp) { const len = Math.max(SPRITE_LEN.turret, (u.awake ? 18 : 12) / cam.z); drawSprite(cx, sp, u.x, u.y, u.fx, u.fy, len); if (u.awake) { cx.strokeStyle = '#ef4444'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, len * 0.6); cx.stroke(); } }
         else { cx.fillStyle = u.awake ? '#ef4444' : '#6b7280'; cx.fillRect(u.x - 4, u.y - 4, 8, 8); cx.strokeStyle = '#111'; cx.lineWidth = lw; cx.strokeRect(u.x - 4, u.y - 4, 8, 8); }
         if (u.awake) bar(u.x, u.y, 18, u.hp / u.max, '#4ade80', -12);
       } else if (u.type === 'sq') {
         const fill = u.routing ? (blink ? '#9ca3af' : C.col) : C.col;
         if (sel.has(u)) { cx.strokeStyle = '#facc15'; cx.lineWidth = 1.5 * lw; ring(u.x, u.y, 20); cx.stroke(); }
         if (u.elite) { cx.strokeStyle = C.col + '55'; cx.lineWidth = lw; ring(u.x, u.y, u.aura); cx.stroke(); }
-        const own = sprite(`suit-${u.kind}-g${u.gen}${fac}`, `suit-${u.kind}${fac}`), sp = own ?? sprite(`suit-${u.kind}-g${u.gen}`, `suit-${u.kind}`, 'suit');
-        if (sp) { cx.globalAlpha = u.routing && blink ? 0.45 : 1; for (const s of u.suits) if (!s.dead) { const len = Math.max(SPRITE_LEN.suit, 11 / cam.z); drawSprite(cx, own ?? tinted(sp, C.col, len * cam.z * DPR), s.x, s.y, u.fx, u.fy, len); } cx.globalAlpha = 1; }
+        const own = sprite(`suit-${u.kind}-g${u.gen}${fac}`, `suit-${u.kind}${fac}`), near = SPRITE_LEN.suit * cam.z >= 20 && !u.sw, sp = near ? own ?? sprite(`suit-${u.kind}-g${u.gen}`, `suit-${u.kind}`, 'suit') : null; // from afar the arrows show side and heading better than a 10 px picture; the swarm is not made of suits
+        if (sp) { cx.globalAlpha = u.routing && blink ? 0.45 : 1; for (const s of u.suits) if (!s.dead) { const len = SPRITE_LEN.suit * Math.sqrt(sp.naturalWidth / sp.naturalHeight / 1.2); drawSprite(cx, own ?? tinted(sp, C.col, len * cam.z * DPR), s.x, s.y, u.fx, u.fy, len); } cx.globalAlpha = 1; }
         else for (const s of u.suits) if (!s.dead) suit(s.x, s.y, u.fx, u.fy, Math.max(3.2, 3.4 / cam.z), fill, '#0b0f14');
         bar(u.x, u.y, 24, nAlive(u) / 5, '#4ade80', -24); bar(u.x, u.y, 24, u.morale / 100, '#facc15', -20); if (u.inf > 0) bar(u.x, u.y, 24, u.inf / 100, '#c084fc', -16);
         const tag = u.routing ? 'ROUT' : u.hot ? 'HOT' : u.load.length >= u.cap && u.cap && G.piles.length ? 'FULL' : (u.elite ? '★' : '') + u.kind + (u.gen > 1 ? u.gen : '') + '›'.repeat(u.sqRank);
